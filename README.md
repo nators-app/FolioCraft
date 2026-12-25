@@ -1,6 +1,6 @@
 # FolioCraft
 
-**A free, open-source layout editor for architecture and design portfolios.** Drag pictures, drawings and text around a page grid, then export the whole book to PDF.
+**A free, open-source layout editor for architecture and design portfolios.** Drag pictures, drawings and text around a page grid, then export the whole portfolio to PDF.
 
 ![Resizing a picture on the grid, moving a text cell, dropping in a drawing, and exporting to PDF](docs/demo.gif)
 
@@ -12,21 +12,25 @@
 
 - **Grid layout that stays tidy.** Cells snap to the page grid while you drag. Turn snapping down, or off, when you want to place something freely.
 - **Pictures, drawings, text and tables** in one page, with your own cell styles and color presets.
-- **A command line inside the editor**, like in CAD: type `M` to move, `CO` to copy. You can change the shortcuts in a text file.
-- **PDF export** with real text, so it stays searchable. Export one page, one project or the whole book.
+- **A command line inside the editor**, like in CAD: select a cell, then type `M` and Enter to move it, or `CO` and Enter to copy it. You can change the shortcuts in a text file.
+- **PDF export** with real, searchable text by default. Export one page, one project or the whole portfolio.
 - **Your files stay on your PC.** The editor opens in your browser but is served only from your own computer (127.0.0.1). There is no account and no upload.
 
 ## Working with AI
 
-FolioCraft includes an MCP server, so an AI app such as Claude can read your document and suggest changes. By default the AI does not change your page. Its edits arrive as a proposal that you accept or discard, and one undo takes an accepted proposal back.
+FolioCraft includes an MCP server, so an AI app such as Claude can read your document and suggest changes. By default its edits arrive as a proposal that you accept or discard, and one undo takes an accepted proposal back. An AI app can also ask to save directly, but not while the editor has that folder open.
 
 ![An AI proposal with accept and discard buttons next to the page](docs/ai-proposal.png)
 
+[Build it first](#try-it), then set this as the MCP server command in your AI app:
+
 ```sh
-pas mcp --folder examples/sample-portfolio
+/full/path/to/FolioCraft/target/release/pas mcp --폴더 /full/path/to/FolioCraft/examples/sample-portfolio
 ```
 
-You can also lock a cell, and then neither the command line nor an AI can change it. If you connect an AI app, that app may send what it reads to its own service.
+`--폴더` means "folder". The `mcp` command accepts only the Korean spelling for now.
+
+You can also lock a cell in the editor. The `pas` command and connected AI apps then cannot edit or unlock it, although captions filled in from shared project details may still update. If you connect an AI app, that app may send what it reads to its own service.
 
 ## Try it
 
@@ -47,7 +51,7 @@ On Windows, run `build_wasm.sh` from Git Bash. If no window opens, go to the `ht
 
 The sample portfolio shows three made-up projects. Click **01 Harbor**, then **칸** (cells) in the toolbar, and start dragging.
 
-To export it from the command line, run this inside the portfolio folder:
+To export it from the command line, open a second terminal in the FolioCraft folder and run:
 
 ```sh
 cd examples/sample-portfolio
