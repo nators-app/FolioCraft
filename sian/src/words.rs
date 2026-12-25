@@ -523,6 +523,29 @@ pub const TH_NOTE: &str = "편집 화면만 바뀝니다. 포트폴리오 페이
 /// (안쪽 값, 이름)
 pub const TH_PARTS: [(&str, &str); 7] = [("base", "전체"), ("menu", "메뉴바"), ("top", "아이콘줄"), ("ltb", "도구상자"), ("side", "도구창"), ("cl", "명령어 창"), ("board", "작업 바탕")];
 pub const TH_PATS: [(&str, &str); 4] = [("", "없음"), ("grid", "모눈"), ("line", "빗금"), ("dot", "점")];
+pub const SK_PIC: &str = "그림";
+pub const SK_PUT: &str = "그림 넣기…";
+pub const SK_CHG: &str = "그림 바꾸기…";
+pub const SK_OFF: &str = "그림 빼기";
+pub const SK_FIT: &str = "놓기";
+pub const SK_FITS: [(&str, &str); 4] = [("cover", "꽉 채움"), ("tile", "이어 붙임"), ("bottom", "아래 끝"), ("right", "오른쪽 끝")];
+pub const SK_OP: &str = "뚜렷함";
+pub const SK_SIZE: &str = "크기";
+pub const SK_MOVE: &str = "움직임";
+pub const SK_MOVES: [(&str, &str); 4] = [("", "없음"), ("x", "옆으로"), ("y", "위로"), ("float", "둥실")];
+pub const SK_SP: &str = "한 바퀴(초)";
+pub const SK_STILL: &str = "움직임 멈추기";
+pub const SK_OUT: &str = "스킨 파일로 내보내기";
+pub const SK_IN: &str = "스킨 파일 불러오기…";
+pub const SK_BIG: &str = "그림이 너무 큽니다. 한 장에 4MB까지 넣을 수 있습니다";
+pub const SK_KIND: &str = "PNG · JPG · GIF · WebP 그림만 넣을 수 있습니다";
+pub const SK_BAD: &str = "스킨 파일을 읽지 못했습니다. skin.json 이 든 zip 이나, 푼 폴더 안의 파일을 모두 골라 주세요";
+pub const SK_FAIL: &str = "그림을 이 브라우저에 담지 못했습니다";
+pub const SK_NONE: &str = "먼저 테마를 고르거나 색을 바꿔 주세요";
+pub fn sk_in(n: &str) -> String { format!("스킨 「{n}」을(를) 불러왔습니다") }
+pub fn sk_miss(n: usize) -> String { format!("그림 {n}개는 파일에 없거나 쓸 수 없어 빼고 불러왔습니다") }
+pub fn sk_out(n: &str) -> String { format!("{n} 파일로 내보냈습니다") }
+pub const SK_README: &str = "FolioCraft 스킨 고치는 법\r\n\r\n1. 이 압축 파일을 풉니다.\r\n2. 그림 파일을 고치거나 같은 이름의 새 그림으로 바꿉니다. PNG, JPG, GIF, WebP 를 쓸 수 있고, 움직이는 GIF 와 WebP 는 그대로 움직입니다. 한 장에 4MB까지입니다.\r\n3. 색이나 움직임은 skin.json 을 메모장으로 열어 고칩니다.\r\n4. 보기 > 화면 밝기 > 나만의 테마 > 「스킨 파일 불러오기」에서 폴더 안의 파일을 모두 고르거나, 다시 zip 으로 묶어 고릅니다.\r\n\r\n자리 이름 (parts)\r\n  base 전체, menubar 메뉴바, iconbar 아이콘줄, toolbox 도구상자, panel 도구창, command 명령어 창, desktop 작업 바탕\r\n\r\n값\r\n  accent       강조색 0~360\r\n  hue          색 0~360\r\n  strength     진하기 0~50\r\n  light        밝기 -8~10\r\n  pattern      무늬: grid 모눈, line 빗금, dot 점, 비우면 없음\r\n  image        그림 파일 이름\r\n  fit          cover 꽉 채움, tile 이어 붙임, bottom 아래 끝, right 오른쪽 끝\r\n  opacity      그림의 뚜렷함 5~100. 글자가 있는 자리는 35 안팎이 읽기 좋습니다\r\n  size         그림 크기 10~300 (%)\r\n  move         x 옆으로, y 위로, float 둥실, 비우면 없음\r\n  seconds      한 번 도는 데 걸리는 초 2~120\r\n";
 pub const TH_HUE: &str = "색";
 pub const TH_SAT: &str = "진하기";
 pub const TH_LIT: &str = "밝기";
