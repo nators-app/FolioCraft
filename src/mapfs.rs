@@ -1,7 +1,7 @@
 //! v2.6.28 데이터 지도 · 프로젝트 기억의 파일 일 — 화면(web)과 AI 도구(MCP)가 같이 씀
 //! - 그림 · 자료소스 · 도장기록은 읽기만. 쓰는 곳은 문서 폴더 「기억\」 한 곳
 //! - AI에게 나가는 글은 `mask` 를 거침 (전화 · 메일 · 주민번호 · 사용자 폴더 · 열쇠 · 인적사항)
-//! - 낱말 찾기: 이 PC에 cartea-find 가 있으면 그 순서를 쓰고, 없거나 안 되면 자체 찾기
+//! - 낱말 찾기: 안에 든 Cartea 찾기 엔진(cartea/)을 씀. 이 PC에 같거나 새 cartea-find 가 있으면 그쪽, 찾은 것이 없으면 자체 찾기
 use md5::{Digest, Md5};
 use pas_core::{dmap, memo};
 use serde_json::{json, Value};
@@ -349,7 +349,7 @@ fn cartea_exe() -> Option<PathBuf> {
         .chain(home.map(|h| h.join(".cargo").join("bin"))).filter(|d| d.is_absolute()).map(|d| d.join(name)).find(|p| p.is_file())
 }
 /// cartea-find 에 글을 흘려 넣고 맞는 순서를 받음 (PC 안에서만 · 5초 넘으면 그만)
-fn cartea(exe: &Path, units: &[dmap::Unit], q: &str) -> Option<Vec<usize>> {
+fn cartea_pc(exe: &Path, units: &[dmap::Unit], q: &str) -> Option<Vec<usize>> {
     let mut input = String::new();
     for (i, u) in units.iter().enumerate() { input += &json!({"name": format!("u{:05}.txt", i), "title": format!("{} {}", u.page, u.tag), "text": u.text}).to_string(); input.push('\n'); }
     let mut cmd = std::process::Command::new(exe);
@@ -373,12 +373,24 @@ fn cartea(exe: &Path, units: &[dmap::Unit], q: &str) -> Option<Vec<usize>> {
     let out = r.join().ok()?;
     if !ok { return None; }
     let v: Value = serde_json::from_str(out.trim()).ok().filter(|v: &Value| v["contract"] == "cartea-find/adapter-1")?;
+    if ver(v["version"].as_str().unwrap_or("")) < ver(::cartea::VERSION) { return None; } // 안에 든 것보다 옛 엔진은 쓰지 않음
     let mut l: Vec<usize> = vec![];
     for h in v["branches"].as_array()?.iter().flat_map(|b| b["hits"].as_array().into_iter().flatten()) {
         let n = h["name"].as_str().and_then(|n| n.strip_prefix('u')).and_then(|n| n.strip_suffix(".txt")).and_then(|n| n.parse::<usize>().ok());
         if let Some(n) = n.filter(|n| *n < units.len() && !l.contains(n)) { l.push(n); }
     }
     (!l.is_empty()).then_some(l)
+}
+fn ver(v: &str) -> [u32; 3] {
+    let mut n = v.split('.').map(|x| x.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0));
+    std::array::from_fn(|_| n.next().unwrap_or(0))
+}
+/// PC의 새 엔진 → 안에 든 엔진. 엔진이 넘어져도 자체 찾기로 이어 감
+fn cartea(units: &[dmap::Unit], q: &str) -> Option<Vec<usize>> {
+    if q.trim().is_empty() { return None; }
+    if let Some(l) = cartea_exe().and_then(|e| cartea_pc(&e, units, q)) { return Some(l); }
+    let docs: Vec<(String, String)> = units.iter().map(|u| (format!("{} {}", u.page, u.tag), u.text.clone())).collect();
+    std::panic::catch_unwind(|| ::cartea::order(&docs, q, 5)).ok().filter(|l| !l.is_empty())
 }
 /// 낱말 찾기 → {hits, by}
 pub fn search(doc: &Value, dir: &Path, src: Option<&Path>, q: &str, project: &str) -> Result<Value, String> {
@@ -387,7 +399,7 @@ pub fn search(doc: &Value, dir: &Path, src: Option<&Path>, q: &str, project: &st
     let mut u = units(doc, dir, &plan);
     if !project.is_empty() { u.retain(|x| x.project == project); }
     let own: Vec<&dmap::Unit> = dmap::search(&u, &q, 40);
-    let (hits, by) = match cartea_exe().filter(|_| !q.trim().is_empty()).and_then(|e| cartea(&e, &u, &q)) {
+    let (hits, by) = match cartea(&u, &q) {
         Some(order) => {
             let mut l: Vec<&dmap::Unit> = order.iter().filter_map(|i| u.get(*i)).collect();
             for x in &own { if !l.iter().any(|y| std::ptr::eq(*y, *x)) { l.push(x); } }
@@ -472,13 +484,15 @@ mod tests {
         assert_eq!(m, r"[가림] [가림] [가림] [가림]\x [가림] 2024-2026 6,000㎡ 1.95m");
     }
     #[test]
-    fn search_works_without_cartea() {
+    fn search_uses_built_in_cartea() {
         let d = tmp("find");
         std::env::set_var("PAS_CARTEA_FIND", d.join("없음"));
         let doc = json!({"PAS문서": 1, "배치표": {"판": {"w": 420, "h": 297, "cols": 12, "rows": 24}, "쪽": [{"구역": "P01", "이름": "구조", "블록": [{"k": "text", "c": 0, "n": 2, "r": 0, "m": 2, "text": "트러스 구조"}]}]}, "통합정보": {}, "편집": {}});
         let v = search(&doc, &d, None, "트러스를", "").unwrap();
-        assert_eq!(v["by"], "자체");
+        assert_eq!(v["by"], "cartea-find");
         assert_eq!(v["hits"][0]["page"], 1);
+        assert_eq!(search(&doc, &d, None, "없는말", "").unwrap()["by"], "자체");
+        assert!(ver("0.3.0") > ver(::cartea::VERSION) && ver("0.1.0") < ver(::cartea::VERSION) && ver("0.10.0") > ver("0.9.9") && ver("") == [0; 3]);
         let m = map(&doc, &d, None).unwrap();
         assert_eq!(m["uses"].as_array().unwrap().len(), 0);
         let _ = std::fs::remove_dir_all(&d);

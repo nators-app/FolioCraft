@@ -7,7 +7,7 @@ use pas_core::imgfill::{self, Item};
 use pas_core::imgrid;
 
 pub const DOOR: &str = r#"<button type="button" class="sdbtn" id="cutOpen" style="width:100%;margin:0 0 6px" title="레이아웃이 담긴 JPG · PNG 그림을 넣으면 칸을 찾아 줍니다">레이아웃 그림에서 칸 나누기</button>"#;
-const STYLE: &str = "<style>#cutDlg .bwin{width:min(1240px,96vw);height:90vh;max-height:90vh;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}\
+const STYLE: &str = "<style>#cutDlg .bwin{width:min(1240px,calc(96vw/var(--uiz,1)));height:calc(90vh/var(--uiz,1));max-height:calc(90vh/var(--uiz,1));box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}\
 #cutDlg .ct{flex:1;min-height:0;display:flex;gap:12px}#cutDlg .cs{flex:1;min-width:0;position:relative;background:var(--bg0,#E9EDED);border-radius:8px;overflow:hidden}\
 #cutDlg .cp{position:absolute;touch-action:none;user-select:none;background:#fff}#cutDlg .cp img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.72}\
 #cutDlg .cc{position:absolute;box-sizing:border-box;border:2px solid #1D7A8C;background:rgba(29,122,140,.12);cursor:move;pointer-events:none}\

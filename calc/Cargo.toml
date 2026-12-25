@@ -12,3 +12,4 @@ i_overlay = "9.5"
 harfrust = "0.16"
 svgtypes = "0.16"
 wuff = "0.2"
+skrifa = { version = "0.50", features = ["std"] }

@@ -30,17 +30,16 @@ pub fn run(pos: &[String], opt: &HashMap<String, String>, flags: &[String]) -> R
         (o.html, range, Some(pages), (g["w"].as_f64().unwrap_or(297.0), g["h"].as_f64().unwrap_or(210.0)))
     };
     let wait = opt.get("대기").and_then(|d| d.parse::<f64>().ok()).map(|s| (s * 1000.0) as u64).unwrap_or(20_000);
-    if !link.is_empty() {
-        let title = input.file_name().map(|n| pas_core::docname::stem(&n.to_string_lossy()).to_string()).unwrap_or_default();
-        print!("{}", pas_tools::interop::job::cli(&html, &range, &title, &link, wait)?);
-        if pdf.is_none() && png.is_none() { return Ok(()); }
-    }
+    let title = input.file_name().map(|n| pas_core::docname::stem(&n.to_string_lossy()).to_string()).unwrap_or_default();
+    let (say, bad) = pas_tools::interop::job::cli(&html, &range, &title, &link, wait); print!("{}", say);
+    let end = || if bad.is_empty() { Ok(()) } else { Err(format!("만들지 못한 형식이 있습니다. {}", bad.join(" · "))) };
+    if pdf.is_none() && png.is_none() { return end(); }
     let pdf = match pdf { Some(p) => Some(crate::fresh_path(p)), None => None };
     let job = Job { html, range, pdf, png, engine: opt.get("엔진").or(opt.get("engine")).cloned().unwrap_or("auto".into()),
         compare: !flags.iter().any(|f| f == "비교끔") && opt.get("비교").map(|v| v != "끔").unwrap_or(true) && !flags.iter().any(|f| f == "no-compare"),
         dpi: opt.get("dpi").and_then(|d| d.parse().ok()).unwrap_or(110.0), pages, sheet_mm: mm, jpg: opt.get("형식").map(|f| f == "jpg").unwrap_or(false),
-        wait_ms: wait };
+        wait_ms: wait, title };
     let r = export(&job)?;
     if flags.iter().any(|f| f == "json") { println!("{}", serde_json::to_string_pretty(&r).unwrap()); } else { print!("{}", report_text(&r)); }
-    Ok(())
+    end()
 }

@@ -4,6 +4,8 @@ use super::words as w;
 
 thread_local! { static OPEN: RefCell<bool> = const { RefCell::new(false) }; }
 
+/// 용지 밖 칸의 「밖」 표시 (칸 목록 · 레이어 창)
+pub fn out_mark(a: &App, k: &str) -> String { if handles::outside(a, k) { format!(r#"<em class="lyout" title="{}">{}</em>"#, w::LAY_OUT_TIP, w::LAY_OUT) } else { String::new() } }
 /// 겹친 칸이 많은 페이지에서 화면으로 누르기 어려운 칸도 이름으로 고름
 pub fn html(a: &App) -> String {
     let p = a.sel.as_ref().map(|k| a.page_of(k)).filter(|p| *p != usize::MAX).unwrap_or(a.cur);
@@ -18,7 +20,7 @@ pub fn html(a: &App) -> String {
             let ic = if a.img_of(&k).is_some() || is_pick(&kind) { "image" } else if a.s.dat.get(&k).map(|d| !d.is_null()).unwrap_or(false) { "pen" } else { "type" };
             let own = a.s.lab.get(&k).cloned().unwrap_or_else(|| if is_orig(&k) { sv(&a.ob(&k)["label"]) } else { a.s.add.get(&k).map(|x| x.label.clone()).unwrap_or_default() });
             let t = if own.trim().is_empty() { blk(&k).and_then(|b| b.text_content()).unwrap_or_default().trim().chars().take(22).collect() } else { own };
-            h += &format!(r#"<button type="button" class="lyr{}" data-ly="{}">{}<span>{}</span><small>{:.0}×{:.0}</small></button>"#, if a.sel.as_deref() == Some(k.as_str()) { " on" } else { "" }, esc(&k), look::svg(ic), esc(if t.is_empty() { w::LAY_NONAME } else { &t }), r[2], r[3]);
+            h += &format!(r#"<button type="button" class="lyr{}" data-ly="{}">{}<span>{}</span>{}<small>{:.0}×{:.0}</small></button>"#, if a.sel.as_deref() == Some(k.as_str()) { " on" } else { "" }, esc(&k), look::svg(ic), esc(if t.is_empty() { w::LAY_NONAME } else { &t }), out_mark(a, &k), r[2], r[3]);
         }
     }
     h + "</details>"

@@ -3,7 +3,6 @@
 //! 묶음 통째로 옮기기는 통합정보 묶음 차례(bundle::reorder_rows) 그대로 씀
 use super::*;
 
-const TAB: &str = "편집";
 const TITLE: &str = "페이지 구성";
 const ONE: &str = "낱장";
 const GRP: &str = "프로젝트 단위";
@@ -13,31 +12,23 @@ const ALL_TITLE: &str = "고른 페이지의 머리 제목을 한 번에";
 const PICK: &str = "먼저 페이지를 눌러 고르세요 (Ctrl · Shift로 여러 장)";
 
 #[derive(Default)]
-struct Ui { open: bool, unit: bool, pick: Vec<usize>, last: Option<usize>, drag: Option<Drag>, pending: bool }
+struct Ui { unit: bool, pick: Vec<usize>, last: Option<usize>, drag: Option<Drag>, pending: bool }
 /// 끄는 중: 페이지(화면 번호) 또는 묶음 이름
 #[derive(Clone)]
 enum Drag { Page(Vec<usize>), Group(String) }
 thread_local! { static UI: RefCell<Ui> = RefCell::new(Ui::default()); }
 
 const CSS: &str = r#"
-#peTog{position:fixed;z-index:71;top:calc(var(--hh,86px) + 60px);right:0;width:22px;height:44px;padding:0;border:1px solid #1B272B;border-right:none;border-radius:8px 0 0 8px;background:#38515A;color:#fff;font-size:11px;cursor:pointer;writing-mode:vertical-rl;letter-spacing:2px}
-body.m-img:not(.sidehide) #peTog,body.m-blk:not(.sidehide) #peTog{right:calc(var(--pw,288px)*var(--uiz,1))}
-body.m-img.sidehide #peTog,body.m-blk.sidehide #peTog{top:calc(var(--hh,86px) + 80px)}
-body.peon #peTog{right:262px!important}
-#pePane{display:none;position:fixed;z-index:70;right:0;top:var(--hh,86px);bottom:0;width:262px;box-sizing:border-box;background:var(--sf);color:var(--t1);border-left:1px solid var(--line2);box-shadow:-6px 0 18px rgba(0,0,0,.18);font-size:12px;flex-direction:column}
-body.peon #pePane{display:flex}
-body.prt #peTog,body.prt #pePane{display:none!important}
-@media print{#peTog,#pePane{display:none!important}}
 #pePane .peh{padding:8px 10px;border-bottom:1px solid var(--line2);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #pePane .peh small{display:block;width:100%;color:var(--t3)}
-.peseg button{padding:3px 9px;border:1px solid var(--line2);background:var(--sf);color:var(--t1);cursor:pointer}
+.peseg button{font:inherit;font-size:12.5px;padding:3px 9px;border:1px solid var(--line2);background:var(--sf);color:var(--t1);cursor:pointer}
 .peseg button.on{background:#2E6E79;border-color:#2E6E79;color:#fff}
 #pePane .pel{flex:1;overflow:auto;overscroll-behavior:contain;padding:6px 8px 40px;scrollbar-width:thin}
 .pegh{margin:10px 0 4px;padding:4px 6px;border-radius:6px;background:var(--sf2);color:var(--t1);font-weight:700;cursor:default}
 .pegh.g{cursor:grab}
 .pec{display:flex;gap:8px;align-items:center;padding:4px;border:2px solid transparent;border-radius:8px;cursor:grab;user-select:none}
 .pec.on{border-color:#2E6E79;background:var(--acc-s)}
-.pec .pgm{height:auto;width:104px;flex:none;content-visibility:auto}
+.pec .pgm{height:auto;width:40%;flex:none;content-visibility:auto}
 .pec b{min-width:20px;text-align:right}
 .pec span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pec.over,.pegh.over,#peEd tr.over{outline:2px dashed #C98A12;outline-offset:-2px}
@@ -86,7 +77,7 @@ pub fn set_pick(v: Vec<usize>) {
 }
 fn draw_pane() {
     let Some(pane) = q("#pePane") else { return };
-    if !UI.with(|u| u.borrow().open) { return; }
+    if !rtabs::shown("pages") { return; }
     let unit = UI.with(|u| u.borrow().unit);
     let scope = doc().body().and_then(|b| b.get_attribute("data-tab")).unwrap_or_default();
     let top = pane.query_selector(".pel").ok().flatten().map(|l| l.scroll_top()).unwrap_or(0);
@@ -235,7 +226,6 @@ pub const NP: &str = "새 프로젝트 추가";
 pub const NP_TIP: &str = "마지막 프로젝트 뒤에 새 프로젝트와 새 페이지 한 장 (되돌리기 가능)";
 /// 새 프로젝트: 마지막 프로젝트 뒤에 새 페이지 한 장 + 둘째 탭줄의 탭 + 쪽배분 한 줄(장수 1). 되돌리기 한 번
 pub fn new_project() {
-    if !pg::server() { toast(words::PG_NOSRV); return; }
     let v = pg::first();
     let Some((secs, mut nos)) = with(|a| {
         let p = a.build_plan().0;
@@ -261,7 +251,7 @@ pub fn new_project() {
     let mut list: Vec<Value> = v.iter().map(|r| json!({"쪽": r.src})).collect();
     list.insert(at, json!({"빈": v[at.saturating_sub(1).min(v.len() - 1)].src, "이름": words::PG_NEWNAME, "묶음": name, "구역": format!("P{}", no),
         "프로젝트": {"연번": no, "이름": "새 프로젝트", "짧은이름": "새 프로젝트", "색": color, "연도": "", "결과": "", "역할": "", "선정이유": ""}}));
-    if let Err(e) = pgl::arrange(&list, at) { toast(if e == pgl::REOPEN { words::PG_BUSY } else { &e }); return; }
+    if let Err(e) = pgl::arrange(&list, at) { toast(if e == pgl::REOPEN { words::PG_TIED } else { &e }); return; }
     // 쪽배분 한 줄 (「묶음 추가」가 만드는 줄과 같은 값). 되돌리기 자리는 페이지를 넣을 때 이미 잡음
     info::upd_set(|s| {
         if let Some(a) = s["묶음"].as_array_mut() {
@@ -292,7 +282,6 @@ fn project_inputs(at: usize) -> String {
 }
 /// 프로젝트 이름 · 색 한 번에: 배치표의 프로젝트 값 · 페이지의 묶음 이름 · 통합정보(쪽배분 줄 · 프로젝트 정보). 되돌리기 한 번
 fn set_project(at: usize, name: Option<String>, color: Option<String>) {
-    if !pg::server() { toast(words::PG_NOSRV); return; }
     let v = pg::first();
     let Some(go) = v.iter().position(|r| r.at == at) else { return };
     let Some((sec, mut pj, secs)) = with(|a| {
@@ -317,7 +306,7 @@ fn set_project(at: usize, name: Option<String>, color: Option<String>) {
         }
         o
     }).collect();
-    if let Err(e) = pgl::arrange(&list, go) { toast(if e == pgl::REOPEN { words::PG_BUSY } else { &e }); return; }
+    if let Err(e) = pgl::arrange(&list, go) { toast(if e == pgl::REOPEN { words::PG_TIED } else { &e }); return; }
     let no = sec.trim_start_matches('P').to_string();
     if let Some(n) = &name {
         info::upd_set(|s| {
@@ -429,22 +418,15 @@ fn wire_on(root: &Element) {
     listen::<web_sys::DragEvent>(root, "dragend", None, |_| { UI.with(|u| u.borrow_mut().drag = None); for x in qa(".pec.over, .pegh.over, #peEd tr.over") { cls(&x, "over", false); } });
 }
 
-fn toggle() {
-    let open = UI.with(|u| { let mut u = u.borrow_mut(); u.open = !u.open; u.open });
-    if let Some(b) = doc().body() { cls(&b, "peon", open); }
-    if open { draw_pane(); keypg::drawn(); }
-}
-
 pub fn wire() {
-    if super::vq::print_win() || !pg::server() { return; }
+    if super::vq::print_win() { return; }
     let Some(body) = doc().body() else { return };
     let st = create("style", ""); st.set_text_content(Some(CSS)); body.append_child(&st).ok();
-    let tog = create("button", ""); tog.set_id("peTog"); tog.set_attribute("type", "button").ok(); tog.set_attribute("title", "페이지 편집 — 작은 그림으로 차례 바꾸기").ok(); tog.set_text_content(Some(TAB));
-    body.append_child(&tog).ok();
-    listen::<MouseEvent>(&tog, "click", None, |e| { e.stop_propagation(); toggle(); });
     let pane = create("div", ""); pane.set_id("pePane"); body.append_child(&pane).ok();
     wire_on(&pane);
     if let Some(ed) = q("#peEd") { wire_on(&ed); }
+    // 창 너비 · 글자 크기가 바뀌면 새로 보이는 작은 그림도
+    listen::<web_sys::Event>(win().as_ref(), "resize", None, |_| fill());
     // 페이지가 옮겨지거나 늘고 줄면(어느 길이든 · 되돌리기 포함) 다시 그림
     if let Some(pages) = q("#pages") {
         let f = Closure::<dyn FnMut()>::new(refresh);

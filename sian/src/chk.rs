@@ -137,7 +137,7 @@ fn mark(on: bool) { if let Some(b) = q("#bChk") { cls(&b, "on", on); b.set_attri
 /// 검사 단추: 누르면 켜고, 켜져 있으면 끔
 pub fn toggle() { if q("#chkPop.on").is_some() { close() } else { open(); mark(true); } }
 /// 목록에서 누른 칸으로 가기 (숨은 탭이면 그 탭을 열고 고름)
-fn go(k: &str) {
+pub(crate) fn go(k: &str) {
     let Some(el) = blk(k) else { return };
     if let Some(w) = el.closest(".pwrap").ok().flatten() {
         if has(&w, "tabhide") || doc().body().unwrap().get_attribute("data-tab").as_deref() == Some("info") {

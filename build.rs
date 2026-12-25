@@ -11,6 +11,10 @@ fn main() {
     // 화면 프로그램(WASM)을 눌러 담음: 실행 파일이 3MB쯤 작아짐
     let raw = fs::read("sian/pkg/pas_sian_bg.wasm").expect("sian/pkg 가 없습니다 — build_wasm.sh 를 먼저");
     fs::write(PathBuf::from(env::var("OUT_DIR").unwrap()).join("pas_sian.wasm.z"), miniz_oxide::deflate::compress_to_vec(&raw, 9)).unwrap();
+    // 화면을 읽는 글(내보내기)도 눌러 담음
+    let js = |n: &str| { println!("cargo:rerun-if-changed=src/interop/{n}"); fs::read_to_string(format!("src/interop/{n}")).expect(n) };
+    let walk = format!("window.__pasLines === 'pdf' ? {}\n: {}", js("walk_pdf.js"), js("walk.js"));
+    fs::write(PathBuf::from(env::var("OUT_DIR").unwrap()).join("walk.js.z"), miniz_oxide::deflate::compress_to_vec(walk.as_bytes(), 9)).unwrap();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") { return; }
     if let Err(e) = resource() { println!("cargo:warning=아이콘 · 버전 정보를 넣지 못했습니다: {}", e); }
 }

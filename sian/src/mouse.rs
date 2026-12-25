@@ -5,7 +5,7 @@ use std::cell::Cell;
 use web_sys::{DragEvent, WheelEvent};
 
 const CSS: &str = "
-.toast:not(.on){pointer-events:none}.toast.on{pointer-events:auto;cursor:pointer;max-width:min(720px,92vw)}
+.toast:not(.on){pointer-events:none}.toast.on{pointer-events:auto;cursor:pointer;max-width:min(720px,calc(92vw/var(--uiz,1)))}
 body.mdrag,body.mdrag *{cursor:move!important}body.gdrag,body.gdrag *{cursor:grabbing!important}
 .bld .bh,#cfm .cfmh,#dlg .dh,#gdlg .dh{cursor:move;user-select:none}.bld .bh button,.bld .bh input,.bld .bh select{cursor:pointer}
 header.top,nav#tabs,#mbar,#side summary,#side .dkbar,#dkbar,.intro .itabs{user-select:none}
@@ -96,7 +96,8 @@ fn cursor() {
 fn size() -> (f64, f64) { view::size() }
 /// 창을 (dx, dy)만큼 옮겨 둠. 머리줄은 늘 화면 안에
 fn place(w: &Element, dx: f64, dy: f64) {
-    css(w, "translate", &format!("{}px {}px", dx.round(), dy.round()));
+    let z = view::zoom_at(w);
+    css(w, "translate", &format!("{:.1}px {:.1}px", dx.round() / z, dy.round() / z));
     w.set_attribute("data-mx", &dx.round().to_string()).ok();
     w.set_attribute("data-my", &dy.round().to_string()).ok();
 }

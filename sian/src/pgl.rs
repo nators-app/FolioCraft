@@ -525,6 +525,58 @@ pub fn arrange(list: &[Value], go: usize) -> Result<String, String> {
     let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), 0);
     Ok(if toc.is_empty() { format!("페이지 {}장", list.len()) } else { format!("페이지 {}장 · {}", list.len(), toc) })
 }
+/// 본체 없이 연 화면에서 다른 차례의 문서를 열 때: 문서의 페이지마다 처음 배치표의 어느 페이지에서 왔는지 찾아 화면을 그 차례로 펼침.
+/// 문서에는 차례가 없으므로(배치표가 이미 그 차례) 칸 종류 · 이름 · 자리와 페이지 이름으로 견줌. 온 곳을 못 찾으면 새 빈 페이지. 맞았는지는 부른 쪽이 지문으로 확인
+pub fn follow(a: &mut App, doc: &Value) {
+    if !ready() { return; }
+    let new = PLAN0.with(|p0| {
+        let p0 = p0.borrow();
+        let (Some(olds), Some(pages)) = (p0["쪽"].as_array(), doc["쪽"].as_array()) else { return vec![] };
+        let kind = |b: &Value| (sv(&b["k"]), sv(&b["label"]), sv(&b["특수"]));
+        let spot = |b: &Value| [b["c"].as_i64(), b["n"].as_i64(), b["r"].as_i64(), b["m"].as_i64()];
+        let near = |q: &Value, p: &Value| ["이름", "묶음", "구역", "대제목", "틀", "헤더"].iter().filter(|k| q[**k] == p[**k]).count();
+        let mut next = ELS.with(|e| e.borrow().keys().copied().max().unwrap_or(0)).max(olds.len() as u32) + 1;
+        let mut used = vec![false; olds.len()];
+        pages.iter().map(|p| {
+            let empty = vec![];
+            let line = |b: &&Value| sv(&b["label"]) != pas_core::pages::HEAD_LINE; // 머리말 선은 새 빈 페이지에도 들어가므로 세지 않음
+            let bs: Vec<&Value> = p["블록"].as_array().unwrap_or(&empty).iter().filter(line).collect();
+            // (같은 칸 수, 자리까지 같은 칸 수, 페이지 값이 같은 수, 아직 안 쓴 페이지)
+            let score = |i: usize| {
+                let mut left = bs.clone();
+                let (mut n, mut at) = (0usize, 0usize);
+                for b in olds[i]["블록"].as_array().into_iter().flatten().filter(line) {
+                    let hit = left.iter().position(|x| kind(x) == kind(b) && spot(x) == spot(b)).map(|j| (j, 1)).or_else(|| left.iter().position(|x| kind(x) == kind(b)).map(|j| (j, 0)));
+                    if let Some((j, s)) = hit { left.remove(j); n += 1; at += s; }
+                }
+                (n, at, near(&olds[i], p), !used[i])
+            };
+            let best = (0..olds.len()).map(|i| (score(i), i)).max_by(|x, y| x.0.cmp(&y.0).then(y.1.cmp(&x.1)));
+            // 칸이 절반 넘게 남았거나 제자리에 그대로 있는 칸이 있거나, 칸이 없던 페이지가 이름까지 같으면 그 페이지
+            let from = best.filter(|(s, i)| { let n = olds[*i]["블록"].as_array().map(|b| b.iter().filter(line).count()).unwrap_or(0); if n == 0 { bs.is_empty() && olds[*i]["이름"] == p["이름"] } else { s.0 * 2 >= n || s.1 > 0 } }).map(|x| x.1);
+            let sec = sv(&p["구역"]);
+            let (mut e, id) = match from {
+                Some(i) => { let id = if used[i] { next += 1; next - 1 } else { i as u32 }; used[i] = true; (json!({"쪽": i}), id) }
+                None => {
+                    let like = (0..olds.len()).max_by_key(|&i| (near(&olds[i], p), std::cmp::Reverse(i))).unwrap_or(0);
+                    next += 1;
+                    (json!({"빈": like}), next - 1)
+                }
+            };
+            let o = &olds[src_of(&e)];
+            if blank(&e) || o["이름"] != p["이름"] { e["이름"] = p["이름"].clone(); }
+            if o["묶음"] != p["묶음"] || o["구역"] != p["구역"] { e["묶음"] = p["묶음"].clone(); e["구역"] = json!(sec); }
+            let pj = &doc["프로젝트"][&sec];
+            if pj.is_object() && *pj != p0["프로젝트"][&sec] { e["묶음"] = p["묶음"].clone(); e["구역"] = json!(sec); e["프로젝트"] = pj.clone(); }
+            PageRef { id, e }
+        }).collect::<Vec<_>>()
+    });
+    if new.is_empty() || new == current() { return; }
+    let was = std::mem::take(&mut a.s);
+    if let Err(e) = apply(a, &new) { a.s = was; toast(&format!("페이지 차례를 펼치지 못했습니다: {}", e)); return; }
+    a.s.pp = if new == identity() { vec![] } else { new };
+    a.s = a.fresh();
+}
 pub const REOPEN: &str = "다시 열기";
 /// 차례가 바뀐 뒤 다시 그림 (기록 비교는 새 번호를 바탕으로). 옮긴 페이지의 글 칸은 화면 요소가 그대로 따라오므로
 /// 새로 생긴 페이지(fresh)의 칸과 그림 · 자료 칸만 다시 그림 — 페이지가 많아도 빠르게

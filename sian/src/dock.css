@@ -1,15 +1,13 @@
 /* v2.6.21 속성 패널 · 작은 도구줄 · 값 찾기 (dock.rs · fbar.rs · valfind.rs) */
 body.dk #side{width:var(--pw,288px)}
-body.dk #sideTog{right:calc(var(--pw,288px)*var(--uiz,1))}
-body.dk.sidehide #sideTog,body.dk.dkfl #sideTog{right:0}
 body.dk.dkfl #side{z-index:131;left:var(--dkx);top:var(--dky);right:auto;bottom:auto;max-height:var(--dkh);border:1px solid var(--line2);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.22)}
 #dkbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:2px;height:32px;margin:0 -12px;padding:0 8px 0 6px;background:var(--sf);border-bottom:1px solid var(--line)}
 body.dk #side .sd-tabs{top:32px}
 #dkbar b{flex:1}#dkbar button{height:26px;min-width:26px;padding:0 5px;border:0;border-radius:5px;background:none;color:var(--t2);font:inherit;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer}
 #dkbar button:hover{background:var(--sf2);color:var(--t1)}#dkbar [data-dkw] svg{width:12px;height:12px}#dkbar svg.ic{width:15px;height:15px}
 .dkgr{width:14px;height:20px;cursor:move;touch-action:none;background:radial-gradient(circle,var(--t3) 1px,transparent 1.4px) 2px 1px/5px 5px;opacity:.7}
-#dkEdge{display:none;position:fixed;z-index:61;top:var(--hh,86px);bottom:0;right:calc(var(--pw,288px)*var(--uiz,1) - 4px);width:7px;cursor:ew-resize;touch-action:none}
-body.m-img:not(.sidehide):not(.dkfl) #dkEdge,body.m-blk:not(.sidehide):not(.dkfl) #dkEdge{display:block}body[data-tab="info"] #dkEdge{display:none!important}
+#dkEdge{display:none;position:fixed;z-index:61;top:var(--hh,86px);bottom:0;right:calc(var(--pw,288px) - 4px);width:7px;cursor:ew-resize;touch-action:none}
+#dkEdge.on{display:block}body[data-tab="info"] #dkEdge{display:none!important}
 #dkEdge:hover{background:linear-gradient(90deg,transparent 3px,var(--acc) 3px 5px,transparent 5px)}
 .dkoff{display:none!important}
 #side .kp-sec.dkh{display:none}

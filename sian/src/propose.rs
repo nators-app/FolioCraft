@@ -90,7 +90,8 @@ async fn draw() {
             if let Some(u) = pic_url(&src).await { pics += &format!(r#"<figure><img src="{}"><figcaption>{}</figcaption></figure>"#, u, esc(if cap.trim().is_empty() { "" } else { &cap })); }
         } }
         let note = match state {
-            State::Ok => String::new(),
+            State::Ok(m) if m.is_empty() => String::new(),
+            State::Ok(m) => format!(r#"<p class="prwarn">{} — 나머지는 그대로 받을 수 있습니다</p>"#, esc(m)),
             State::Unsure => format!(r#"<p class="prwarn">{}</p>"#, UNSURE),
             State::Bad(e) => format!(r#"<p class="prwarn bad">받을 수 없습니다 — {}</p>"#, esc(e)),
             State::Other(d) => format!(r#"<p class="prwarn bad">「{}」 문서의 제안이라 이 문서에서는 받을 수 없습니다. 그 문서를 열면 받을 수 있습니다.</p>"#, esc(d)),
@@ -107,8 +108,8 @@ async fn draw() {
     for u in old { let _ = web_sys::Url::revoke_object_url(&u); }
 }
 /// 제안의 형편: 받을 수 있음 · 예전에 만들어 칸을 확인할 수 없음 · 받을 수 없음(까닭) · 다른 문서의 것(그 이름)
-enum State { Ok, Unsure, Bad(String), Other(String) }
-impl State { fn ok(&self) -> bool { matches!(self, State::Ok | State::Unsure) } }
+enum State { /** 도장 가운데 건드리지 않을 것이 있으면 그 말 */ Ok(String), Unsure, Bad(String), Other(String) }
+impl State { fn ok(&self) -> bool { matches!(self, State::Ok(_) | State::Unsure) } }
 const UNSURE: &str = "예전 방식으로 만든 제안이라 AI가 고른 칸이 맞는지 확인하지 못했습니다. 아래 칸 이름을 살펴보고 받아 주세요.";
 /// 제안마다 지금 문서에 맞춘 명령과 형편 (칸 이름이 지금 문서의 것으로 보이게)
 fn look(list: &[(String, Value)]) -> Vec<(Vec<Value>, State)> {
@@ -123,13 +124,13 @@ fn look(list: &[(String, Value)]) -> Vec<(Vec<Value>, State)> {
             match pas_core::pgcmd::only(&cmds) {
                 Err(e) => return (cmds, State::Bad(e)),
                 Ok(true) => return match pg::fit(a, &d, v, &cmds) {
-                    Ok(p) => (cmds.into_iter().zip(p.said).map(|(mut c, m)| { c["말"] = json!(m); c }).collect(), State::Ok),
+                    Ok(p) => (cmds.into_iter().zip(p.said).map(|(mut c, m)| { c["말"] = json!(m); c }).collect(), State::Ok(String::new())),
                     Err(e) => (cmds, State::Bad(e)),
                 },
                 Ok(false) => {}
             }
             match take::fit(a, &d, v, &cmds) {
-                Ok((c, _)) => { let s = if pas_core::find::unsure(v, &cmds) { State::Unsure } else { State::Ok }; (if c.is_empty() { cmds } else { c }, s) }
+                Ok((c, notes)) => { let s = if pas_core::find::unsure(v, &cmds) { State::Unsure } else { State::Ok(notes.into_iter().filter(|m| m.contains("도장")).collect::<Vec<_>>().join(" · ")) }; (if c.is_empty() { cmds } else { c }, s) }
                 Err(e) => (cmds, State::Bad(e)),
             }
         }).collect()

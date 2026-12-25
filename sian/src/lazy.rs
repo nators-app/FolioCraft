@@ -63,6 +63,7 @@ pub fn begin(a: &App, only: Option<&HashSet<String>>) {
 }
 /// 그리기 끝: 가까운데 비어 있는 페이지를 채움
 pub fn end(a: &App) {
+    handles::sync_out();
     if filling() { return; }
     PASS.with(|x| *x.borrow_mut() = None);
     open_up(&HERE.with(|h| std::mem::take(&mut *h.borrow_mut())), false);
@@ -181,7 +182,7 @@ pub fn wire() {
     });
     let o = web_sys::IntersectionObserverInit::new();
     o.set_root(view::board().as_ref());
-    o.set_root_margin("150% 0px");
+    o.set_root_margin("150% 100%"); // 옆은 용지 밖으로 멀리 나간 칸 때문
     if let Ok(ob) = web_sys::IntersectionObserver::new_with_options(cb.as_ref().unchecked_ref(), &o) {
         for s in sheets() { ob.observe(&s); }
         OBS.with(|x| *x.borrow_mut() = Some(ob));

@@ -48,7 +48,7 @@ pub(super) fn change(v: &mut Vec<Row>, i: usize, op: &str) -> Option<usize> {
 /// 화면에서 바로 할 수 없는 드문 경우만 저장 · 다시 열기 (Err의 글은 까닭)
 pub fn reorder(list: Vec<Value>, go: usize) -> Result<String, String> {
     match pgl::arrange(&list, go) {
-        Err(e) if e == pgl::REOPEN => { spawn_local(reopen(list, go)); Ok(w::PG_BUSY.into()) }
+        Err(e) if e == pgl::REOPEN => { if !server() { return Err(w::PG_TIED.into()); } spawn_local(reopen(list, go)); Ok(w::PG_BUSY.into()) }
         r => r,
     }
 }
@@ -178,7 +178,6 @@ fn draw() {
 }
 /// 페이지 하나에 바로 (op = up · down · dup · new · del). p = 화면 배치표 번호. 앞 · 뒤 옮기기는 같은 묶음 안에서만
 pub fn page_op(p: usize, op: &str) {
-    if !server() { toast(w::PG_NOSRV); return; }
     let mut v = first();
     let Some(i) = v.iter().position(|r| r.at == p) else { return };
     let near = match op { "up" => i.checked_sub(1), "down" => Some(i + 1), _ => Some(i) };
@@ -230,7 +229,7 @@ pub fn back_ask(cur: &str) -> bool {
     true
 }
 fn go_back() { if let Some(n) = ss().and_then(|s| s.get_item("pas-back").ok().flatten()) { hide(); spawn_local(open_base(n, None)); } }
-pub fn open() { if !server() { toast(w::PG_NOSRV); return; } ROWS.with(|r| *r.borrow_mut() = first()); draw(); cls(&dlg(), "on", true); }
+pub fn open() { ROWS.with(|r| *r.borrow_mut() = first()); draw(); cls(&dlg(), "on", true); }
 // ───── 저장 이름 (v2.6.15의 「문서 바꿔 열기」 단추는 v2.6.17에서 칸 모드(그리드 스냅) 단추로 바뀜 — snapto.rs) ─────
 /// 문서 이름 → (꼬리 시각을 뗀 이름, 모드). `포트폴리오_30장_칸_20261224-1430.pas.json` → (`포트폴리오_30장`, `칸`)
 fn stem(n: &str) -> String {
@@ -262,7 +261,7 @@ pub fn wire() {
     // 작은 칸이 많은 문서면 손잡이를 숨겨 둠
     let dense = with(|a| a.plan["쪽"].as_array().map(|p| p.iter().any(|p| p["블록"].as_array().map(|b| b.len() > 24).unwrap_or(false))).unwrap_or(false)).unwrap_or(false);
     if let Some(b) = doc().body() { cls(&b, "dense", dense); }
-    if server() {
+    {
         for c in qa(".pwrap > .pcap") {
             let s = create("span", "pgops");
             s.set_inner_html(&format!(r#"<span class="pggrip" title="{}">⠿</span>{}<button type="button" data-pg="list" title="{}">{}</button>"#, w::PG_GRIP, ops(), w::PG_LIST_TIP, w::PG_TITLE));

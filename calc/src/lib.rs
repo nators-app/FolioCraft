@@ -3,6 +3,7 @@
 //! 단위: 도형 칸의 vb 와 같은 mm. 글자 크기 pt 는 1pt = 25.4/72 mm.
 pub mod color;
 pub mod font;
+pub mod glyph;
 pub mod geom;
 pub mod grid;
 pub mod svg;

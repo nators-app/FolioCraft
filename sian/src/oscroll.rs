@@ -25,13 +25,15 @@ fn el(i: usize) -> Option<Element> { match BARS[i].0 { "win" => doc().document_e
 fn track(i: usize) -> Option<(f64, f64, f64)> {
     let (vw, vh) = view::size();
     let info = info_tab();
-    let side = if dock::is_float() { None } else { seen("#side") };
+    let side = seen(".rtp.on").or_else(|| if dock::is_float() { None } else { seen("#side") });
     let right = side.as_ref().map(|r| r.left()).unwrap_or(vw);
+    // 세로 막대는 오른쪽 탭 줄에 가리지 않게 그 왼쪽에
+    let post = seen(".rtb").map(|r| r.left().min(right)).unwrap_or(right);
     match (BARS[i].0, BARS[i].1) {
-        ("win", _) if info => { let t = q("header.top").map(|h| h.get_bounding_client_rect().bottom()).unwrap_or(0.0); Some((right, t, vh - t)) }
+        ("win", _) if info => { let t = q("header.top").map(|h| h.get_bounding_client_rect().bottom()).unwrap_or(0.0); Some((post, t, vh - t)) }
         ("board", h) if !info => {
             let r = seen("#board")?;
-            if h { let l = seen(".ltb").map(|l| l.right()).unwrap_or(r.left()); Some((l, r.bottom(), right - l)) } else { Some((right, r.top(), r.height())) }
+            if h { let l = seen(".ltb").map(|l| l.right()).unwrap_or(r.left()); Some((l, r.bottom(), right - l)) } else { Some((post, r.top(), r.height())) }
         }
         (x, _) if x.starts_with('#') => { let r = seen(x)?; Some((r.right(), r.top(), r.height())) }
         _ => None,
@@ -63,6 +65,8 @@ fn draw(i: usize) -> bool {
     true
 }
 fn show(i: usize) { if draw(i) { UNTIL.with(|u| u.borrow_mut()[i] = now_ms() + REST as f64); tick(REST + 30); } }
+/// 명령어 창의 높이가 바뀌어 판이 늘거나 줄면 떠 있는 막대도 새 자리로
+pub fn moved() { for i in 0..BARS.len() { if bar(i).map(|b| has(&b, "on")).unwrap_or(false) { draw(i); } } }
 fn tick(ms: i32) {
     if TICK.with(|t| t.replace(true)) { return; }
     let f = Closure::once_into_js(|| {

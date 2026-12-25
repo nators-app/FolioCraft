@@ -84,6 +84,8 @@ pub fn line() {
         let Some(b) = q("#oChk") else { return };
         let ps: Vec<i64> = out::sheets_of(&out::selv("#oScope"), with(|a| a.cur).unwrap_or(0)).iter().filter_map(|s| data(s, "p").parse::<i64>().ok()).map(|p| p + 1).collect();
         let l: Vec<Value> = chk::run_list().as_array().cloned().unwrap_or_default().into_iter().filter(|x| x["종류"] != "겹침" && x["쪽"].as_i64().map(|p| ps.contains(&p)).unwrap_or(false)).collect();
+        outwin::see(&l);
+        let l: Vec<Value> = l.into_iter().filter(|x| x["종류"] != "판밖" && x["종류"] != "그림못읽음").collect(); // 위에서 따로 보임
         let mut c: Vec<(String, usize)> = vec![];
         for x in &l { let n = chk::kname(&sv(&x["종류"])).to_string(); match c.iter_mut().find(|y| y.0 == n) { Some(y) => y.1 += 1, None => c.push((n, 1)) } }
         b.set_inner_html(&if l.is_empty() { "내보내기 전 검사: 살펴볼 것이 없습니다".to_string() } else {
@@ -92,9 +94,6 @@ pub fn line() {
 }
 fn after(ms: i32, f: impl FnOnce() + 'static) { let c = Closure::once_into_js(f); let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), ms); }
 pub fn wire() {
-    let Some(go) = q("#outGo") else { return };
-    let d = create("div", "mut"); d.set_id("oChk"); d.set_attribute("role", "status").ok();
-    if let Some(p) = go.parent_node() { p.insert_before(&d, Some(&go)).ok(); }
-    listen::<MouseEvent>(&d, "click", None, |e| { if closest(&e.target(), "#oChkGo").is_some() { if let Some(p) = q("#outPop") { cls(&p, "on", false); } if q("#chkPop.on").is_none() { chk::toggle(); } } });
-    if let Some(s) = q("#oScope") { listen::<web_sys::Event>(&s, "change", None, |_| line()); }
+    let Some(d) = q("#oChk") else { return };
+    listen::<MouseEvent>(&d, "click", None, |e| { if closest(&e.target(), "#oChkGo").is_some() { outwin::close(); if q("#chkPop.on").is_none() { chk::toggle(); } } });
 }

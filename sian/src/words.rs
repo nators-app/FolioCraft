@@ -111,8 +111,8 @@ pub const BTN_LOOK: &[(&str, &str, &str, &str)] = &[
     // 위 도구줄 — 파일
     ("#bLoad", "open", "i", "열기 — PAS 문서 · 예전 저장 파일 · 자동 저장 (5칸)"),
     ("#bSave", "save", "i", "저장 (Ctrl+S) — 누르면 이름 · 폴더 · 배치표 내보내기"),
-    ("#bOut", "export", "i", "내보내기 — PDF · PNG · JPG, 범위와 용도 · 해상도를 고름"),
-    ("#bPrint", "print", "i", "인쇄용 PDF — 글자가 살아 있는 PDF를 바로 파일로 저장 (전체 페이지)"),
+    ("#bOut", "export", "i", "내보내기 — PDF · PNG · JPG 등, 나올 모습을 미리 보고 형식 · 페이지 · 용지를 고름"),
+    ("#bPrint", "print", "i", "인쇄 · PDF (Ctrl+P) — 나올 용지를 미리 보고 PDF로 저장하거나 종이로 인쇄"),
     // 위 도구줄 — 되돌리기
     ("#bUndo", "undo", "i", "되돌리기 (Ctrl+Z)"),
     ("#bRedo", "redo", "i", "다시 하기 (Ctrl+Y)"),
@@ -254,6 +254,9 @@ pub const SHP_TXT: &str = "글";
 pub const SHP_FILL: &str = "면";
 pub const SHP_LINE: &str = "선";
 pub const SHP_W: &str = "굵기";
+/// 용지 밖으로 나간 칸의 작은 표시
+pub const LAY_OUT: &str = "밖";
+pub const LAY_OUT_TIP: &str = "용지 밖으로 나간 칸입니다. 인쇄와 내보내기에서는 용지 끝에서 잘립니다";
 pub const LAY_TITLE: &str = "이 페이지의 칸 목록 (위에 있는 칸부터)";
 pub const LAY_NONAME: &str = "(이름 없음)";
 pub const VW_Z: &str = "확대"; pub const VW_X: &str = "가로"; pub const VW_Y: &str = "세로";
@@ -304,7 +307,8 @@ pub const PG_PROP: &str = "페이지 차례 — 받으면 화면에서 바로 �
 pub const PG_BUSY: &str = "문서를 저장하고 화면을 다시 만드는 중입니다…";
 pub const PG_ONE: &str = "페이지는 한 장 이상 있어야 합니다";
 pub const PG_NOSAVE: &str = "문서를 저장하지 못해 멈췄습니다";
-pub const PG_NOSRV: &str = "페이지 넣기 · 순서 바꾸기는 PAS_포트폴리오.exe로 연 화면에서 됩니다";
+pub const PG_NOSRV: &str = "AI가 낸 페이지 차례 제안은 PAS 프로그램으로 연 화면에서 받을 수 있습니다";
+pub const PG_TIED: &str = "다른 페이지의 칸이 이 페이지의 칸 모양을 이어받아 쓰고 있어 바꾸지 못했습니다. 이어받은 칸을 먼저 지우고 다시 해 주세요";
 pub const HTML_BTN: &str = "HTML 문서 들여오기…";
 pub const HTML_MISS: &str = "HTML에서 옮기지 못한 것이 있습니다. 이 자리는 그림으로 넣어 주세요.";
 pub const HTML_FAIL: &str = "HTML을 들여오지 못했습니다";
@@ -515,3 +519,35 @@ pub const FT_NOTE: &str = "지금은 페이지 번호만 있습니다. 글을 �
 pub const FT_NEW: &str = "꼬리말 글";
 pub const FT_OFF: &str = "꼬리말 글 빼기 (번호만)";
 pub const FT_BACK: &str = "꼬리말 처음대로";
+// ───── 나만의 테마 (theme.rs) ─────
+pub const TH_NAME: &str = "테마";
+pub const TH_OPEN: &str = "패널별로 꾸미기…";
+pub const TH_TITLE: &str = "나만의 테마";
+pub const TH_NOTE: &str = "편집 화면만 바뀝니다. 포트폴리오 페이지와 출력 색은 그대로입니다.";
+/// (안쪽 값, 이름)
+pub const TH_PARTS: [(&str, &str); 7] = [("base", "전체"), ("menu", "메뉴바"), ("top", "아이콘줄"), ("ltb", "도구상자"), ("side", "도구창"), ("cl", "명령어 창"), ("board", "작업 바탕")];
+pub const TH_PATS: [(&str, &str); 4] = [("", "없음"), ("grid", "모눈"), ("line", "빗금"), ("dot", "점")];
+pub const TH_HUE: &str = "색";
+pub const TH_SAT: &str = "진하기";
+pub const TH_LIT: &str = "밝기";
+pub const TH_PAT: &str = "무늬";
+pub const TH_ACC: &str = "강조색";
+pub const TH_SAME: &str = "전체와 같게";
+pub const TH_FOLLOW: &str = "지금은 「전체」의 색을 따릅니다. 아래 값을 움직이면 이 패널만 따로 정해집니다.";
+pub const TH_FOLLOW_TOP: &str = "지금은 「아이콘줄」의 색을 따릅니다. 아래 값을 움직이면 메뉴바만 따로 정해집니다.";
+pub const TH_SAME_TOP: &str = "아이콘줄과 같게";
+pub const TH_SAVE: &str = "저장";
+pub const TH_NAME_PH: &str = "테마 이름";
+pub const TH_NEED: &str = "테마 이름을 적어 주세요";
+pub const TH_TAKEN: &str = "처음부터 있는 테마 이름입니다. 다른 이름을 적어 주세요";
+pub const TH_DEL: &str = "이 테마 빼기";
+pub const TH_EDITED: &str = "저장하지 않은 테마";
+pub fn th_saved(n: &str) -> String { format!("테마 「{}」을(를) 저장했습니다", n) }
+/// 오른쪽 세로 탭 줄: (번호, 이름, 여는 창, 단추 번호, 설명). 한 줄 더하면 탭이 늘어남. 창은 그 번호로 화면(body) 바로 아래에 만들어 두면 됨
+pub const RTABS: &[(&str, &str, &str, &str, &str)] = &[
+    ("side", "도구", "#side", "sdTab", "도구 창: 그림 · 칸 넣기 · 고른 칸 · 레이어"),
+    ("pages", "편집", "#pePane", "peTog", "페이지 편집: 작은 그림으로 차례 바꾸기"),
+];
+pub const RT_BAR: &str = "오른쪽 창 탭";
+pub const RT_SHUT: &str = "오른쪽 창 닫기";
+pub const RT_OPEN: &str = "오른쪽 창 열기";

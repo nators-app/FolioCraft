@@ -36,7 +36,7 @@ pub fn page_num(v: &Value) -> Option<usize> {
 }
 
 // ───────────────────────── 지문 ─────────────────────────
-fn hash(s: &str) -> String {
+pub(crate) fn hash(s: &str) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in s.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); }
     format!("{:016x}", h)
@@ -196,6 +196,8 @@ pub fn rebind(doc: &PasDoc, prop: &Value, cmds: &[Value], imgs: &[(String, Value
         match hit { Some((id, _)) => { pics.insert(s.clone(), json!(id)); } None => return Err(format!("그림 「{}」을(를) 이 문서에서 찾지 못했습니다", sv(&m["파일"]))) }
     }
     let stamps = doc.ed()["도장"].as_array().cloned().unwrap_or_default();
+    let note = |l: &mut Vec<String>, m: String| if !l.contains(&m) { l.push(m) };
+    let mut drawn = false; // 이 제안 안에서 새로 찍은 도장이 있음
     let mut out = vec![];
     for c in cmds {
         let mut c = c.clone();
@@ -214,12 +216,15 @@ pub fn rebind(doc: &PasDoc, prop: &Value, cmds: &[Value], imgs: &[(String, Value
         if let Some(d) = c.get_mut("자료") { swap_srcs(d, &pics); }
         if n.starts_with("도장.") && n != "도장.찍기" && sv(&c["번호"]) != "모두" {
             let no = stamp_no(&c["번호"]);
-            match (stamps.iter().find(|s| stamp_no(&s["번호"]) == no), prop["도장표"][&no].as_str()) {
-                (None, _) if n == "도장.지움" => { notes.push(format!("{}번 도장은 이미 지워져 있음", no)); continue; }
-                (Some(s), Some(m)) if head(&sv(&s["메모"]), 60) != m => return Err(format!("{}번 도장의 메모가 그 사이에 바뀌었습니다", no)),
+            // 도장 하나가 달라졌다고 나머지 고침까지 막지 않음 — 그 도장 명령만 빼고 알림
+            if let Some(why) = crate::stamp::stale(doc, &c) { note(&mut notes, why); continue; }
+            if c["읽은도장"].is_null() { match (stamps.iter().find(|s| stamp_no(&s["번호"]) == no), prop["도장표"][&no].as_str()) {
+                (None, _) if !drawn => { note(&mut notes, crate::stamp::gone_note(&no)); continue; }
+                (Some(s), Some(m)) if head(&sv(&s["메모"]), 60) != m => { note(&mut notes, crate::stamp::memo_note(&no)); continue; }
                 _ => {}
-            }
+            } }
         }
+        drawn |= n == "도장.찍기";
         out.push(c);
     }
     let moved = map.iter().filter(|(a, b)| is_orig(a) && Some(a.as_str()) != b.as_str()).count();
@@ -290,5 +295,60 @@ mod tests {
     fn stamp_gone_is_skipped() {
         let (o, n) = rebind(&doc(plan()), &json!({"칸표": {}}), &[json!({"명령": "도장.지움", "번호": 3})], &[]).unwrap();
         assert!(o.is_empty() && n.len() == 1);
+    }
+    fn stamped(l: Value) -> PasDoc { let mut d = doc(plan()); d.v["편집"]["도장"] = l; d }
+    fn st(no: u64, id: &str, memo: &str) -> Value { json!({"번호": no, "id": id, "쪽": 0, "자리": [1.0, 1.0, 0.0, 0.0], "메모": memo, "누가": "작가"}) }
+    fn work() -> Vec<Value> { vec![json!({"명령": "칸.글", "칸": "1_1", "글": "고침"}), json!({"명령": "도장.답", "번호": 2, "답": "했습니다"}), json!({"명령": "도장.지움", "번호": 2})] }
+    fn names(l: &[Value]) -> Vec<String> { l.iter().map(|c| sv(&c["명령"])).collect() }
+    /// AI가 읽은 뒤 2번을 지우고 새로 찍어 번호 2가 다시 쓰임 → 새 도장은 그대로, 나머지는 받음
+    #[test]
+    fn reused_number_is_another_stamp() {
+        use crate::stamp::{fill, pin, seen};
+        let read = stamped(json!([st(1, "a", "하나"), st(2, "b", "키워 줘")]));
+        for memo in ["키워 줘", "줄여 줘"] {
+            let mut now = stamped(json!([st(1, "a", "하나"), st(2, "c", memo)]));
+            assert_eq!(crate::stamp::next_no(&stamped(json!([st(1, "a", "하나")]))), 2); // 번호 규칙은 그대로
+            // 답하기 전에 이미 바뀌었어도(제안을 만들 때의 문서 = now) 읽을 때의 도장으로 봄
+            for at in [&read, &now] {
+                let mut c = work(); pin(&mut c, &seen(&read)); fill(&mut c, &seen(at));
+                let (out, notes) = rebind(&now, &marks(at, &c).unwrap(), &c, &[]).unwrap();
+                assert_eq!((names(&out), notes.len()), (vec!["칸.글".to_string()], 1), "{} {:?}", memo, notes);
+            }
+            // 바로 고치는 길(명령줄 · 화면에 바로)도 같음
+            let mut c = work(); pin(&mut c, &seen(&read));
+            crate::cmd::apply_all(&mut now, &Value::Array(c), "Claude", "t").unwrap();
+            assert_eq!((now.text("1_1"), now.ed()["도장"].clone()), ("고침".into(), json!([st(1, "a", "하나"), st(2, "c", memo)])));
+        }
+        // 그대로 있는 도장은 답이 달리고 지워짐
+        let mut c = work(); pin(&mut c, &seen(&read));
+        let (out, notes) = rebind(&read, &marks(&read, &c).unwrap(), &c, &[]).unwrap();
+        assert_eq!((out.len(), notes.len()), (3, 0));
+        let mut d = read.clone(); crate::cmd::apply_all(&mut d, &Value::Array(out), "Claude", "t").unwrap();
+        assert_eq!(d.ed()["도장"].as_array().unwrap().len(), 1);
+    }
+    /// 메모를 고쳤거나 도장을 지웠어도, 예전 제안(읽은도장 없음)이어도 나머지는 받음
+    #[test]
+    fn stamp_change_does_not_block_the_rest() {
+        use crate::stamp::{pin, seen};
+        let read = stamped(json!([st(2, "b", "키워 줘")]));
+        for now in [stamped(json!([st(2, "b", "키우고 굵게")])), doc(plan())] {
+            for pinned in [true, false] {
+                let mut c = work(); if pinned { pin(&mut c, &seen(&read)); }
+                let (out, notes) = rebind(&now, &marks(&read, &c).unwrap(), &c, &[]).unwrap();
+                assert_eq!((names(&out), notes.len()), (vec!["칸.글".to_string()], 1), "{:?}", notes);
+            }
+        }
+    }
+    /// 「모두」는 읽은 도장만 · AI가 스스로 적은 표시는 버림
+    #[test]
+    fn all_means_what_was_read() {
+        use crate::stamp::{pin, seen};
+        let read = stamped(json!([st(1, "a", "하나"), st(2, "b", "둘")]));
+        let mut now = stamped(json!([st(1, "a", "하나"), st(2, "b", "둘"), st(3, "c", "셋")]));
+        let mut c = vec![json!({"명령": "도장.지움", "번호": "모두"})]; pin(&mut c, &seen(&read));
+        crate::cmd::apply_all(&mut now, &Value::Array(c), "Claude", "t").unwrap();
+        assert_eq!(now.ed()["도장"], json!([st(3, "c", "셋")]));
+        let mut c = vec![json!({"명령": "도장.지움", "번호": "#2", "읽은도장": {"id": "x"}})]; pin(&mut c, &seen(&read));
+        assert_eq!(c[0]["읽은도장"]["id"], "b");
     }
 }

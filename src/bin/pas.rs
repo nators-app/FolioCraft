@@ -37,7 +37,7 @@ mod mcp_mem; // v2.6.28
 #[path = "../pas_cli/mcp_run.rs"]
 mod mcp_run;
 
-pub const VERSION: &str = "PAS v2.6.26";
+pub const VERSION: &str = "PAS v2.6.27";
 
 pub fn stamp() -> String { Local::now().format("%Y%m%d-%H%M%S").to_string() }
 
@@ -196,7 +196,7 @@ impl Args {
     fn has(&self, ks: &[&str]) -> bool { ks.iter().any(|k| self.flags.iter().any(|f| f == k)) }
 }
 
-const HELP: &str = "PAS v2.6.26 — 포트폴리오 도구
+const HELP: &str = "PAS v2.6.27 — 포트폴리오 도구
 
 쓰는 법:
   pas 변환 <배치표 또는 저장 파일> [--결과 <폴더>]     → <이름>.folc + 그림 폴더
@@ -219,7 +219,7 @@ const HELP: &str = "PAS v2.6.26 — 포트폴리오 도구
   pas 글꼴 [--json]
   pas 화면 [--폴더 <포트폴리오 폴더>]                     편집 화면(웹) 켜기 — 저장 · 열기 · AI 제안 받기를 PC 안에서 처리
   pas mcp [--폴더 <작업폴더>] [--허락 \"<폴더>;<폴더>\"]   AI(Claude 등)가 부르는 MCP 서버 (AI는 포트폴리오 폴더와 허락한 폴더 안만 씀)
-  pas 설치 · pas 지우기(등록만 해제) · pas 사용법
+  pas 설치 · pas 지우기(등록만 해제) · pas 사용법 · pas 라이선스
 쪽 번호: 칸 이름 「3_2」의 3은 0부터 센 쪽(=4번째 쪽). 출력 범위 page:<n>은 1부터 센 페이지 번호(여러 장은 page:3,5-8).";
 
 fn main() {
@@ -248,6 +248,7 @@ fn main() {
         "설치" | "install" => install::install(),
         "지우기" | "uninstall" => install::uninstall(),
         "사용법" | "도움말" | "help" | "--help" | "-h" => { println!("{}", HELP); Ok(()) }
+        "라이선스" | "license" => { println!("Cartea 찾기 엔진 (cartea-find {} · https://github.com/nators-app/pioneer)\n\n{}", cartea::VERSION, cartea::LICENSE); Ok(()) }
         "--version" | "판" => { println!("{} ({})", VERSION, pas_core::CORE_VERSION); Ok(()) }
         _ => Err(format!("모르는 일입니다: {}\n\n{}", sub, HELP)),
     };

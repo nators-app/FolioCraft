@@ -11,7 +11,7 @@ fn st<R>(f: impl FnOnce(&mut St) -> R) -> R { ST.with(|s| f(&mut s.borrow_mut())
 const HEAD: &str = "바깥 프로그램 이어 쓰기 (MCP)";
 const TITLE: &str = "바깥 프로그램";
 const NOTE: &str = "이 PC에 깔린 다른 프로그램의 기능을 AI가 빌려 쓰게 합니다. 처음에는 모두 꺼져 있습니다. 프로그램에는 파일의 사본만 건네고, 만든 것은 「AI 제안」으로만 문서에 들어옵니다.";
-const STYLE: &str = "<style>#extDlg .bwin{width:min(760px,94vw)}#extDlg .xr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 2px;border-bottom:1px solid #F0F2F2}\
+const STYLE: &str = "<style>#extDlg .bwin{width:min(760px,calc(94vw/var(--uiz,1)))}#extDlg .xr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 2px;border-bottom:1px solid #F0F2F2}\
 #extDlg .xn{flex:1;min-width:180px}#extDlg small{display:block;color:var(--ink3);font-size:11px;overflow-wrap:anywhere}\
 #extDlg .xs{font-size:11.5px;border-radius:12px;padding:2px 9px;background:#EEF1F1;white-space:nowrap}#extDlg .xs.on{background:#DDF0E4;color:#17603A}#extDlg .xs.no{background:#FBE3E1;color:#9B2C24}\
 #extDlg .say{margin:6px 0;padding:6px 9px;background:#F3F6F6;border-radius:6px;white-space:pre-line;overflow-wrap:anywhere}\

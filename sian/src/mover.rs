@@ -56,11 +56,14 @@ fn on_sheet(a: &App, sh: &Element, x: f64, y: f64) -> Option<[f64; 2]> {
     let s = a.g.w / r.width();
     Some([(x - r.left()) * s, (y - r.top()) * s])
 }
-/// 마우스 아래 페이지 (아래쪽에 잠깐 뜬 알림은 없는 셈)
+/// 마우스 아래 페이지 (아래쪽에 잠깐 뜬 알림은 없는 셈).
+/// v2.6.27 용지 밖으로 나가 보이는 칸은 건너뛰고, 그 자리에 용지가 실제로 있는 페이지
 fn page_under(x: f64, y: f64) -> Option<Element> {
     let v = doc().elements_from_point(x as f32, y as f32);
-    let top = (0..v.length()).filter_map(|i| v.get(i).dyn_into::<Element>().ok()).find(|e| !has(e, "toast"))?;
-    top.closest(".sheet[data-p]").ok().flatten()
+    let sheet = |e: &Element| e.closest(".sheet[data-p]").ok().flatten();
+    let inside = |s: &Element| { let r = s.get_bounding_client_rect(); x >= r.left() && x <= r.right() && y >= r.top() && y <= r.bottom() };
+    let top = (0..v.length()).filter_map(|i| v.get(i).dyn_into::<Element>().ok()).find(|e| !has(e, "toast") && sheet(e).map(|s| inside(&s)).unwrap_or(true))?;
+    sheet(&top)
 }
 pub fn at(a: &App, k: &str) -> At { At { k: k.into(), g: a.s.geo.get(k).copied().unwrap_or([0, 1, 0, 1]), m: a.s.mm.get(k).copied(), r: v269::seen(a, k), rot: handles::deg_of(a, k), vis: handles::vis(a, k), sty: a.s.sty.get(k).cloned(), dat: None, rt: None } }
 
@@ -137,7 +140,7 @@ fn step(a: &mut App, v: &mut Mv, x: f64, y: f64, alt: bool, shift: bool) {
     let home = sheet_of(v.p);
     // 다른 페이지 위: 그 페이지에 놓일 자리를 보여 줌
     if !v.size {
-        if let Some((sh, p2)) = page_under(x, y).and_then(|s| { let p = data(&s, "p").parse::<usize>().ok()?; Some((s, p)) }).filter(|s| s.1 != v.p) {
+        if let Some((sh, p2)) = page_under(x, y).and_then(|s| { let p = data(&s, "p").parse::<usize>().ok()?; Some((s, p)) }).filter(|s| s.1 != v.p && !page_under(v.x, v.y).map(|g| g.is_same_node(Some(&s.0))).unwrap_or(false)) {
             let Some(m) = on_sheet(a, &sh, x, y) else { return };
             if v.to.is_none() { back(a, v); snapto::clear(); }
             let ks: Vec<&At> = v.mates.iter().filter(|o| a.page_of(&o.k) == v.p).chain([&v.lead]).collect();

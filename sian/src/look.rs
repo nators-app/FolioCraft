@@ -230,7 +230,7 @@ fn top() {
         if let Some(t) = b.first_child().filter(|n| n.node_type() == 3) { t.set_text_content(Some("")); }
     }
     // 그림표 · 설명 붙이기 (빈 단추는 data-lbl 로 이름을 남겨 둠)
-    for (id, l) in [("#bLoad", "열기"), ("#bSave", "저장"), ("#bOut", "내보내기"), ("#bPrint", "인쇄용 PDF"), ("#bUndo", "되돌리기"), ("#bRedo", "다시 하기"), ("#bReset", "처음으로"), ("#b2", "2페이지씩"), ("#bl", "이름표"), ("#bs", "빈칸 상태"), ("#bChk", "검사"), ("#bProp", "제안"), ("#bHelp", "도움말"), ("#zOut", "작게"), ("#zIn", "크게")] {
+    for (id, l) in [("#bLoad", "열기"), ("#bSave", "저장"), ("#bOut", "내보내기"), ("#bPrint", "인쇄"), ("#bUndo", "되돌리기"), ("#bRedo", "다시 하기"), ("#bReset", "처음으로"), ("#b2", "2페이지씩"), ("#bl", "이름표"), ("#bs", "빈칸 상태"), ("#bChk", "검사"), ("#bProp", "제안"), ("#bHelp", "도움말"), ("#zOut", "작게"), ("#zIn", "크게")] {
         if let Some(b) = q(id) { b.set_attribute("data-lbl", l).ok(); deco(&b); }
     }
     // 저장 단추: 고른 폴더 이름은 설명에 함께
@@ -326,9 +326,8 @@ pub fn show_tip(el: Element) {
     let mut y = r.bottom() + 8.0;
     if el.closest(".mn").ok().flatten().is_some() { let at = menu::tip_at(&r, tr.width(), vw); x = at.0; y = at.1; } // v2.6.21 메뉴 설명은 줄 옆에
     if y + tr.height() > vh - 8.0 { y = r.top() - tr.height() - 8.0; }
-    let s = he(&t).style();
-    let _ = s.set_property("left", &format!("{}px", x.round()));
-    let _ = s.set_property("top", &format!("{}px", y.max(8.0).round()));
+    css(&t, "left", &format!("{}px", x.round()));
+    css(&t, "top", &format!("{}px", y.max(8.0).round()));
 }
 
 fn wire_tip() {
@@ -378,24 +377,17 @@ fn watch() {
 
 /// 맨 처음 한 번 (다른 단추가 모두 놓인 뒤)
 /// v2.6.13 오른쪽 도구 탭 접기 — 작가님 「확대해서 고칠 때 칸 모드 오른쪽 탭이 화면을 가려 … 수동으로 감추기」
-/// 오른쪽 가장자리 손잡이(또는 F4)로 접고 폄. 접으면 쪽이 화면 끝까지 넓어짐. 이 PC에 기억.
+/// 오른쪽 세로 탭 줄의 삼각형(또는 F4)으로 접고 폄. 접으면 쪽이 화면 끝까지 넓어짐. 이 PC에 기억.
 const SIDE_KEY: &str = "pas-side-hide";
-fn side_set(hide: bool) {
+pub fn side_set(hide: bool) {
     let Some(b) = doc().body() else { return };
     cls(&b, "sidehide", hide);
     if let Some(ls) = win().local_storage().ok().flatten() { let _ = ls.set_item(SIDE_KEY, if hide { "1" } else { "0" }); }
-    if let Some(t) = q("#sideTog") {
-        t.set_inner_html(if hide { "◀<span>도구</span>" } else { "▶" });
-        t.set_attribute("title", if hide { "오른쪽 도구 펴기 (F4)" } else { "오른쪽 도구 접기 — 페이지를 넓게 보고 고칠 때 (F4)" }).ok();
-        t.set_attribute("aria-pressed", if hide { "true" } else { "false" }).ok();
-    }
+    rtabs::paint();
 }
 pub fn side_toggle() { let h = doc().body().map(|b| has(&b, "sidehide")).unwrap_or(false); side_set(!h); }
 fn side_init() {
-    let Some(body) = doc().body() else { return };
-    let t = create("button", ""); t.set_id("sideTog"); t.set_attribute("type", "button").ok();
-    body.append_child(&t).ok();
-    listen::<MouseEvent>(&t, "click", None, |e| { e.stop_propagation(); side_toggle(); });
+    rtabs::build();
     let d: web_sys::EventTarget = doc().into();
     listen::<KeyboardEvent>(&d, "keydown", None, |e| { if e.key() == "F4" && !e.ctrl_key() && !e.alt_key() { e.prevent_default(); side_toggle(); } });
     let hide = win().local_storage().ok().flatten().and_then(|ls| ls.get_item(SIDE_KEY).ok().flatten()).map(|v| v == "1").unwrap_or(false);

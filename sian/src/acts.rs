@@ -94,7 +94,7 @@ fn is_on(s: &str) -> bool {
         "grid2" => pages("grid2"), "lab" => !pages("nolab"), "state" => !pages("nostate"),
         "stpv" => !on_body("stamp-hide"), "stamping" => on_body("stamping"),
         "ltb" => !on_body("noltb"), "side" => !on_body("sidehide"),
-        "float" => dock_now()["float"].is_array(), "layer" => on_body("dklow") && !on_body("sidehide"), "lyeye" => lyr::all_shown(), "lyonly" => lyr::only_on(),
+        "float" => dock_now()["float"].is_array(), "layer" => on_body("dklow") && rtabs::shown("side"), "lyeye" => lyr::all_shown(), "lyonly" => lyr::only_on(),
         "cldock" => q("#cl.fl").is_none(), "cllog" => q("#cl.big").is_some(),
         "hdhide" => { let p = here(); with(|a| hed::val(a, p, "숨김") == true).unwrap_or(false) }
         "fthide" => { let p = here(); with(|a| foot::hidden(a, p)).unwrap_or(false) }
@@ -157,6 +157,7 @@ pub fn note(id: &str) { if let Some(f) = Reflect::get(&win(), &"__pasNote".into(
 /// 단추 아래로 펴지는 창 (열기 · 저장 · 내보내기)을 접음. own = 그 창을 여는 단추를 누르려는 때는 그대로
 pub fn close_pops(own: &str) {
     for (b, p) in [("#bSave", "#savePop.on"), ("#bLoad", "#loadPop.on"), ("#bOut", "#outPop.on")] { if b != own { if let Some(p) = q(p) { cls(&p, "on", false); } } }
+    if own != "#bOut" { outwin::close(); }
 }
 fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
     let x = a.arg;
@@ -165,6 +166,7 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
         "cmd" => cline::start(x),
         "act" => { if x == "prop" { open_side(); } edit::act(x) }
         "click" => { if !click(x) { toast("지금은 할 수 없습니다"); } }
+        "look" => theme::open(),
         "snap" => snapto::act(x),
         "q" => { click(&format!("#vqSeg button[data-q=\"{}\"]", x)); }
         "set" => { let Some((k, v)) = x.split_once(':') else { return }; if k == "pas-ui" { click(&format!("#uiSeg button[data-vset=\"{}\"]", x)); } else { view::put(k, v); view::apply_theme(); view::draw(); } }
@@ -211,8 +213,7 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
     }
 }
 fn open_side() {
-    with(|a| if a.mode == Mode::View { a.set_mode(Mode::Blk); });
-    if on_body("sidehide") { look::side_toggle(); }
+    rtabs::pick("side");
 }
 /// 오른쪽 패널을 펴고 그 자리로 (「sel#제목 꾸밈」 = 고른 칸 탭의 그 제목)
 fn side(x: &str) {
@@ -250,6 +251,8 @@ pub fn key_name(e: &KeyboardEvent) -> String {
 }
 /// 창이 떠 있어 뒤의 화면을 건드리면 안 되는지
 pub fn covered() -> bool { opened(&["dlg", "gdlg", "cfm", "bdlg"], &["bld"]) }
+/// 이 글쇠를 쓰는 동작이 표에 있는지
+pub fn has_key(name: &str) -> bool { table().by_key(name).is_some() }
 /// 단축키 하나. 여기서 받았으면 true (다른 듣기로 넘기지 않음)
 pub fn on_key(e: &KeyboardEvent) -> bool {
     if !e.is_trusted() || e.is_composing() { return false; } // 명령어 창이 다시 보낸 글쇠는 원래 자리 것

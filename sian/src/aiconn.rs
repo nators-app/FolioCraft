@@ -16,7 +16,7 @@ const NOTE: &str = "이 PC에서 찾은 AI 프로그램에 PAS를 연결합니�
 /// 연결한 뒤에 쓰는 것들 (메뉴 「AI」에도 같은 줄이 있음)
 const MORE: &str = r#"<div class="mut" style="margin:6px 0;line-height:2"><button type="button" class="sm" data-go="aibar">AI에게 화면 맡기기</button> <button type="button" class="sm" data-go="chat">AI와 대화</button>
 <br>연결한 AI는 처음에는 화면을 보기만 합니다. 직접 움직이려 하면 그때 화면에서 허락을 묻습니다.</div>"#;
-const STYLE: &str = "<style>#aiDlg .bwin{width:min(720px,94vw)}#aiDlg .air{display:flex;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line)}\
+const STYLE: &str = "<style>#aiDlg .bwin{width:min(720px,calc(94vw/var(--uiz,1)))}#aiDlg .air{display:flex;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line)}\
 #aiDlg .air .an{flex:1;min-width:0}#aiDlg .air .an b{font-size:13px}#aiDlg .air small{display:block;color:var(--ink3);font-size:11px;overflow-wrap:anywhere}\
 #aiDlg .ast{font-size:11.5px;border-radius:12px;padding:2px 9px;background:var(--sf2);color:var(--t2);white-space:nowrap}\
 #aiDlg .ast.connected{background:#DDF0E4;color:#17603A}#aiDlg .ast.old,#aiDlg .ast.partial,#aiDlg .ast.double,#aiDlg .ast.disabled{background:#FBF0D9;color:#7A5410}\

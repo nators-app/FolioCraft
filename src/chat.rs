@@ -211,7 +211,7 @@ impl Fill {
     }
 }
 /// 도구 하나를 하고 답을 기다림: 읽기 · 제안은 화면이, 나머지는 본체가 (aitools.rs)
-struct Relay { job: Arc<Job>, n: u64, asked: Vec<u64>, wait: Duration, /** 보낸 창 · AI 이름 */ win: String, who: String, /** 이 대화에 바깥 프로그램의 글이 들어 있음 */ heard: bool, /** 웹 모드의 부탁 (도구 없음) */ web: bool, /** 열쇠 글자 지우기 */ clean: Box<dyn Fn(&str) -> String>, work: String, /** 이 PC의 작은 모델 */ small: bool, /** 낸 제안 수 · 마지막으로 거절된 까닭 */ made: usize, failed: String, fill: Option<Fill> }
+struct Relay { job: Arc<Job>, n: u64, asked: Vec<u64>, /** 읽을 때의 도장 (번호 → id · 메모 지문) */ stamps: serde_json::Map<String, Value>, wait: Duration, /** 보낸 창 · AI 이름 */ win: String, who: String, /** 이 대화에 바깥 프로그램의 글이 들어 있음 */ heard: bool, /** 웹 모드의 부탁 (도구 없음) */ web: bool, /** 열쇠 글자 지우기 */ clean: Box<dyn Fn(&str) -> String>, work: String, /** 이 PC의 작은 모델 */ small: bool, /** 낸 제안 수 · 마지막으로 거절된 까닭 */ made: usize, failed: String, fill: Option<Fill> }
 /// 지난 말까지 보아, 다시 연 대화에서도 바깥 글을 받은 것을 잊지 않음
 fn heard(m: &[Msg]) -> bool { m.iter().any(|m| matches!(m, Msg::User(p) if p.iter().any(|x| matches!(x, Part::Result { name, is_error, .. } if aitools::outside(name, !is_error))))) }
 impl Relay {
@@ -288,7 +288,7 @@ impl Relay {
         self.live(cancel)?;
         // 답에 열쇠가 되비쳐 와도 화면 · 제안 · 바깥 프로그램으로 가지 않게
         let mut args: Value = serde_json::from_str(&(self.clean)(&args.to_string())).map_err(|_| "읽을 수 없는 값입니다".to_string())?;
-        if name == "propose" || name == "screen_apply" && args["undo"] != true { args["commands"] = Value::Array(guard::cmds(&args["commands"], &self.asked, CMDS_MAX)?); }
+        if name == "propose" || name == "screen_apply" && args["undo"] != true { let mut l = guard::cmds(&args["commands"], &self.asked, CMDS_MAX)?; pas_core::stamp::pin(&mut l, &self.stamps); args["commands"] = Value::Array(l); }
         if ["screen_", "calc_", "ext_"].iter().any(|p| name.starts_with(p)) { return self.own(name, &args, cancel); }
         self.n += 1;
         let id = self.n;
@@ -303,7 +303,7 @@ impl Relay {
         };
         lock(&self.job.ans).insert(id, Some(Value::Null)); // 이미 답함 (다시 이어 들어도 또 하지 않게)
         if let Some(e) = v["오류"].as_str() { return Err(e.chars().take(2000).collect()); }
-        if name == "list_stamps" { self.asked.extend(v["도장번호"].as_array().into_iter().flatten().filter_map(|x| x.as_u64())); }
+        if name == "list_stamps" { self.asked.extend(v["도장번호"].as_array().into_iter().flatten().filter_map(|x| x.as_u64())); self.stamps.extend(v["읽은도장"].as_object().cloned().into_iter().flatten()); }
         let mut out = vec![Part::Text(match &v["글"] { Value::String(t) => t.clone(), x => x.to_string() })];
         if let (Some(b), m @ ("image/jpeg" | "image/png" | "image/webp")) = (v["그림"].as_str(), s(&v, "꼴")) {
             if b.len() <= IMG_MAX && b.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c)) { out.push(Part::Image { mime: m.into(), b64: b.into() }); }
@@ -549,7 +549,7 @@ impl Chat {
             impl Drop for Over { fn drop(&mut self) { if !self.0.done() { self.0.push("끝", json!({"말": "문제가 생겨 멈췄습니다. 다시 보내 주세요.", "됨": false})); self.0.over.store(true, SeqCst); self.0.cv.notify_all(); } } }
             let over = Over(job.clone());
             let ag = Agent { kind: k, base, net: net.as_ref(), key: key.as_ref(), tries: Tries::default(), model, effort, system: if fill.is_some() { FILL.into() } else if web { WEB.into() } else { format!("{}{}", if k.local() { SMALL } else { SYSTEM }, work_note(&work)) }, max_out: if k.local() { (ctx / 4).min(8000) } else { 16_000 }, ctx, limits };
-            let (mut paid, mut host) = (0.0, Relay { job: job.clone(), n: 0, asked: vec![], wait: TOOL_WAIT, win, who: name(k).split(' ').next().unwrap_or("AI").into(), heard: heard(&t.msgs), clean: { let me = me.clone(); Box::new(move |t| me.scrub(t)) }, work: work.clone(), small: k.local(), made: 0, failed: String::new(), web, fill });
+            let (mut paid, mut host) = (0.0, Relay { job: job.clone(), n: 0, asked: vec![], stamps: Default::default(), wait: TOOL_WAIT, win, who: name(k).split(' ').next().unwrap_or("AI").into(), heard: heard(&t.msgs), clean: { let me = me.clone(); Box::new(move |t| me.scrub(t)) }, work: work.clone(), small: k.local(), made: 0, failed: String::new(), web, fill });
             let filling = host.fill.is_some();
             let r = ag.run(&mut t.msgs, &mut host, &job.cancel, &mut |e| {
                 if job.lost() || paused().is_some() { job.cancel.stop(); }
@@ -695,7 +695,7 @@ mod tests {
         let r = post(&c, "send", json!({"글": format!("도장 확인해서 작업시작해 {}", KEY), "문서": "문서.pas.json", "화면": "지금 페이지: 2"})).unwrap();
         assert_eq!(post(&c, "send", json!({"글": "또", "문서": "문서.pas.json"})).unwrap_err().0, 409, "문서 하나에 일 하나");
         let got = Mutex::new(vec![]);
-        let all = listen(&c, r["일"].as_u64().unwrap(), |t| { got.lock().unwrap().push(s(t, "이름").to_string()); if t["이름"] == "list_stamps" { json!({"글": "도장 1개", "도장번호": [3]}) } else { json!({"글": "제안을 냈습니다"}) } });
+        let all = listen(&c, r["일"].as_u64().unwrap(), |t| { got.lock().unwrap().push(s(t, "이름").to_string()); if t["이름"] == "list_stamps" { json!({"글": "도장 1개", "도장번호": [3], "읽은도장": {"3": {"id": "d7", "메모": "m"}}}) } else { assert_eq!(t["값"]["commands"][1]["읽은도장"]["id"], "d7", "읽을 때의 도장을 명령에 적음"); json!({"글": "제안을 냈습니다"}) } });
         assert_eq!(*got.lock().unwrap(), ["list_stamps", "propose"], "읽기 전의 도장 지우기와 잠금 풀기는 화면까지 가지도 않음");
         let end = all.last().unwrap(); assert_eq!((end["꼴"].as_str(), end["값"]["됨"].as_bool()), (Some("끝"), Some(true)), "{:?}", end);
         let sn = seen.lock().unwrap().clone(); assert_eq!(sn.len(), 5); assert!(sn[0].0.contains(KEY), "열쇠는 머리말로만"); assert!(sn.iter().all(|x| !x.1.to_string().contains(KEY)));

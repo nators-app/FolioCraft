@@ -252,7 +252,9 @@ fn wire_marquee() {
         let mut best: Vec<String> = vec![];
         for sh in qa("#pages .sheet[data-p]") {
             let s = sh.get_bounding_client_rect();
-            if s.width() < 1.0 || s.left() > b[2] || s.right() < b[0] || s.top() > b[3] || s.bottom() < b[1] { continue; }
+            // 용지 밖에 나간 칸이 있는 페이지는 네모가 용지에 닿지 않아도 살핌
+            let far = s.left() > b[2] || s.right() < b[0] || s.top() > b[3] || s.bottom() < b[1];
+            if s.width() < 1.0 || far && sh.query_selector(".blk[data-o]").ok().flatten().is_none() { continue; }
             let mut ks = vec![];
             for el in qa_in(&sh, ".blk[data-k]:not(.gone):not(.lyoff)") {
                 let q = el.get_bounding_client_rect();

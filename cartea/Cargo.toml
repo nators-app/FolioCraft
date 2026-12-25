@@ -1,0 +1,8 @@
+[package]
+name = "cartea"
+version = "0.1.1"
+edition = "2021"
+license = "MIT"
+description = "cartea-find 0.1.1 (nators-app/pioneer, MIT) 의 찾기 부분을 PAS 안에서 부르게 한 것. 바깥 라이브러리 없음"
+
+[dependencies]

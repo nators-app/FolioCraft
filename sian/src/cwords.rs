@@ -2,6 +2,7 @@
 pub const TITLE: &str = "명령어 창";
 pub const PH: &str = "명령을 적으세요 (H = 모든 명령)";
 pub const GRIP: &str = "끌어서 떼거나 아래에 붙이기 · 두 번 누르면 떼기/붙이기";
+pub const ROWS_TIP: &str = "끌어서 기록 줄 수 바꾸기 (1~5줄) · 두 번 누르면 5줄/2줄";
 pub const LOG_TIP: &str = "지난 기록 펴기 · 접기 (F2)";
 pub const HELP_TIP: &str = "모든 명령 보기";
 pub const NOCMD: &str = "그런 명령이 없습니다";
@@ -11,6 +12,28 @@ pub const PICK2: &str = "칸을 둘 이상 고르고 Enter";
 pub const BASE: &str = "기준점을 누르거나 옮길 거리를 적으세요 (가로,세로 mm)";
 pub const TO: &str = "옮길 자리를 누르세요";
 pub const TO_COPY: &str = "놓을 자리를 누르세요 (Enter = 끝)";
+pub const TO_PASTE: &str = "기준점을 놓을 자리를 누르세요 (Enter = 끝)";
+pub const BASE_COPY: &str = "기준점을 누르거나 놓을 거리를 적으세요 (가로,세로 mm)";
+pub const COPYQ: &str = "어떻게 복사할까요";
+pub const STEPQ: &str = "간격을 고르거나 mm로 적으세요";
+pub const F1: &str = "시작 자리를 누르세요";
+pub const F2: &str = "끝 자리를 누르세요";
+pub const FN: &str = "모두 몇 개로 채울까요";
+pub const STEP_HOW: &str = "마우스를 놓을 쪽에 두고 Ctrl+V나 누르기 · 숫자 = 간격(mm) · Enter = 끝";
+pub const STEP_GRID: &str = "그리드에 맞게";
+pub const STEP_NUM: &str = "간격을 숫자로";
+pub const STEP_SAME: &str = "같은 자리";
+pub const NO_ROOM: &str = "그쪽에는 자리가 없습니다";
+pub const NO_SPOT: &str = "마우스를 페이지 위에 두세요";
+pub const NEED_TWO: &str = "간격을 잴 칸을 꼭 두 개 고르세요";
+pub const NO_GAP: &str = "두 칸이 겹치거나 비스듬히 놓여 간격을 잴 수 없습니다";
+pub fn mm(v: f64) -> String { format!("{}mm", (v * 100.0).round() / 100.0) }
+pub fn copied(n: usize) -> String { format!("칸 {}개 복사함 — Ctrl+V 하고 놓을 자리를 누르세요", n) }
+pub fn copied_same(n: usize) -> String { format!("칸 {}개 복사함 — Ctrl+V를 누르면 지금 보는 페이지의 같은 자리에 놓입니다", n) }
+pub fn copied_base(n: usize) -> String { format!("칸 {}개를 기준점과 함께 복사함", n) }
+pub fn copied_step(n: usize) -> String { format!("칸 {}개 등간격 복사 — 마우스가 있는 쪽으로 Ctrl+V", n) }
+pub fn fill_label(n: usize, gap: f64) -> String { format!("{}개 · 사이 {}", n, mm(gap)) }
+pub fn filled(n: usize, gap: f64) -> String { format!("사이 채우기: 칸 {}개를 더 놓음 (사이 {})", n, mm(gap)) }
 pub const P1: &str = "첫 모서리를 누르거나 끌어서 그리세요";
 pub const P2: &str = "반대쪽 모서리를 누르거나 너비,높이를 적으세요 (mm)";
 pub const L1: &str = "선의 시작점을 누르세요";
@@ -81,6 +104,8 @@ pub fn why_unknown(id: &str) -> String { format!("*{}라는 명령어가 없습�
 pub fn why_dup(k: &str, id: &str) -> String { format!("글쇠 {}를 *{}가 먼저 씁니다", k, id) }
 /// 고를 수 있는 것: (글쇠, 보이는 이름, 안에서 쓰는 값)
 pub type Opt = (&'static str, &'static str, &'static str);
+pub const O_CP: &[Opt] = &[("C", "그냥 복사", "plain"), ("S", "같은 자리", "same"), ("E", "등간격", "step"), ("B", "기준점", "base")];
+pub const O_ST: &[Opt] = &[("N", "간격을 숫자로", "num"), ("G", "그리드에 맞게", "grid"), ("F", "있는 간격 따라가기", "follow"), ("B", "사이 채우기", "fill")];
 pub const O_ROT: &[Opt] = &[("R", "오른쪽 90°", "90"), ("L", "왼쪽 90°", "-90"), ("B", "180°", "180")];
 pub const O_MIR: &[Opt] = &[("H", "좌우", "h"), ("V", "위아래", "v")];
 pub const O_FIT: &[Opt] = &[("F", "꽉 채우기", "cover"), ("A", "다 보이기", "contain"), ("C", "그림을 가운데로", "center"), ("R", "칸을 그림 비율로", "frame")];
@@ -116,7 +141,7 @@ pub const TOOLS: &[(&str, &str, &str, &str)] = &[
     ("cmd", "poly", "도형 고치기", "SHAPE"),
     ("", "", "", ""),
     ("cmd", "move", "옮기기 — 두 점이나 거리로", "MOVE"),
-    ("cmd", "copy", "여러 번 복사해 놓기", "COPY"),
+    ("cmd", "copy", "여러 번 복사해 놓기", "COPY B"),
     ("cmd", "copyall", "가로 · 세로로 늘어놓기", "ARRAY"),
     ("cmd", "rotr", "돌리기", "ROTATE"),
     ("cmd", "mirror", "뒤집기", "MIRROR"),

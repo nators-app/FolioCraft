@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 const PROTO: &str = "2025-11-25";
 const PDF_NOTE: &str = " PDF를 다루는 MCP 서버(예: PdfCraft)가 함께 연결돼 있으면, 뽑은 PDF를 그 서버로 열어 쪽 · 글꼴 · 그림을 확인하고 그 점검 결과를 우선하세요.";
 
-pub(crate) struct Server { root: Option<PathBuf>, cache: HashMap<String, PathBuf>, pub(crate) who: String }
+pub(crate) struct Server { root: Option<PathBuf>, cache: HashMap<String, PathBuf>, pub(crate) who: String,
+    /// 마지막으로 읽은 도장들 — 그 뒤에 지우고 새로 찍은 도장을 같은 번호라고 지우지 않게
+    stamps: serde_json::Map<String, Value> }
 
 /// 연결한 AI 앱 이름(initialize 의 clientInfo.name) → 제안에 적을 「누가」
 fn who_of(client: &str) -> String {
@@ -156,7 +158,9 @@ impl Server {
             "apply_commands" => {
                 let (p, d) = self.doc(a)?;
                 let pdir = self.presets(a, Some(&p));
-                let list = crate::gate::list_of(&crate::preset_io::resolve_cmds(&a["commands"], pdir.as_deref())?);
+                let mut list = crate::gate::list_of(&crate::preset_io::resolve_cmds(&a["commands"], pdir.as_deref())?);
+                pas_core::stamp::pin(&mut list, &self.stamps);
+                pas_core::stamp::fill(&mut list, &pas_core::stamp::seen(&d));
                 if list.is_empty() { return Err("commands에 명령이 없습니다".into()); }
                 crate::gate::new_pics(&p, &list)?;
                 let cmds = Value::Array(list.clone());
@@ -229,7 +233,7 @@ impl Server {
                 let g = d.pan_eff();
                 let job = crate::export::Job { html, pages: Some(pages), range, pdf: Some(crate::fresh_path(out)), png: a["png_dir"].as_str().map(PathBuf::from),
                     engine: a["engine"].as_str().unwrap_or("auto").into(), compare: a["compare"].as_bool().unwrap_or(true), dpi: a["dpi"].as_f64().unwrap_or(110.0).clamp(36.0, 600.0), jpg: a["format"].as_str() == Some("jpg"),
-                    sheet_mm: (g["w"].as_f64().unwrap_or(297.0), g["h"].as_f64().unwrap_or(210.0)), wait_ms: 20_000 };
+                    sheet_mm: (g["w"].as_f64().unwrap_or(297.0), g["h"].as_f64().unwrap_or(210.0)), wait_ms: 20_000, title: crate::stem_of(&p) };
                 let mut r = crate::export::export(&job)?;
                 r["다음"] = json!("PDF MCP 서버(PdfCraft 등)가 연결돼 있으면 이 PDF를 열어 쪽 수 · 글꼴 담김 · 그림 해상도를 확인하세요.");
                 Ok(r)
@@ -261,7 +265,7 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
             let want = m["params"]["protocolVersion"].as_str().unwrap_or(PROTO);
             let ver = if crate::gate::OLDS.contains(&want) { want } else { PROTO };
             Ok(json!({"protocolVersion": ver, "capabilities": {"tools": {"listChanged": false}},
-                "serverInfo": {"name": "pas", "title": "PAS 포트폴리오", "version": "2.6.26"},
+                "serverInfo": {"name": "pas", "title": "PAS 포트폴리오", "version": "2.6.27"},
                 "instructions": format!("PAS 포트폴리오 문서(.folc · 예전 .pas.json)를 읽고 고치는 도구입니다. 작가님이 「도장 봐 줘」 「검수해 줘」 하면 list_stamps 로 도장(부탁)을 먼저 읽습니다. 고치기 전에 recall 로 작가님이 남긴 기억(결정 · 사실)을 먼저 봅니다. 순서: open_doc(요약) → get_page / preview_page(그림) → apply_commands(기본은 제안: 문서를 바꾸지 않고 제안 파일만, 작가님이 받기) → check → export_pdf. 칸 이름 「3_2」의 3은 0부터 센 쪽. 작가님은 개발자가 아니므로 설명은 쉬운 한국어로.{}", PDF_NOTE)}))
         }
         "ping" => Ok(json!({})),
@@ -273,11 +277,14 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
             let allowed = crate::gate::args(s.root.as_deref(), &mut args);
             if !tools().as_array().unwrap().iter().any(|t| t["name"] == name.as_str()) { Err((-32602, format!("모르는 도구: {}", name))) }
             else if let Err(e) = allowed { Ok(err_result(&e)) }
-            else if name.starts_with("screen_") { Ok(crate::live::call(&name, &args, &s.who).unwrap_or_else(|e| err_result(&e))) }
+            else if name.starts_with("screen_") {
+                if !args["commands"].is_null() { let mut l = crate::gate::list_of(&args["commands"]); pas_core::stamp::pin(&mut l, &s.stamps); args["commands"] = Value::Array(l); }
+                Ok(crate::live::call(&name, &args, &s.who).unwrap_or_else(|e| err_result(&e))) }
             else if name == "list_stamps" {
                 Ok(match (|| -> Result<Value, String> {
                     let (p, d) = s.doc(&args)?;
                     let l = pas_core::stamp::listing(&d);
+                    s.stamps = pas_core::stamp::seen(&d);
                     let mut content = vec![json!({"type": "text", "text": if l.is_empty() { "도장이 없습니다".to_string() } else { serde_json::to_string_pretty(&l).unwrap() }})];
                     // v2.6.19 작가님이 도장에 붙인 참고 그림: 도장마다 앞의 몇 장(한 도장만 물으면 모두), 나머지는 파일 길로
                     let one = args["stamp"].as_u64();
@@ -389,7 +396,7 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
 pub fn serve(root: Option<PathBuf>) {
     if let Some(r) = &root { let _ = crate::MCP_ROOT.set(r.clone()); }
     crate::gate::fix_roots(); pas_tools::tmpclean::start(None);
-    let mut s = Server { root, cache: HashMap::new(), who: "AI".into() };
+    let mut s = Server { root, cache: HashMap::new(), who: "AI".into(), stamps: Default::default() };
     eprintln!("[{}] MCP 서버 시작 (표준 입출력)", crate::VERSION);
     crate::mcp_run::serve(&mut s);
 }

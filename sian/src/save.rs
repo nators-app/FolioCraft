@@ -309,6 +309,8 @@ pub async fn load_text(text: String, from: String) {
     }
     let msg = with(|a| {
         info::rec_snap(a);
+        // 본체가 없으면 다시 만들어 줄 곳이 없으므로, 먼저 화면의 페이지 차례를 문서에 맞춤
+        let same = if !same && !pg::server() && base_sig(&plan_v) != base_of(a) { pgl::follow(a, &plan_v); base == base_of(a) } else { same };
         let how;
         if same && st.is_object() {
             // 저장 때 번호 → 지금 서랍 번호 (같은 그림이 이미 다른 번호로 서랍에 있을 때)
@@ -433,7 +435,7 @@ fn open_save() {
     let Some(p) = q("#savePop") else { return };
     let on = !has(&p, "on");
     close_pops();
-    if let Some(o) = q("#outPop") { cls(&o, "on", false); }
+    outwin::close();
     if !on { return; }
     if let Some(i) = q("#svName").and_then(|e| e.dyn_into::<HtmlInputElement>().ok()) { i.set_value(&cur_doc_name()); }
     if let Some(i) = q("#svAuto").and_then(|e| e.dyn_into::<HtmlInputElement>().ok()) { i.set_checked(auto_on()); }
@@ -479,7 +481,7 @@ fn open_load() {
     let Some(p) = q("#loadPop") else { return };
     let on = !has(&p, "on");
     close_pops();
-    if let Some(o) = q("#outPop") { cls(&o, "on", false); }
+    outwin::close();
     if !on { return; }
     cls(&p, "on", true);
     spawn_local(draw_load());
