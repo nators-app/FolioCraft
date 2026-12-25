@@ -87,8 +87,9 @@ fn build(items: &[Item], label: &str, lv: usize) -> (Element, Vec<Row>) {
 /// 화면 안에 들어오게 놓음 (자리는 화면 값, 적는 값은 표시줄 배율로 나눔)
 fn place(el: &Element, r: &web_sys::DomRect, side: bool) {
     let z = view::uiz();
-    let (w, h) = view::size();
-    if let Some(b) = doc().body() { b.append_child(el).ok(); }
+    // 딸린 메뉴는 앞 메뉴가 있는 창에
+    match on_body("mn").pop().or_else(|| q("body>.mn")).filter(|_| side) { Some(m) => detach::home(el, &m), None => if let Some(b) = doc().body() { b.append_child(el).ok(); } }
+    let (w, h) = detach::size_at(el);
     let put = |k: &str, v: f64| css(el, k, &format!("{:.1}px", v / z));
     let (x, y);
     if side {
@@ -107,8 +108,8 @@ fn place(el: &Element, r: &web_sys::DomRect, side: bool) {
 }
 /// 마우스 자리에 놓음 (오른쪽 클릭 메뉴). 오른쪽 · 아래에 자리가 모자라면 왼쪽 · 위로
 fn place_at(el: &Element, x: f64, y: f64) {
-    let (z, (w, h)) = (view::uiz(), view::size());
-    if let Some(b) = doc().body() { b.append_child(el).ok(); }
+    if let Some(b) = detach::here() { b.append_child(el).ok(); }
+    let (z, (w, h)) = (view::uiz(), detach::size_at(el));
     css(el, "max-height", &format!("{:.1}px", (h - 12.0) / z));
     let e = el.get_bounding_client_rect();
     let l = if x + e.width() > w - 6.0 { (x - e.width()).max(6.0) } else { x };

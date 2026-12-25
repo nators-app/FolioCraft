@@ -1,0 +1,14 @@
+/* v2.6.28 떼어낸 창에서만 (detach.rs) */
+html:has(>body.fcw){height:100%;overflow:hidden}
+body.fcw{display:flex!important;flex-flow:row nowrap!important;align-items:stretch!important;justify-content:flex-start!important;height:100%;min-width:0!important;margin:0!important;padding:0!important;overflow:hidden!important;background:var(--sf)!important;color:var(--t1)}
+body.fcw>.rtb,body.fcw>.rtb.dock{position:relative;inset:auto;z-index:1;flex:none;height:100%;max-height:none;border:0;border-right:1px solid var(--line2);border-radius:0;box-shadow:none}
+body.fcw>.rtb .rtl{flex:1 1 auto}
+body.fcw>#side,body.fcw>.rtp{position:relative!important;inset:auto!important;z-index:0!important;flex:1 1 0;align-self:stretch;width:auto!important;min-width:0;height:auto!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+body.fcw>#side.rtoff{display:none!important}
+body.fcw .dkgr,body.fcw [data-dkf]{display:none!important}
+body.fcw #sdUp,body.fcw #lyBody{scrollbar-width:thin}body.fcw #sdUp::-webkit-scrollbar,body.fcw #lyBody::-webkit-scrollbar{display:block;width:10px}
+body.fcw>.ltb{position:static!important;flex:1 1 0;width:auto!important;flex-flow:row wrap!important;justify-content:flex-start!important;align-content:flex-start!important;gap:3px!important;padding:6px!important;border:0;overflow:auto}
+body.fcw>.ltb hr{flex:0 0 100%;width:auto}body.fcw>.ltb .ltf,body.fcw>.ltb .lto{margin-top:0}
+.fcwno{display:none;flex:1;align-self:center;margin:0;padding:16px;text-align:center;font-size:12.5px;line-height:1.7;color:var(--t2);white-space:pre-line}
+body.fcw-side:not(.m-img):not(.m-blk)>#side:not(.rtoff)~.fcwno,body.fcw-ltb:is(:not(.m-img):not(.m-blk),[data-tab="info"])>.fcwno{display:block}
+body.fcw>#ltPop{box-sizing:border-box;width:min(212px,100vw - 8px);max-height:calc(100vh - 8px);overflow:auto;padding:8px}body.fcw>#ltPop label{flex-wrap:wrap}

@@ -488,7 +488,7 @@ pub fn update_ftb(a: &App) {
     cls(&f, "on", true);
     let hh = q("header.top").map(|h| h.get_bounding_client_rect().bottom()).unwrap_or(0.0);
     let fr = f.get_bounding_client_rect();
-    let side_w = if dock::is_float() { None } else { q("#side") }.map(|s| s.get_bounding_client_rect().width()).unwrap_or(0.0);
+    let side_w = if dock::is_float() || detach::on("side") { None } else { q("#side") }.map(|s| s.get_bounding_client_rect().width()).unwrap_or(0.0);
     let vw = win().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1200.0);
     let mut top = r.top() - fr.height() - if q("#hnd.on").is_some() { 36.0 } else { 6.0 }; // 돌리기 손잡이 위로
     if top < hh + 4.0 { top = (r.bottom() + 6.0).min(win().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0) - fr.height() - 4.0); }

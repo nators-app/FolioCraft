@@ -551,3 +551,14 @@ pub const RTABS: &[(&str, &str, &str, &str, &str)] = &[
 pub const RT_BAR: &str = "오른쪽 창 탭";
 pub const RT_SHUT: &str = "오른쪽 창 닫기";
 pub const RT_OPEN: &str = "오른쪽 창 열기";
+// v2.6.28 도구창 떼어내기
+pub const OUT_SIDE: &str = "도구창";
+pub const OUT_LTB: &str = "도구 모음";
+pub const OUT_GO_SIDE: &str = "따로 뜨는 창으로 떼어내기 — 다른 모니터로 옮길 수 있음";
+pub const OUT_GO_LTB: &str = "도구 모음을 따로 뜨는 창으로 떼어내기";
+pub const OUT_BACK: &str = "본 창에 도로 붙이기";
+pub const OUT_DONE: &str = "떼어냈습니다. 원하는 모니터로 옮겨 두면 그 자리를 기억합니다. 창을 닫으면 제자리로 돌아옵니다";
+pub const OUT_BLOCKED: &str = "브라우저가 새 창을 막아 떼어내지 못했습니다. 주소 줄 오른쪽의 막힌 팝업 표시를 눌러 허용한 뒤 다시 눌러 주세요";
+pub const OUT_WAIT: &str = "떼어 둔 도구창이 있습니다. 화면 가장자리의 삼각형을 누르면 그 자리에 다시 뜹니다";
+pub const OUT_SIDE_NO: &str = "본 창에서 「그림」이나 「칸」 방식을 고르면\n여기에 도구가 나옵니다";
+pub const OUT_LTB_NO: &str = "본 창에서 「그림」이나\n「칸」 방식을 고르면\n도구가 나옵니다";

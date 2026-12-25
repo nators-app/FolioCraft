@@ -315,12 +315,13 @@ pub fn show_tip(el: Element) {
         tip_html(&t)
     };
     let t = tip_el();
+    detach::home(&t, &el);
     t.set_inner_html(&html);
     cls(&t, "wide", el.id() == "bHelp" || html.len() > 160);
     cls(&t, "on", true);
     let r = el.get_bounding_client_rect();
     let tr = t.get_bounding_client_rect();
-    let (vw, vh) = (win().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1200.0), win().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0));
+    let (vw, vh) = detach::size_at(&el);
     let mut x = r.left() + r.width() / 2.0 - tr.width() / 2.0;
     x = x.clamp(8.0, (vw - tr.width() - 8.0).max(8.0));
     let mut y = r.bottom() + 8.0;
@@ -341,7 +342,7 @@ fn wire_tip() {
         hide_tip();
         let recent = js_sys::Date::now() - TIP_LAST.with(|c| c.get()) < 500.0;
         let el2 = el.clone();
-        let cb = Closure::once_into_js(move || { TIP_TIMER.with(|c| c.set(0)); show_tip(el2); });
+        let cb = Closure::once_into_js(move || { TIP_TIMER.with(|c| c.set(0)); if !detach::moving() { show_tip(el2); } });
         if let Ok(id) = win().set_timeout_with_callback_and_timeout_and_arguments_0(cb.unchecked_ref(), if recent { 60 } else { 420 }) { TIP_TIMER.with(|c| c.set(id)); }
     });
     listen::<PointerEvent>(&d, "pointerout", None, |e| {
@@ -381,8 +382,15 @@ fn watch() {
 const SIDE_KEY: &str = "pas-side-hide";
 pub fn side_set(hide: bool) {
     let Some(b) = doc().body() else { return };
-    cls(&b, "sidehide", hide);
     if let Some(ls) = win().local_storage().ok().flatten() { let _ = ls.set_item(SIDE_KEY, if hide { "1" } else { "0" }); }
+    // v2.6.28 떼어 둔 창이면 그 창을 여닫음
+    if hide { detach::hide("side"); } else if detach::waiting("side") && has(&b, "sidehide") { detach::go("side", None); return; }
+    side_show();
+}
+/// 적어 둔 대로 보이고 숨김 (떼어 두었는데 창이 닫혀 있으면 숨김)
+pub fn side_show() {
+    let Some(b) = doc().body() else { return };
+    cls(&b, "sidehide", view::get(SIDE_KEY, "0") == "1" || detach::waiting("side"));
     rtabs::paint();
 }
 pub fn side_toggle() { let h = doc().body().map(|b| has(&b, "sidehide")).unwrap_or(false); side_set(!h); }
@@ -390,8 +398,7 @@ fn side_init() {
     rtabs::build();
     let d: web_sys::EventTarget = doc().into();
     listen::<KeyboardEvent>(&d, "keydown", None, |e| { if e.key() == "F4" && !e.ctrl_key() && !e.alt_key() { e.prevent_default(); side_toggle(); } });
-    let hide = win().local_storage().ok().flatten().and_then(|ls| ls.get_item(SIDE_KEY).ok().flatten()).map(|v| v == "1").unwrap_or(false);
-    side_set(hide);
+    side_show();
 }
 // ───────── v2.6.13 글 쓰는 동안 화면 멈춤 ─────────
 // 칸 안에서 엔터로 줄을 바꾸면 브라우저가 글자 자리를 보이게 하려고 칸 · 쪽 · 화면을 스스로 굴림 → 화면이 흔들림.

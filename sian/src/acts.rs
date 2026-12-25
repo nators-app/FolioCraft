@@ -93,7 +93,7 @@ fn is_on(s: &str) -> bool {
         "snap" => snapto::now().on, "snob" => snapto::now().ob,
         "grid2" => pages("grid2"), "lab" => !pages("nolab"), "state" => !pages("nostate"),
         "stpv" => !on_body("stamp-hide"), "stamping" => on_body("stamping"),
-        "ltb" => !on_body("noltb"), "side" => !on_body("sidehide"),
+        "ltb" => !on_body("noltb"), "side" => !on_body("sidehide"), "outside" => detach::on("side"), "outltb" => detach::on("ltb"),
         "float" => dock_now()["float"].is_array(), "layer" => on_body("dklow") && rtabs::shown("side"), "lyeye" => lyr::all_shown(), "lyonly" => lyr::only_on(),
         "cldock" => q("#cl.fl").is_none(), "cllog" => q("#cl.big").is_some(),
         "hdhide" => { let p = here(); with(|a| hed::val(a, p, "숨김") == true).unwrap_or(false) }
@@ -193,7 +193,7 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
             "save" => save::quick_save(),
             "newimg" => { multi::none(); cline::start("IMAGE"); } // 고른 그림이 있으면 IMAGE는 그 그림을 바꾸므로
             "zin" => view::step(1), "zout" => view::step(-1), "zfit" => view::fit_page(),
-            "ltb" => tools::toggle(), "side" => look::side_toggle(), "dock" => cline::toggle_dock(), "cllog" => cline::big(),
+            "ltb" => tools::toggle(), "side" => look::side_toggle(), "outside" => detach::toggle("side"), "outltb" => detach::toggle("ltb"), "dock" => cline::toggle_dock(), "cllog" => cline::big(),
             "headedit" => hed::enter(here()),
             "head-one" => hed::enter_as(here(), "one"), "head-same" => hed::enter_as(here(), "same"), "head-all" => hed::enter_as(here(), "all"),
             "head-hide" => hed::hide(here()), "head-common" => hed::common(here()), "head-reset" => hed::reset(here()),

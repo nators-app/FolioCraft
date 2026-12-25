@@ -53,6 +53,9 @@ fn keep() { let t = st(|d| d.to_string()); view::put(KEY, &t); }
 /// 지금 작업공간 이름
 pub fn ws_name() -> String { st(|d| sv(&d["ws"])) }
 /// 붙어 있을 때 패널이 덮는 너비 (화면 픽셀)
+pub fn relay() { if q("#side").is_some() { lay_out(); } }
+/// 화면 안에 띄워 둔 것을 도로 붙임 (따로 창으로 떼기 전에)
+pub fn sink() { st(|d| d["float"] = Value::Null); keep(); }
 pub fn width() -> f64 { st(|d| d["w"].as_f64().unwrap_or(W0)) * uiz() }
 /// 패널을 떼어 놓았는지
 pub fn is_float() -> bool { st(|d| d["float"].is_array()) }
@@ -283,7 +286,7 @@ fn reset(n: &str) {
 pub fn act(t: &str) -> bool {
     let Some(t) = t.strip_prefix("dock:") else { return false };
     match t {
-        "float" => { if is_float() { st(|d| d["float"] = Value::Null); } else { let (vw, _) = view::size(); st(|d| d["float"] = json!([(vw - d["w"].as_f64().unwrap_or(W0) - 40.0).max(8.0), top() + 14.0])); } keep(); lay_out(); }
+        "float" => { if detach::on("side") { detach::back("side"); } if is_float() { st(|d| d["float"] = Value::Null); } else { let (vw, _) = view::size(); st(|d| d["float"] = json!([(vw - d["w"].as_f64().unwrap_or(W0) - 40.0).max(8.0), top() + 14.0])); } keep(); lay_out(); }
         "reset" => { st(|d| { let m = d["mine"].take(); *d = fresh(); if m.is_object() { d["mine"] = m; } }); lay_out(); redraw(); toast(w::WS_RESET_DONE); }
         "find" => valfind::open(),
         "save" => save_mine(),
@@ -339,7 +342,7 @@ fn down(e: &PointerEvent) {
     let t = e.target();
     let (x, y) = (e.client_x() as f64, e.client_y() as f64);
     let m = if closest(&t, "#dkEdge").is_some() { Mv::Edge(x, st(|d| d["w"].as_f64().unwrap_or(W0))) }
-        else if closest(&t, "#dkbar .dkgr").is_some() { let r = q("#side").map(|s| { let r = s.get_bounding_client_rect(); (r.left(), r.top()) }).unwrap_or_default(); Mv::Pane(x - r.0, y - r.1) }
+        else if closest(&t, "#dkbar .dkgr").is_some() && !detach::on("side") { let r = q("#side").map(|s| { let r = s.get_bounding_client_rect(); (r.left(), r.top()) }).unwrap_or_default(); Mv::Pane(x - r.0, y - r.1) }
         else if let Some(s) = closest(&t, "#kanProp .dkmv").and_then(|e| e.closest(".dksec").ok().flatten()) { Mv::Sec(data(&s, "dk"), false) }
         else { return };
     e.prevent_default(); e.stop_propagation();
@@ -363,7 +366,8 @@ fn moving(e: &PointerEvent) {
 fn up(e: &PointerEvent) {
     let Some(m) = MV.with(|v| v.borrow_mut().take()) else { return };
     e.stop_propagation();
-    if let Mv::Sec(n, go) = m {
+    if let Mv::Sec(n, go) = &m {
+        let (n, go) = (n.clone(), *go);
         let to = sec_at(e.client_y() as f64).map(|s| data(&s, "dk"));
         for s in qa("#kanProp .dksec.dkover") { cls(&s, "dkover", false); }
         let Some(to) = to.filter(|t| go && *t != n) else { return };
@@ -375,6 +379,8 @@ fn up(e: &PointerEvent) {
         redraw(); return;
     }
     keep();
+    // v2.6.28 창 밖에 놓으면 그 자리에 따로 뜨는 창으로
+    if let Mv::Pane(..) = m { let ((x, y), (vw, vh)) = ((e.client_x() as f64, e.client_y() as f64), view::size()); if x < 0.0 || y < 0.0 || x >= vw || y >= vh { detach::go("side", Some((e.screen_x() as f64, e.screen_y() as f64))); } }
 }
 fn menu(b: &Element) {
     if q("#dkMenu").map(|m| { m.remove(); true }).unwrap_or(false) { return; }
@@ -384,9 +390,9 @@ fn menu(b: &Element) {
     if !mine.is_empty() { h += "<hr>"; for n in &mine { h += &format!(r#"<div>{}<button type="button" class="dki" data-dkx="{}" title="{}" aria-label="{}">×</button></div>"#, row(&format!("dock:mine:{}", n), n, *n == now), esc(n), w::WS_DEL, w::WS_DEL); } }
     h += "<hr>"; h += &row("dock:save", w::WS_SAVE, false); h += &row("dock:reset", w::WS_RESET, false);
     let m = create("div", ""); m.set_id("dkMenu"); m.set_attribute("role", "menu").ok(); m.set_inner_html(&h);
-    if let Some(bd) = doc().body() { bd.append_child(&m).ok(); }
+    detach::home(&m, b);
     let (r, mr) = (b.get_bounding_client_rect(), m.get_bounding_client_rect());
-    css(&m, "left", &format!("{}px", r.left().min(view::size().0 - mr.width() - 6.0))); css(&m, "top", &format!("{}px", r.bottom() + 3.0));
+    css(&m, "left", &format!("{}px", r.left().min(detach::size_at(b).0 - mr.width() - 6.0))); css(&m, "top", &format!("{}px", r.bottom() + 3.0));
 }
 fn click(e: &MouseEvent) {
     let t = e.target();

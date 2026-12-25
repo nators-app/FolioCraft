@@ -169,6 +169,9 @@ body:not(.prt)>:where(:not(#board,#cl,#stampBar,#webm,.osb,.ghost,.mqbox,.stghos
 /* 탭이 여는 창: 모두 같은 자리 · 같은 너비 (도구 창 #side는 제 모습 그대로 이 자리) */
 .rtp{display:none;position:fixed;z-index:63;right:0;top:var(--hh,86px);bottom:0;width:var(--pw,288px);box-sizing:border-box;flex-direction:column;background:var(--sf);color:var(--t1);border-left:1px solid var(--line2);font-size:12px}.rtp.on{display:flex}
 #side.rtoff{visibility:hidden!important}
+/* v2.6.28 떼어내기 단추 · 떼어낸 동안 본 창의 자리 비우기 */
+.rtb .rto{height:30px;display:flex;align-items:center;justify-content:center;border-top:1px solid var(--line2)}.rtb .rto svg.ic{width:14px;height:14px}.ltb .lto{margin-top:auto;color:var(--t2)}.ltb .lto+.ltf{margin-top:0}
+body.out-side{--pw:0px}body.out-ltb{--ltw:0px}
 @media print{.rtb,.rtp{display:none!important}}body.prt .rtb,body.prt .rtp{display:none!important}
 /* 통합정보 작은 탭: 크게 하거나 창이 좁으면 글을 자르지 않고 다음 줄로 */
 body.v2610 .intro .itabs{display:flex;flex-wrap:wrap}body.v2610 .intro .itabs button{flex:1 0 auto}

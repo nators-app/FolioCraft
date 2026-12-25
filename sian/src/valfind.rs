@@ -65,8 +65,8 @@ pub fn open() {
     if with(|a| a.sel.as_ref().map(|k| a.live(k)).unwrap_or(false) && a.mode != Mode::View) != Some(true) { toast(w::FIND_PICK); return; }
     let f = create("div", ""); f.set_id("dkFind"); f.set_attribute("role", "dialog").ok(); f.set_attribute("aria-label", w::FIND).ok();
     f.set_inner_html(&format!(r#"<input placeholder="{}" aria-label="{}" autocomplete="off" spellcheck="false"><div class="ls" role="listbox"></div><p class="ft">{}</p>"#, w::FIND_PH, w::FIND, w::FIND_FOOT));
-    if let Some(b) = doc().body() { b.append_child(&f).ok(); }
-    let (vw, _) = view::size();
+    match q("#side") { Some(s) => detach::home(&f, &s), None => if let Some(b) = doc().body() { b.append_child(&f).ok(); } }
+    let (vw, _) = detach::size_at(&f);
     let r = q("#side").map(|s| s.get_bounding_client_rect()).filter(|r| r.width() > 0.0);
     let (x, y) = r.map(|r| (r.right() - 372.0, r.top() + 40.0)).unwrap_or((vw / 2.0 - 180.0, 160.0));
     css(&f, "left", &format!("{}px", x.min(vw - 372.0).max(8.0))); css(&f, "top", &format!("{}px", y));

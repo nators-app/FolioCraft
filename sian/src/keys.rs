@@ -430,7 +430,7 @@ fn pan_pic(e: &KeyboardEvent) -> bool {
 /// F6: 묶음 탭 → 아이콘줄 → 왼쪽 도구 → 명령어 창(페이지) → 오른쪽 패널
 fn region(back: bool) {
     let at = [("#tabs", "#tabs .tab.on"), ("header.top .row1", "header.top .row1 button:not([disabled])"), (".ltb", ".ltb button"), (".intro", ".intro .itabs button.on"), ("#cl", "#clIn"), (".rtb", ".rtl button.on"), ("#pePane", "#pePane [tabindex=\"0\"]"), ("#side", "#side .sd-tabs button.on, #side input, #side button"), ("#chatPane.on", "#chIn")];
-    let v: Vec<(&str, Element)> = at.iter().filter_map(|(c, t)| qa(t).into_iter().find(vis).map(|e| (*c, e))).collect();
+    let v: Vec<(&str, Element)> = at.iter().filter_map(|(c, t)| qa(t).into_iter().find(|e| vis(e) && detach::near(e)).map(|e| (*c, e))).collect();
     if v.is_empty() { return; }
     let a = act_el();
     let i = v.iter().position(|(c, _)| a.as_ref().and_then(|a| a.closest(c).ok().flatten()).is_some());

@@ -7,7 +7,7 @@ use std::{fs, path::Path};
 
 pub const FILE: &str = "화면설정.json";
 const MAX: usize = 256 * 1024;
-const KEYS: [&str; 19] = ["pas-look", "pas-keys", "pas-ruler", "pas-dock", "pas-fold", "pas-fbar", "pas-theme", "pas-wheel", "pas-ui", "pas-ltb", "pas-side-hide", "pas-snap", "pas-inner", "pas-cl", "pas-view-q", "pas-upd", "pas-auto-on", "pas-auto-min", "pas-pre-hide"];
+const KEYS: [&str; 21] = ["pas-look", "pas-keys", "pas-ruler", "pas-dock", "pas-fold", "pas-fbar", "pas-theme", "pas-wheel", "pas-ui", "pas-ltb", "pas-side-hide", "pas-snap", "pas-inner", "pas-cl", "pas-view-q", "pas-upd", "pas-auto-on", "pas-auto-min", "pas-pre-hide", "pas-out-side", "pas-out-ltb"];
 
 /// 받은 것 가운데 쓸 수 있는 것만 (꼴이 다르면 없음)
 pub fn clean(v: &Value) -> Option<Value> {

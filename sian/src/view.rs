@@ -69,7 +69,8 @@ pub fn step(d: i32) {
 fn field(b: &Element) -> (f64, f64) {
     let r = b.get_bounding_client_rect();
     let l = doc().document_element().and_then(|r| he(&r).style().get_property_value("--ltw").ok()).and_then(|v| v.trim().trim_end_matches("px").parse::<f64>().ok()).unwrap_or(44.0);
-    let w = r.width() - l - dock::width();
+    let l = if detach::on("ltb") { 0.0 } else { l };
+    let w = r.width() - l - if detach::on("side") { 0.0 } else { dock::width() };
     if w < 320.0 { (r.left(), r.width()) } else { (r.left() + l, w) }
 }
 /// 지금 쪽이 화면에 다 보이게
@@ -138,7 +139,7 @@ pub fn spot(el: &Element, k: &str, v: &str) -> Option<String> {
     if el.parent_element()?.tag_name() != "BODY" { return None; }
     let z: f64 = win().get_computed_style(el).ok()??.get_property_value("zoom").ok()?.parse().ok()?;
     if z <= 0.0 || (z - 1.0).abs() < 0.001 { return None; }
-    let (r, (w, h)) = (el.get_bounding_client_rect(), size());
+    let (r, (w, h)) = (el.get_bounding_client_rect(), detach::size_at(el));
     let far = if k == "left" { w - r.width() } else { h - r.height() } - 4.0;
     Some(format!("{:.1}px", if r.width() > 0.0 && x > far { far.max(4.0) } else { x } / z))
 }

@@ -293,6 +293,8 @@ v.wsr | 패널 처음 모양으로 | act dock:reset | | | | |
 v.wss | 지금 모양을 이름 붙여 저장… | act dock:save | | | | | 다음부터 이 메뉴에서 고름
 v.wfi | 값 찾기 | act dock:find | Ctrl+K | | | | 패널 항목을 이름으로 찾음
 v.side | 오른쪽 패널 | do side | F4! | | | 켬 side |
+v.outs | 오른쪽 창을 따로 떼어내기 | do outside | | | | 켬 outside | 다른 모니터로 옮길 수 있는 창이 됨. 다시 누르면 붙음
+v.outl | 왼쪽 도구 모음을 따로 떼어내기 | do outltb | | | | 켬 outltb | 다른 모니터로 옮길 수 있는 창이 됨. 다시 누르면 붙음
 v.dock | 명령어 창 아래에 붙이기 | do dock | | | terminal | 켬 cldock |
 v.log | 지난 명령 기록 | do cllog | F2!, Shift+F2! | | | 켬 cllog | 글이 든 칸을 골랐을 때 F2는 그 글을 고침
 v.th0 | 밝게 | set pas-theme:light | | | | 하나 pas-theme:light |
@@ -633,6 +635,8 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
     v.wsr
   v.ltb
   v.side
+  v.outs
+  v.outl
   > 레이어
     v.ly
     -

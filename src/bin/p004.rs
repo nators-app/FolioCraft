@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const VERSION: &str = "P-004 v1.1 (Rust) · PAS v2.6.27";
+const VERSION: &str = "P-004 v1.1 (Rust) · PAS v2.6.28";
 const DEFAULT_RULES: &str = include_str!("../../규칙/규칙_온톨로지_v1.json");
 
 fn sv(v: &Value) -> String {

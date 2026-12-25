@@ -100,6 +100,7 @@ mod dsplit; mod lyr; mod lyrdrop; mod wlyr; // 오른쪽 패널 위아래 두 �
 mod outwin; // v2.6.27 내보내기 · 인쇄 창
 mod paper; // v2.6.25 편집용지 설정
 mod rtabs; // 오른쪽 세로 탭 줄
+mod detach; // v2.6.28 도구창 떼어내기
 mod look; // v2.6.10 단추 그림표 · 설명 풍선 · 위 도구줄 묶음
 
 use web_sys::{Document, Element, HtmlElement, HtmlImageElement, HtmlInputElement, PointerEvent, WheelEvent, MouseEvent, KeyboardEvent, DragEvent};
@@ -1233,6 +1234,7 @@ fn dim(im: &HtmlImageElement, k: &str) -> f64 {
 pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     // 화면이 멈추면 까닭을 개발자 도구에 남김
     crash::wire(); // v2.6.20 화면에도 알림
+    detach::early(); // v2.6.28 문서 전체의 듣기를 붙이기 전에
     let mut plan: Value = serde_json::from_str(&q("#planjson").unwrap().text_content().unwrap_or_default()).map_err(|e| JsValue::from_str(&e.to_string()))?;
     pgl::keep_plan(&plan);
     if let Some(e) = q("#planjson") { e.set_text_content(None); } // 큰 글을 두 벌 들고 있지 않게
@@ -1391,6 +1393,7 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     { let s = info::set_now(); if ["칸스타일", "프로젝트정보", "글자스타일"].iter().any(|k| s[*k].as_object().map(|o| !o.is_empty()).unwrap_or(false) || s[*k].as_array().map(|o| !o.is_empty()).unwrap_or(false)) { with(|a| a.render_all()); } }
     fit2::wire(); guide::wire(); // v2.6.27
     bar::wire(); // v2.6.21 단추가 모두 놓인 뒤 세 줄로
+    detach::wire(); // v2.6.28 단추가 모두 놓인 뒤
     pg::import_note(); ai::wire();
     Reflect::set(&win(), &"__sianReady".into(), &true.into()).ok();
     lazy::wire();

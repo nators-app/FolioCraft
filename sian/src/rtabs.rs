@@ -25,7 +25,8 @@ pub fn paint() {
     let Some(bar) = q(".rtb") else { return };
     let (k, fl) = (now(), dock::is_float());
     let open = is_open(k);
-    let dock = open && !(k == "side" && fl);
+    let out = detach::on("side");
+    let dock = open && !out && !(k == "side" && fl);
     cls(&bar, "open", open); cls(&bar, "dock", dock);
     if let Some(e) = q("#dkEdge") { cls(&e, "on", dock); }
     if let Some(s) = q("#side") { cls(&s, "rtoff", k != "side" && !fl); }

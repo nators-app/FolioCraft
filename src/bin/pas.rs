@@ -37,7 +37,7 @@ mod mcp_mem; // v2.6.28
 #[path = "../pas_cli/mcp_run.rs"]
 mod mcp_run;
 
-pub const VERSION: &str = "PAS v2.6.27";
+pub const VERSION: &str = "PAS v2.6.28";
 
 pub fn stamp() -> String { Local::now().format("%Y%m%d-%H%M%S").to_string() }
 
@@ -196,7 +196,7 @@ impl Args {
     fn has(&self, ks: &[&str]) -> bool { ks.iter().any(|k| self.flags.iter().any(|f| f == k)) }
 }
 
-const HELP: &str = "PAS v2.6.27 — 포트폴리오 도구
+const HELP: &str = "PAS v2.6.28 — 포트폴리오 도구
 
 쓰는 법:
   pas 변환 <배치표 또는 저장 파일> [--결과 <폴더>]     → <이름>.folc + 그림 폴더

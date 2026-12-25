@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 
 use crate::{lite, lite::Pic, pdfr, tabread};
 
-pub const VERSION: &str = "P-002 v2.6.27 (Rust+WASM)";
+pub const VERSION: &str = "P-002 v2.6.28 (Rust+WASM)";
 /// 머리줄에 보이는 판 이름
-pub const SHOW_VER: &str = "v2.6.27 · 시안 v9.27";
+pub const SHOW_VER: &str = "v2.6.28 · 시안 v9.28";
 const ADD_DPI: f64 = 300.0; // v2.6.14 작가님이 넣은 그림은 더 곱게 (A3 출력)
 const EMBED_DPI: f64 = 150.0; // 시안에 넣는 그림 해상도(블록 실제 크기 기준)
 const SRC_DPI: f64 = 300.0; // 원본을 300dpi로 보고 배율을 잰다(가이드 009 §9)

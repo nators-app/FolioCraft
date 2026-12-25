@@ -19,8 +19,8 @@ thread_local! {
 }
 fn short() -> bool {
     let z = view::uiz();
-    let top = q("header.top").map(|h| h.get_bounding_client_rect().bottom()).unwrap_or(86.0);
-    (view::size().1 - top) / z < SHORT
+    let top = if detach::on("side") { 0.0 } else { q("header.top").map(|h| h.get_bounding_client_rect().bottom()).unwrap_or(86.0) };
+    (q("#side").map(|s| detach::size_at(&s)).unwrap_or_else(view::size).1 - top) / z < SHORT
 }
 /// 지금 아래 영역이 펴져 있나
 pub fn is_open() -> bool { if short() { PEEK.with(|p| p.get()) } else { dock::low().0 } }

@@ -7,8 +7,13 @@ const COLS: &[(&str, &str, &str)] = &[("bg", c::T_FILL, "COLOR"), ("fg", c::T_TE
 pub fn toggle() {
     let Some(b) = doc().body() else { return };
     let hide = !has(&b, "noltb");
-    cls(&b, "noltb", hide); view::put("pas-ltb", if hide { "0" } else { "1" });
+    view::put("pas-ltb", if hide { "0" } else { "1" });
+    // v2.6.28 떼어 둔 창이면 그 창을 여닫음
+    if hide { detach::hide("ltb"); } else if detach::waiting("ltb") { detach::go("ltb", None); }
+    show();
 }
+/// 적어 둔 대로 보이고 숨김 (떼어 두었는데 창이 닫혀 있으면 숨김)
+pub fn show() { if let Some(b) = doc().body() { cls(&b, "noltb", view::get("pas-ltb", "1") == "0" || detach::waiting("ltb")); } }
 /// 지금 하는 명령의 단추를 켬
 pub fn sync(id: &str) {
     for b in qa(".ltb [data-cmd]") { let on = data(&b, "cmd").split(' ').next() == Some(id) && !id.is_empty(); cls(&b, "on", on); b.set_attribute("aria-pressed", if on { "true" } else { "false" }).ok(); }
@@ -43,10 +48,10 @@ pub fn pop(b: &Element, kind: &str) {
     h += "</div><div>";
     for o in c::O_COL { h += &format!(r#"<button type="button" data-lc="{}" title="{}" class="{}" style="background:{}"></button>"#, o.2, o.1, if o.2.is_empty() { "no" } else { "" }, if o.2.is_empty() { "transparent" } else { o.2 }); }
     h += &format!(r##"</div><label>{} <input type="color" value="#2F6FDE"></label>"##, c::T_MORE);
-    p.set_inner_html(&h); cls(&p, "on", true);
+    p.set_inner_html(&h); detach::home(&p, b); cls(&p, "on", true);
     let r = b.get_bounding_client_rect();
     let ph = p.get_bounding_client_rect().height();
-    css(&p, "left", &format!("{}px", r.right() + 8.0)); css(&p, "top", &format!("{}px", (r.top() - 20.0).min(view::size().1 - ph - 8.0).max(4.0)));
+    css(&p, "left", &format!("{}px", (r.right() + 8.0).min(detach::size_at(b).0 - p.get_bounding_client_rect().width() - 4.0).max(4.0))); css(&p, "top", &format!("{}px", (r.top() - 20.0).min(detach::size_at(b).1 - ph - 8.0).max(4.0)));
 }
 pub fn shut() { if let Some(p) = q("#ltPop") { cls(&p, "on", false); } }
 fn apply(kind: &str, col: &str) {
@@ -84,5 +89,5 @@ pub fn wire() {
         }
     });
     snapto::draw(); sync("");
-    cls(&body, "noltb", view::get("pas-ltb", "1") == "0");
+    show();
 }

@@ -20,20 +20,21 @@ thread_local! {
 fn info_tab() -> bool { doc().body().and_then(|b| b.get_attribute("data-tab")).as_deref() == Some("info") }
 /// 화면 가장자리에 붙은 채 보이는 판의 자리
 fn seen(sel: &str) -> Option<web_sys::DomRect> { q(sel).filter(|e| win().get_computed_style(e).ok().flatten().map(|s| s.get_property_value("visibility").unwrap_or_default() != "hidden").unwrap_or(false)).map(|e| e.get_bounding_client_rect()).filter(|r| r.width() > 0.0) }
-fn el(i: usize) -> Option<Element> { match BARS[i].0 { "win" => doc().document_element(), "board" => q("#board"), x => q(x) } }
+fn el(i: usize) -> Option<Element> { match BARS[i].0 { "win" => doc().document_element(), "board" => q("#board"), x => q(x).filter(|_| !detach::on("side")) } }
 /// 막대가 놓이는 줄: 시작 (x, y) · 길이. 막대는 이 줄의 안쪽(왼쪽 / 위쪽)에 놓임
 fn track(i: usize) -> Option<(f64, f64, f64)> {
     let (vw, vh) = view::size();
     let info = info_tab();
-    let side = seen(".rtp.on").or_else(|| if dock::is_float() { None } else { seen("#side") });
+    let out = detach::on("side"); // v2.6.28 떼어낸 창은 이 화면을 가리지 않음
+    let side = if out { None } else { seen(".rtp.on").or_else(|| if dock::is_float() { None } else { seen("#side") }) };
     let right = side.as_ref().map(|r| r.left()).unwrap_or(vw);
     // 세로 막대는 오른쪽 탭 줄에 가리지 않게 그 왼쪽에
-    let post = seen(".rtb").map(|r| r.left().min(right)).unwrap_or(right);
+    let post = seen(".rtb").filter(|_| !out).map(|r| r.left().min(right)).unwrap_or(right);
     match (BARS[i].0, BARS[i].1) {
         ("win", _) if info => { let t = q("header.top").map(|h| h.get_bounding_client_rect().bottom()).unwrap_or(0.0); Some((post, t, vh - t)) }
         ("board", h) if !info => {
             let r = seen("#board")?;
-            if h { let l = seen(".ltb").map(|l| l.right()).unwrap_or(r.left()); Some((l, r.bottom(), right - l)) } else { Some((post, r.top(), r.height())) }
+            if h { let l = seen(".ltb").filter(|_| !detach::on("ltb")).map(|l| l.right()).unwrap_or(r.left()); Some((l, r.bottom(), right - l)) } else { Some((post, r.top(), r.height())) }
         }
         (x, _) if x.starts_with('#') => { let r = seen(x)?; Some((r.right(), r.top(), r.height())) }
         _ => None,

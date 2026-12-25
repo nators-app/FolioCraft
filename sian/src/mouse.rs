@@ -160,7 +160,7 @@ pub fn wire() {
         if let Some(b) = view::board() { SCROLL.with(|s| s.set((b.scroll_left(), b.scroll_top()))); }
     });
     listen::<PointerEvent>(win().as_ref(), "pointermove", None, |e| {
-        if !e.is_trusted() || !DOWN.with(|d| d.get()) { return; }
+        if !e.is_trusted() || !DOWN.with(|d| d.get()) || detach::foreign(&e.target()) { return; }
         AT.with(|a| a.set((e.client_x(), e.client_y(), e.pointer_id())));
         cursor();
         if dragging() != 0 { run_loop(); }

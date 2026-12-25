@@ -89,7 +89,7 @@ pub(crate) fn img_data(src: &HtmlImageElement, mm_w: f64, mm_h: f64, dpi: f64, p
 /// 지금 화면 몸의 클래스에서 화면 전용(어두움 · 보기 품질 · 일하는 방식 …)을 뺀 것 + 덧붙일 것
 pub(crate) fn out_classes(add: &str) -> String {
     let now = doc().body().map(|b| b.class_name()).unwrap_or_default();
-    let keep = |c: &&str| !c.starts_with("m-") && !c.starts_with("q-") && !["dark", "lz", "xp", "prt", "sidehide", "stamping", "hand", "handon", "stamp-hide", "clean", "xpw"].contains(c);
+    let keep = |c: &&str| !c.starts_with("m-") && !c.starts_with("q-") && !c.starts_with("out-") && !["dark", "lz", "xp", "prt", "sidehide", "stamping", "hand", "handon", "stamp-hide", "clean", "xpw"].contains(c);
     now.split_whitespace().filter(keep).chain([add]).collect::<Vec<_>>().join(" ")
 }
 /// 고른 범위(쪽 · 묶음 · 탭 · 전체)의 페이지들 — 지운 묶음은 언제나 빠지고, 뺀 묶음은 「묶음」과 「뺀 묶음」 탭에서만

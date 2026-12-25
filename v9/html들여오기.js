@@ -2,6 +2,37 @@
    글은 고칠 수 있는 글로, 표는 표로, 선 그림은 도형으로. 화면을 사진처럼 찍지 않음.
    PAS_HTML_IN(win) → {판, 쪽:[…], 프로젝트:{}, 그림:{길:dataURL}, 알림:[…]} (win = 그 HTML을 배율 100%로 띄운 창) */
 const pages0 = D => D.querySelector('section.page,.page,[data-page],section.sheet') || D.body;
+/* v2.6.28 svg 거르기: 허락한 태그 · 속성 · 함수만 남김 (목록은 core/src/shapes.rs와 같음). 스크립트 · 바깥 주소 · 다른 문서를 담는 태그가 저장 문서에 들어가지 않게.
+   살아 있는 문서에 붙이기 전에 부름 — 붙은 뒤에는 이미 바깥 주소를 부름 */
+const SVG_OK = {
+  tag: new Set('svg g path rect circle ellipse line polyline polygon text tspan defs marker clippath lineargradient radialgradient stop pattern mask symbol use image title desc'.split(' ')),
+  attr: new Set('id x y x1 y1 x2 y2 cx cy r rx ry fx fy fr dx dy width height d points pathlength transform transform-origin viewbox preserveaspectratio version href xlink:href xml:space style clippathunits gradientunits gradienttransform spreadmethod offset maskunits maskcontentunits patternunits patterncontentunits patterntransform markerwidth markerheight markerunits refx refy orient textlength lengthadjust rotate startoffset method spacing side fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset stop-color stop-opacity opacity color display visibility overflow clip-path clip-rule mask mask-type filter marker marker-start marker-mid marker-end paint-order vector-effect shape-rendering text-rendering image-rendering color-rendering color-interpolation mix-blend-mode isolation font font-family font-size font-size-adjust font-style font-weight font-stretch font-variant font-kerning font-feature-settings font-variation-settings text-anchor text-decoration text-transform letter-spacing word-spacing line-height white-space writing-mode text-orientation direction unicode-bidi dominant-baseline alignment-baseline baseline-shift glyph-orientation-vertical glyph-orientation-horizontal data-name data-lock data-rot data-sc data-pas data-kind data-c data-bg data-gap data-ang'.split(' ')),
+  fn: new Set('url rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix calc min max clamp var matrix matrix3d translate translatex translatey translatez translate3d scale scalex scaley scalez scale3d rotate rotatex rotatey rotatez rotate3d skew skewx skewy perspective blur brightness contrast drop-shadow grayscale hue-rotate invert opacity saturate sepia linear-gradient radial-gradient conic-gradient inset circle ellipse polygon path not is where nth-child nth-of-type nth-last-child nth-last-of-type'.split(' ')),
+};
+const svgVal = (n, v) => {
+  if (n === 'd' || n === 'data-name' || n === 'id') return true;
+  const l = v.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, '').toLowerCase();
+  if (n === 'href' || n === 'xlink:href') return v.startsWith('#') || (l.startsWith('data:image/') && !l.startsWith('data:image/svg'));
+  if (/javascript:|@import|\\/.test(l) || /url\((?!["']?#)/.test(l)) return false; // CSS는 \75rl( 처럼 글자를 숨겨 적을 수 있음
+  return n === 'font-family' || [...v.toLowerCase().matchAll(/([\p{L}\p{N}_-]*)\(/gu)].every(m => !m[1] || SVG_OK.fn.has(m[1]));
+};
+const svgCss = t => { t = t.replace(/\/\*[\s\S]*?(\*\/|$)/g, ' ').replace(/@(import|charset|namespace)\b(\s*(url\([^)]*\)|"[^"]*"|'[^']*'|[^;{}"'()])*;?)/gi, ''); return (t.match(/[^}]*\}/g) || []).filter(b => svgVal('style', b)).join(''); };
+window.PAS_SVG_SAFE = function (g, css) {
+  for (const e of [...g.querySelectorAll('*')]) {
+    if (!g.contains(e)) continue;
+    const t = e.localName.toLowerCase(), mine = e.namespaceURI === 'http://www.w3.org/2000/svg';
+    if (mine && t === 'style' && css) { e.textContent = svgCss(e.textContent); continue; }
+    if (mine && (t === 'a' || t === 'switch')) { e.replaceWith(...e.childNodes); continue; } // 링크로 싼 도형은 도형만 남김
+    if (!mine || !SVG_OK.tag.has(t)) e.remove();
+  }
+  for (const e of [g, ...g.querySelectorAll('*')]) for (const a of [...e.attributes]) {
+    const n = a.name.toLowerCase(); let v = a.value;
+    if (n === 'class' && css) continue;
+    if (n === 'style') { v = v.split(';').filter(d => { const i = d.indexOf(':'), p = d.slice(0, Math.max(0, i)).trim().toLowerCase(); return i > 0 && (p.startsWith('--') || (SVG_OK.attr.has(p) && p !== 'style' && !/^data-|:/.test(p))) && svgVal(p === 'font-family' ? p : 'style', d); }).join(';'); if (!v.trim()) e.removeAttributeNode(a); else if (v !== a.value) a.value = v; continue; }
+    if (!SVG_OK.attr.has(n) || !svgVal(n, v)) e.removeAttributeNode(a);
+  }
+  return g;
+};
 window.PAS_HTML_IN = async function (win, opt) {
   opt = opt || {};
   const D = win.document, MM = 25.4 / 96, note = [];
@@ -173,16 +204,18 @@ window.PAS_HTML_IN = async function (win, opt) {
     const natural = async src => { const i = new win.Image(); i.src = src; await i.decode().catch(() => {}); return [i.naturalWidth || 1, i.naturalHeight || 1]; };
     const nameNear = e => { const f = e.closest('figure'); const c = (f && f.querySelector('figcaption')) || null; if (c) { const b = c.querySelector('b'); return safe(b ? b.textContent : c.textContent); } if (e.alt) return safe(e.alt); let p = e.parentElement; for (let i = 0; i < 3 && p && p !== P; i++, p = p.parentElement) { const t = p.querySelector('h2,h3,b'); if (t && t.textContent.trim()) return safe(t.textContent); } return '그림'; };
     /* 화면에 보이는 자리 vis, 그림이 실제로 그려진 자리 im (둘 다 px) → 칸 하나 */
-    const svgText = async src => { if (/^data:image\/svg/.test(src)) { const c = src.indexOf(','), h = src.slice(0, c), b = src.slice(c + 1); return /base64/.test(h) ? new TextDecoder().decode(Uint8Array.from(atob(b), z => z.charCodeAt(0))) : decodeURIComponent(b); } if (/\.svg(\?|#|$)/i.test(src)) { const w = await win.fetch(src); if (!w.ok) throw new Error('그림'); return await w.text(); } return null; };
+    const svgText = async src => { if (/^data:image\/svg/i.test(src)) { const c = src.indexOf(','), h = src.slice(0, c), b = src.slice(c + 1); return /base64/.test(h) ? new TextDecoder().decode(Uint8Array.from(atob(b), z => z.charCodeAt(0))) : decodeURIComponent(b); } if (/\.svg(\?|#|$)/i.test(src)) { const w = await win.fetch(src); if (!w.ok) throw new Error('그림'); return await w.text(); } return null; };
     let lost = 0;
     const putImg = async (src, vis, im, nm, name, extra, simple) => {
       /* 선으로 된 그림(SVG)은 사진이 아니라 도형으로: 확대해도 또렷하고 안의 글도 고칠 수 있음 */
       let sx = null, file = null; try { sx = await svgText(src); if (!sx) file = await saveImg(src, pno, name); } catch (x) { sx = null; } // 인터넷이나 옆 파일의 그림은 못 읽음 → 빈 그림 칸
       if (sx) {
-        const h = D.createElement('div'); h.style.cssText = 'position:absolute;left:-9999px;top:0'; h.innerHTML = sx.replace(/<\?xml[^>]*>|<!DOCTYPE[^>]*>/g, ''); D.body.appendChild(h); const g = h.querySelector('svg');
+        const h = D.createElement('div'); h.style.cssText = 'position:absolute;left:-9999px;top:0'; /* 걸러 낸 뒤에만 문서에 붙임 */
+        const g = new win.DOMParser().parseFromString(sx.replace(/<\?xml[^>]*>|<!DOCTYPE[^>]*>/g, ''), 'text/html').querySelector('svg'); if (g) h.appendChild(D.adoptNode(window.PAS_SVG_SAFE(g, true))); D.body.appendChild(h);
         if (g) {
           let vb = (g.getAttribute('viewBox') || '').trim().split(/[ ,]+/).map(Number); if (vb.length !== 4 || vb.some(isNaN)) vb = [0, 0, px(g.getAttribute('width')) || 100, px(g.getAttribute('height')) || 100];
           if (g.querySelector('style')) { for (const o of g.querySelectorAll('[class]')) { const c = cs(o); for (const k of SK) { const v = c.getPropertyValue(k); if (v && v !== SD[k]) { const q = /^rgb\(/.test(v) ? hex(v) : v; o.setAttribute(k, /px$/.test(q) ? String(px(q)) : q); } } o.removeAttribute('class'); } g.querySelectorAll('style').forEach(x => x.remove()); }
+          window.PAS_SVG_SAFE(g);
           let q = im; const W = im.r - im.l, H = im.b - im.t, a = Math.min(W / vb[2], H / vb[3]); q = { l: im.l + (W - vb[2] * a) / 2, t: im.t + (H - vb[3] * a) / 2 };
           const v = { l: Math.max(vis.l, im.l), t: Math.max(vis.t, im.t), r: Math.min(vis.r, im.r), b: Math.min(vis.b, im.b) };
           const root = ['fill', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'font-size', 'font-family'].map(k => g.getAttribute(k) ? ` ${k}="${g.getAttribute(k)}"` : '').join('');
@@ -232,7 +265,7 @@ window.PAS_HTML_IN = async function (win, opt) {
       A.forEach((o, i) => { const n = B[i]; if (!n) return; if (hot.some(h => h[0] === o)) { n.setAttribute('data-x', '1'); return; } const c = cs(o); for (const k of SK) { let v = c.getPropertyValue(k); const pk = (k in SD) ? SD[k] : ''; if (/^font|^letter|^text-anchor|^dominant/.test(k) && !/^(text|tspan)$/i.test(o.tagName)) { n.removeAttribute(k); continue; } if (v === pk || !v) { n.removeAttribute(k); if (n.style) n.style.removeProperty(k); continue; } if (/^url/.test(v)) v = v.replace(/url\(["']?[^#]*#([^)"']+)["']?\)/, 'url(#$1)').replace(/\).*$/, ')'); if (n.style) n.style.removeProperty(k); const h = /^rgb/.test(v) && !/rgba/.test(v) ? hex(v) : v; n.setAttribute(k, /px$/.test(h) ? String(r3(px(h))) : h); }
         for (const k of ['marker-start', 'marker-mid', 'marker-end']) { const v = c.getPropertyValue(k); if (v && v !== 'none') { n.setAttribute(k, v.replace(/url\(["']?[^#]*#([^)"']+)["']?\)/, 'url(#$1)')); } }
         n.removeAttribute('class'); if (n.getAttribute('style') === '') n.removeAttribute('style'); if (/^text$/i.test(o.tagName)) n.removeAttribute('font-family'); });
-      B.filter(n => n.hasAttribute('data-x')).forEach(n => n.remove());
+      B.filter(n => n.hasAttribute('data-x')).forEach(n => n.remove()); window.PAS_SVG_SAFE(cp);
       const inner = cp.innerHTML.replace(/&nbsp;/g, '\u00a0').replace(/ xmlns(:xlink)?="[^"]*"/g, '').replace(/>\s+</g, '><').trim(); const drawn = cp.querySelector('path,rect,circle,ellipse,line,polyline,polygon,text,use'); if (!drawn || ![...cp.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon,text,use')].some(n => !n.closest('defs,clipPath,mask,pattern,symbol,marker'))) return;
       const near1 = b => { const [x, y, w, h] = b.mm; return O.left + x / MM <= q.left + 1.5 && O.top + y / MM <= q.top + 1.5 && O.left + (x + w) / MM >= Math.min(q.right, cl0.r) - 1.5 && O.top + (y + h) / MM >= Math.min(q.bottom, cl0.b) - 1.5; };
       if (first && !over && !near1(first)) first = null; // 그림 옆에 따로 그린 것이 잘리지 않게
