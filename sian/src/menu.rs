@@ -103,7 +103,7 @@ fn place(el: &Element, r: &web_sys::DomRect, side: bool) {
         put("max-height", (h - y - 6.0).max(80.0));
         x = r.left().min(w - 6.0 - el.get_bounding_client_rect().width()).max(6.0);
     }
-    put("left", x); put("top", y);
+    css(el, "left", &format!("{:.1}px", x)); css(el, "top", &format!("{:.1}px", y));
 }
 /// 마우스 자리에 놓음 (오른쪽 클릭 메뉴). 오른쪽 · 아래에 자리가 모자라면 왼쪽 · 위로
 fn place_at(el: &Element, x: f64, y: f64) {
@@ -112,7 +112,7 @@ fn place_at(el: &Element, x: f64, y: f64) {
     css(el, "max-height", &format!("{:.1}px", (h - 12.0) / z));
     let e = el.get_bounding_client_rect();
     let l = if x + e.width() > w - 6.0 { (x - e.width()).max(6.0) } else { x };
-    css(el, "left", &format!("{:.1}px", l / z)); css(el, "top", &format!("{:.1}px", y.min(h - 6.0 - e.height()).max(6.0) / z));
+    css(el, "left", &format!("{:.1}px", l)); css(el, "top", &format!("{:.1}px", y.min(h - 6.0 - e.height()).max(6.0)));
 }
 /// 메뉴바 밖에서 여는 메뉴 (오른쪽 클릭 · 목록의 작은 메뉴). 머리 줄에 이름과 색, 그 아래는 메뉴바와 똑같이 움직임
 pub fn open_at(x: f64, y: f64, items: &[Item], name: &str, small: &str, color: &str, dark: &str) {

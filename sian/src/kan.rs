@@ -108,6 +108,7 @@ pub fn apply_border(el: &Element, st: &Value) {
 }
 pub fn apply_sty(a: &App, k: &str, el: &Element) {
     let st = super::style::effective(a, k); // 글자 스타일(ts) 반영 (v2.6.3)
+    handles::mark_out(a, k, el);
     let h = he(el);
     let set = |prop: &str, v: Option<&str>| { match v { Some(v) if !v.is_empty() => { let _ = h.style().set_property(prop, v); } _ => { let _ = h.style().remove_property(prop); } } };
     // v2.6.13: 색은 「$n」(프리셋 n번 색)이면 var(--cn)

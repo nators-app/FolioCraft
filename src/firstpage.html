@@ -7,6 +7,7 @@ button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:1
 <body><main><h1>아직 문서가 없습니다</h1><p>새 문서를 만들거나, 가지고 있는 PAS 문서를 열어 주세요.</p>
 <button id="firstNew">새 문서 만들기</button><button id="firstOpen">문서 열기</button><input id="firstFile" type="file" accept=".folc,.json" hidden><div id="firstSay" role="status"></div></main>
 <script nonce="__NONCE__">(function(){
+try{document.querySelector('main').style.zoom={s:.86,l:1.25}[localStorage.getItem('pas-ui')]||1}catch(e){} // 화면 글자 크기 (가 · 가 · 가)
 var g=function(i){return document.getElementById(i)},N=g('firstNew'),O=g('firstOpen'),F=g('firstFile'),busy=false,told='';
 var say=function(t){g('firstSay').textContent=t};
 var api=function(p,o){o=o||{};o.headers={'X-PAS-Token':window.__pasToken};return fetch('/api/'+p,o)};

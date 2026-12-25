@@ -157,7 +157,8 @@ impl Cdp {
         let mut loaded_at: Option<Instant> = None;
         loop {
             if stopped() { return Err(STOPPED.into()); }
-            let st = self.eval("JSON.stringify([document.readyState, window.__printReady === true, Array.from(document.images).every(i => i.complete), document.title, location.href.slice(0, 40), document.images.length, window.__printError || null])");
+            let st = self.eval("JSON.stringify([document.readyState, window.__printReady === true, Array.from(document.images).every(i => i.complete || i.loading === 'lazy' && !i.getClientRects().length), document.title, location.href.slice(0, 40), document.images.length, window.__printError || null])");
+            // 숨은 페이지의 그림(loading=lazy)은 끝내 들어오지 않으므로 세지 않음 — 세면 한 페이지만 찍을 때 늘 끝까지(30초) 기다림
             let st: Value = serde_json::from_str(st.as_str().unwrap_or("[]")).unwrap_or(json!([]));
             if let Some(e) = st[6].as_str() { return Err(e.to_string()); } // 없는 페이지 · 묶음 (v2.6.20)
             let (complete, ready, imgs) = (st[0] == "complete", st[1] == true || st[3].as_str().map(|t| t.contains("[준비됨]")).unwrap_or(false), st[2] == true);

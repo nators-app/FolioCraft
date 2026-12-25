@@ -21,13 +21,15 @@ miniz_oxide = { version = "0.9", features = ["with-alloc"] }
 pas_core = { path = "core" }
 pas_ai = { path = "ai" }
 pas_calc = { path = "calc" }
+cartea = { path = "cartea" }
 
 [build-dependencies]
 miniz_oxide = { version = "0.9", features = ["with-alloc"] }
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = "fat"
+codegen-units = 1
 strip = true
 
 [[bin]]
@@ -51,7 +53,7 @@ name = "p004"
 path = "src/bin/p004.rs"
 
 [workspace]
-members = [".", "core", "ai", "calc"]
+members = [".", "core", "ai", "calc", "cartea"]
 exclude = ["sian"]
 
 [profile.dev.package."*"]
@@ -59,6 +61,8 @@ opt-level = 3
 
 # 바깥 라이브러리는 작게(실행 파일 크기), 그림을 풀고 싸는 것만 빠르게
 [profile.release.package."*"]
+opt-level = "s"
+[profile.release.package.pas_calc]
 opt-level = "s"
 [profile.release.package.image]
 opt-level = 3
@@ -84,3 +88,6 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.tiny-skia]
 opt-level = 3
+
+[profile.release.package.cartea]
+opt-level = "s"

@@ -160,7 +160,9 @@ pub struct Job { pub html: PathBuf, pub range: String, pub pdf: Option<PathBuf>,
     /// 쪽 그림을 PNG 대신 JPG로
     pub jpg: bool,
     /// 브라우저가 그릴 때까지 기다리는 시간(ms)
-    pub wait_ms: u64 }
+    pub wait_ms: u64,
+    /// PDF에 적을 문서 이름 (비면 파일 이름)
+    pub title: String }
 
 /// 쪽 하나 그림 (1부터) — 인쇄 모드가 있으면 그 쪽만 띄워 찍고, 없으면 통째로 PDF로 뽑아 그 쪽을 그림으로
 pub fn page_png(html: &Path, page: usize, sheet_mm: (f64, f64), wait_ms: u64) -> Result<Vec<u8>, String> {
@@ -197,14 +199,23 @@ pub fn export(job: &Job) -> Result<Value, String> {
     let mut cdp = crate::cdp::Cdp::launch(&browser);
     let mut ready = false;
     let mut via = "통로";
+    let url = format!("{}#print={}", file_url(&job.html), frag(&job.range));
     let mut shown: Option<Vec<usize>> = None;
     let printed = match cdp.as_mut() {
-        Ok(c) => c.open(&format!("{}#print={}", file_url(&job.html), frag(&job.range)), Duration::from_millis(budget.max(30_000)))
+        Ok(c) => c.open(&url, Duration::from_millis(budget.max(30_000)))
             .and_then(|r| {
                 ready = r;
                 if !r { c.show_sheets(&job.range); }
                 // 인쇄 모드가 실제로 뽑는 쪽(뺀 묶음 · 바뀐 묶음 차례 반영) — 화면 비교를 같은 쪽끼리 하려고
                 if r { if let Some(a) = c.eval("JSON.stringify([...document.querySelectorAll('.pwrap:not(.prtoff) .sheet[data-p]')].map(s => +s.dataset.p + 1))").as_str().and_then(|t| serde_json::from_str::<Vec<usize>>(t).ok()) { if !a.is_empty() { shown = Some(a); } } }
+                // v2.6.27 읽은 그대로 PAS가 PDF를 씀. 안 되면(또는 --엔진 edge · chrome이면) 브라우저가 씀
+                if r && !matches!(job.engine.as_str(), "edge" | "chrome") {
+                    let title = if job.title.is_empty() { job.html.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default() } else { job.title.clone() };
+                    let own = crate::interop::scene_in(c, &title, "pdf").and_then(|s| { let b = crate::interop::pdf::write(&s, &json!({}))?; Ok((crate::interop::pdf::check(b.0, &s, &json!({}))?, b.1)) });
+                    if crate::cdp::stopped() { return Err(crate::cdp::STOPPED.into()); }
+                    c.open(&url, Duration::from_millis(budget.max(30_000)))?; // 읽느라 바꾼 화면을 처음으로 (비교 · 인쇄에 쓰려고)
+                    match own { Ok((b, n)) => { notes.extend(n); via = "직접"; return Ok(b); } Err(e) => notes.push(format!("PDF를 바로 쓰지 못해 브라우저 인쇄로 뽑았습니다 ({})", e)) }
+                }
                 crate::cdp::step("PDF로 바꾸는 중", 0, 0)?;
                 c.pdf(job.sheet_mm.0, job.sheet_mm.1)
             })

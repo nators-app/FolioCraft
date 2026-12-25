@@ -166,7 +166,9 @@ impl App {
 }
 
 /// 고른 칸 복사 — 화면 안 꾸러미 + 윈도우 클립보드에 표시 글자(다른 곳에 붙여 넣으면 그냥 글자)
-fn copy_sel(cut: bool) {
+fn copy_sel(cut: bool) { if let Some((name, _)) = take_sel(cut) { toast(&format!("「{}」 {} — Ctrl+V 하고 놓을 자리를 누르세요", if name.is_empty() { "칸" } else { &name }, if cut { "잘라냄" } else { "복사함" })); } }
+/// 고른 칸을 담음 → (이름, 칸 수). 붙이는 방식은 그냥 복사로 돌아감 (copyx)
+pub(crate) fn take_sel(cut: bool) -> Option<(String, usize)> {
     let r = with(|a| {
         // v2.6.16 여러 칸 · 그룹을 한 번에 (같은 쪽 칸들)
         let k = a.sel.clone().filter(|k| a.live(k))?;
@@ -177,17 +179,14 @@ fn copy_sel(cut: bool) {
         let clip = a.clip_many(&ks);
         let name = sv(&clip["label"]);
         a.clip = Some(clip);
+        let (mark, n) = (copyx::taken(a, &ks, &name), ks.len());
         if cut { a.snap(); for k in &ks { a.remove_block(k); } multi::clear(); a.sel = None; a.commit(); kan::draw_prop(a); edit::update_ftb(a); }
-        Some(Some(name))
+        Some(Some((name, mark, n)))
     }).flatten();
-    let Some(name) = r else { toast("먼저 칸을 한 번 눌러 고르세요"); return };
-    let Some(name) = name else { return };
-    if let Ok(nav) = Reflect::get(&win(), &"navigator".into()) {
-        if let Ok(cb) = Reflect::get(&nav, &"clipboard".into()) {
-            if let Ok(f) = Reflect::get(&cb, &"writeText".into()).and_then(|f| f.dyn_into::<Function>()) { let _ = f.call1(&cb, &format!("PAS-칸 {}", name).into()); }
-        }
-    }
-    toast(&format!("「{}」 {} — Ctrl+V 하고 놓을 자리를 누르세요", if name.is_empty() { "칸" } else { &name }, if cut { "잘라냄" } else { "복사함" }));
+    let Some(r) = r else { toast("먼저 칸을 한 번 눌러 고르세요"); return None };
+    let (name, mark, n) = r?;
+    copyx::write(&mark);
+    Some((name, n))
 }
 fn del_sel() {
     with(|a| {
@@ -274,21 +273,27 @@ fn txt_clip(t: &str) -> Value {
     let lines = t.lines().count().max(1) as i64;
     json!({"kind": "txt", "label": "글", "txt": t.trim_end(), "n": 4, "m": (lines / 4 + 1).clamp(1, 6)})
 }
-/// 메뉴의 「붙여넣기」: 화면 안 꾸러미 → 없으면 윈도우 클립보드(그림 · 글)를 읽어 봄
+const OTHER_WIN: &str = "복사한 칸이 이 화면에 없습니다 (다른 시안 창에서 복사한 칸은 그 창에서 붙여 넣어 주세요)";
+/// 메뉴 · PA의 「붙여넣기」: 화면 안 꾸러미. 복사한 뒤 다른 복사가 있었을 수 있으면 윈도우 클립보드를 읽어 견주고, 다른 것(그림 · 글)이면 그것을 (v2.6.28)
 pub(crate) fn paste_menu(at: Option<(f64, f64)>) {
-    if let Some(c) = with(|a| a.clip.clone()).flatten() { start_placing(c, at); return; }
+    let mine = with(|a| a.clip.is_some()).unwrap_or(false);
+    if mine && copyx::sure() { copyx::paste(at); return; }
     spawn_local(async move {
         match call("readClip", &[]).await {
             Ok(v) if !v.is_null() && !v.is_undefined() => {
                 let files: Vec<web_sys::File> = Reflect::get(&v, &"files".into()).ok().map(|f| Array::from(&f).iter().filter_map(|x| x.dyn_into::<web_sys::File>().ok()).collect()).unwrap_or_default();
+                let t = Reflect::get(&v, &"text".into()).ok().and_then(|t| t.as_string()).unwrap_or_default();
+                if copyx::ours(&t) || mine && files.is_empty() && t.trim().is_empty() { copyx::paste(at); return; }
+                copyx::release();
                 if !files.is_empty() {
                     let ids = add_files(files).await;
                     if let Some(id) = ids.first() { if let Some(c) = with(|a| img_clip(a, id)) { start_placing(c, at); } }
                     return;
                 }
-                let t = Reflect::get(&v, &"text".into()).ok().and_then(|t| t.as_string()).unwrap_or_default();
+                if t.starts_with("PAS-칸") { toast(OTHER_WIN); return; }
                 if !t.trim().is_empty() { start_placing(txt_clip(&t), at); } else { toast("붙여 넣을 것이 없습니다 — 칸을 복사하거나, 윈도우에서 그림 · 글을 복사해 주세요"); }
             }
+            _ if mine => copyx::paste(at),
             _ => toast("브라우저가 클립보드를 열지 않았습니다 — Ctrl+V로 붙여 넣어 주세요"),
         }
     });
@@ -472,7 +477,7 @@ fn apply_dlg() {
 pub fn update_ftb(a: &App) {
     handles::draw(a);
     let Some(f) = q("#ftb") else { return };
-    let show = a.mode != Mode::View && a.placing.is_none() && a.drag.is_none() && !cline::pointing(); // 명령이 점을 묻는 동안은 숨김
+    let show = a.mode != Mode::View && a.placing.is_none() && a.drag.is_none() && !cline::pointing() && !cline::stepping(); // 명령이 점을 묻는 동안은 숨김
     let el = a.sel.as_ref().filter(|k| a.live(k)).and_then(|k| blk(k));
     let Some(el) = el.filter(|_| show) else { cls(&f, "on", false); return };
     let r = el.get_bounding_client_rect();
@@ -531,6 +536,9 @@ pub fn wire() {
         let Some(dt) = e.clipboard_data() else { return };
         let files: Vec<web_sys::File> = file_list(dt.files()).into_iter().filter(|f| f.type_().starts_with("image/")).collect();
         let text = dt.get_data("text/plain").unwrap_or_default();
+        // v2.6.28 이 화면에서 마지막에 복사한 칸이면 그 복사 방식대로
+        if copyx::ours(&text) { e.prevent_default(); copyx::paste(None); return; }
+        copyx::release();
         // v2.6.13 엑셀 표 → 고른 칸에 표로 (엑셀은 그림도 함께 실어 보내므로 그림보다 먼저)
         let html = dt.get_data("text/html").unwrap_or_default();
         if !html.is_empty() && super::xlp::try_paste(&html) { e.prevent_default(); return; }
@@ -545,7 +553,7 @@ pub fn wire() {
         }
         let mine = with(|a| a.clip.clone()).flatten();
         if text.starts_with("PAS-칸") || (text.trim().is_empty() && mine.is_some()) {
-            match mine { Some(c) => start_placing(c, None), None => toast("복사한 칸이 이 화면에 없습니다 (다른 시안 창에서 복사한 칸은 그 창에서 붙여 넣어 주세요)") }
+            if text.trim().is_empty() && mine.is_some() { copyx::paste(None); } else { toast(OTHER_WIN); }
             return;
         }
         if !text.trim().is_empty() { start_placing(txt_clip(&text), None); return; }

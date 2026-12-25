@@ -78,7 +78,7 @@ pub async fn open_auto(slot: f64, text: String) {
 async fn restore(slot: f64) -> bool {
     let Some(text) = call("autoGet", &[JsValue::from_f64(slot)]).await.ok().and_then(|v| v.as_string()) else { return false };
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return false };
-    if with(|a| sv(&v["바탕"]["지문"]) == save::base_of(a)).unwrap_or(false) {
+    if !pg::server() || with(|a| sv(&v["바탕"]["지문"]) == save::base_of(a)).unwrap_or(false) {
         save::load_text(text, w::RESUME_FROM.into()).await;
         info::clear_undo();
         unsaved();

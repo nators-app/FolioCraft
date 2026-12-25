@@ -59,7 +59,14 @@ fn screen_of(p: &std::path::Path) -> Option<(Value, Value, Value)> {
 pub fn doc(p: &std::path::Path, who: &str) -> Result<Option<pas_core::PasDoc>, String> {
     let Some((l, win, w)) = screen_of(p) else { return Ok(None) };
     if w["허용"] == "끔" { return Ok(None); }
-    let v = ask_at(&l, who, &win, "문서.꺼내기", json!({}))?["문서"].take();
+    let mut r = ask_at(&l, who, &win, "문서.꺼내기", json!({}));
+    // 묻는 사이 그 창이 닫혔으면: 새로고침일 수 있어 잠깐 기다렸다가, 다시 뜬 창에 묻고 없으면 파일을 읽음
+    let same = |x: &Option<(Value, Value, Value)>| x.as_ref().map(|x| x.1 == win).unwrap_or(false);
+    if r.is_err() && !same(&screen_of(p)) {
+        std::thread::sleep(Duration::from_millis(2500));
+        match screen_of(p) { Some((l, win, _)) => r = ask_at(&l, who, &win, "문서.꺼내기", json!({})), None => return Ok(None) }
+    }
+    let v = r?["문서"].take();
     pas_core::doc::load_value(v, &crate::stamp()).map(|l| Some(l.doc))
 }
 /// 파일에 바로 저장해도 되나: 화면에 열린 문서면 안 됨 (작가가 화면에서 저장할 때 AI가 고친 것이 조용히 빠짐)

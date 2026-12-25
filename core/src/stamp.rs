@@ -5,7 +5,7 @@
 //!   (작가의 말 「ai 검수가 완료되고 내가 검수내용을 적용하면 화면에서 도장을 지워주는 식으로」)
 use crate::doc::PasDoc;
 use crate::util::sv;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 /// 도장 하나에 붙일 수 있는 그림 수 (작가 12-25 「하나의 도장에 이미지 제한은 20장 정도로 하자」)
 pub const PIC_MAX: usize = 20;
@@ -61,7 +61,52 @@ pub fn listing(doc: &PasDoc) -> Vec<Value> {
         o
     }).collect()
 }
+// ───────────────────────── 읽은 도장 (지운 번호가 다시 쓰여도 다른 도장을 건드리지 않게) ─────────────────────────
+// 새 도장은 「남은 가장 큰 번호 + 1」이라, AI가 읽은 뒤 그 도장을 지우고 새로 찍으면 같은 번호가 다시 나옴.
+// 그래서 AI가 낸 도장 명령에는 읽을 때의 도장 id와 메모 지문을 「읽은도장」으로 적고, 지금 그 번호의 도장이 그것이 아니면 그 명령만 건너뜀.
+const READ: &str = "읽은도장";
+fn memo_sig(s: &Value) -> Value { json!(crate::find::hash(&sv(&s["메모"]))) }
+fn no_of(v: &Value) -> String { sv(v).trim().trim_start_matches('#').to_string() }
+fn aims(c: &Value) -> bool { let n = sv(&c["명령"]); n.starts_with("도장.") && n != "도장.찍기" }
+/// 지금 도장들의 번호 → 읽은 표시. AI에게 도장 목록을 준 쪽이 들고 있다가 pin에 줌
+pub fn seen(doc: &PasDoc) -> Map<String, Value> { list(doc).iter().map(|s| (no_of(&s["번호"]), json!({"id": sv(&s["id"]), "메모": memo_sig(s)}))).collect() }
+/// 명령마다 「읽은도장」을 적음. read = 목록을 읽을 때의 것. AI가 스스로 적은 값은 버리고 다시 적음
+pub fn pin(cmds: &mut Vec<Value>, read: &Map<String, Value>) {
+    for c in cmds.iter_mut() { if let Some(o) = c.as_object_mut() { o.shift_remove(READ); } }
+    fill(cmds, read);
+}
+/// 아직 안 적힌 도장 명령에만 적음. 「모두」는 읽은 도장만큼 하나씩으로 풂 (그 뒤에 찍은 도장까지 지우지 않게)
+pub fn fill(cmds: &mut Vec<Value>, read: &Map<String, Value>) {
+    let mut out = vec![];
+    for mut c in cmds.drain(..) {
+        if !aims(&c) || !c[READ].is_null() { out.push(c); continue; }
+        if sv(&c["번호"]) == "모두" && !read.is_empty() {
+            out.extend(read.iter().map(|(n, m)| { let mut c = c.clone(); c["번호"] = json!(n.parse::<u64>().unwrap_or(0)); c[READ] = m.clone(); c }));
+            continue;
+        }
+        if let Some(m) = read.get(&no_of(&c["번호"])) { c[READ] = m.clone(); }
+        out.push(c);
+    }
+    *cmds = out;
+}
+/// 이 도장 명령을 건너뛸 까닭 (없으면 그대로 함)
+pub fn stale(doc: &PasDoc, c: &Value) -> Option<String> {
+    let m = &c[READ];
+    if !aims(c) || m.is_null() { return None; }
+    let no = no_of(&c["번호"]);
+    let l = list(doc);
+    let Some(s) = l.iter().find(|s| no_of(&s["번호"]) == no) else { return Some(gone_note(&no)) };
+    if sv(&s["id"]) != sv(&m["id"]) { return Some(format!("{}번은 AI가 읽은 뒤에 새로 찍은 도장이라 그대로 둠", no)); }
+    if memo_sig(s) != m["메모"] { return Some(memo_note(&no)); }
+    None
+}
+/// 새 도장의 번호: 남은 가장 큰 번호 + 1 (작가 12-25 「그대로」)
+pub fn next_no(doc: &PasDoc) -> u64 { list(doc).iter().filter_map(|s| s["번호"].as_u64()).max().unwrap_or(0) + 1 }
+pub fn gone_note(no: &str) -> String { format!("{}번 도장은 이미 지워져 있음", no) }
+pub fn memo_note(no: &str) -> String { format!("{}번 도장은 그 사이에 메모가 바뀌어 그대로 둠", no) }
+
 pub fn run(doc: &mut PasDoc, c: &Value, n: &str) -> Result<(Value, String), String> {
+    if let Some(why) = stale(doc, c) { return Ok((json!({"건너뜀": true}), why)); }
     let mut l = list(doc);
     let find = |l: &Vec<Value>, c: &Value| -> Result<usize, String> {
         let no = num(&c["번호"]).ok_or("「번호」(도장 번호)가 필요합니다")?;
@@ -70,9 +115,10 @@ pub fn run(doc: &mut PasDoc, c: &Value, n: &str) -> Result<(Value, String), Stri
     let out = match n {
         "도장.찍기" => {
             let (p, k, r) = spot(doc, c)?;
-            let no = l.iter().filter_map(|s| s["번호"].as_u64()).max().unwrap_or(0) + 1;
+            let no = next_no(doc);
             let mut s = json!({"번호": no, "쪽": p, "자리": r, "메모": sv(&c["메모"]), "누가": if sv(&c["누가"]).is_empty() { "작가".to_string() } else { sv(&c["누가"]) }});
             if !k.is_empty() { s["칸"] = json!(k); }
+            if !sv(&c["id"]).is_empty() { s["id"] = c["id"].clone(); }
             l.push(s);
             (json!({"번호": no}), format!("{}쪽에 {}번 도장", p + 1, no))
         }

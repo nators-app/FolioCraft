@@ -429,7 +429,7 @@ fn pan_pic(e: &KeyboardEvent) -> bool {
 // ───────────────────────── 화면의 다섯 자리 ─────────────────────────
 /// F6: 묶음 탭 → 아이콘줄 → 왼쪽 도구 → 명령어 창(페이지) → 오른쪽 패널
 fn region(back: bool) {
-    let at = [("#tabs", "#tabs .tab.on"), ("header.top .row1", "header.top .row1 button:not([disabled])"), (".ltb", ".ltb button"), (".intro", ".intro .itabs button.on"), ("#cl", "#clIn"), ("#pePane", "#pePane [tabindex=\"0\"]"), ("#side", "#side .sd-tabs button.on, #side input, #side button"), ("#chatPane.on", "#chIn")];
+    let at = [("#tabs", "#tabs .tab.on"), ("header.top .row1", "header.top .row1 button:not([disabled])"), (".ltb", ".ltb button"), (".intro", ".intro .itabs button.on"), ("#cl", "#clIn"), (".rtb", ".rtl button.on"), ("#pePane", "#pePane [tabindex=\"0\"]"), ("#side", "#side .sd-tabs button.on, #side input, #side button"), ("#chatPane.on", "#chIn")];
     let v: Vec<(&str, Element)> = at.iter().filter_map(|(c, t)| qa(t).into_iter().find(vis).map(|e| (*c, e))).collect();
     if v.is_empty() { return; }
     let a = act_el();
@@ -440,7 +440,7 @@ fn region(back: bool) {
 /// 단추 줄 안에서 화살표 (탭 글쇠로 하나하나 지나지 않게)
 fn along(e: &KeyboardEvent, t: &Element) -> bool {
     if t.tag_name() != "BUTTON" { return false; }
-    let Some((s, up)) = [("#tabs", false), (".itabs", false), (".sd-tabs", false), ("header.top .row1", false), (".ltb", true)].into_iter().find(|x| t.closest(x.0).ok().flatten().is_some()) else { return false };
+    let Some((s, up)) = [("#tabs", false), (".itabs", false), (".sd-tabs", false), ("header.top .row1", false), (".ltb", true), (".rtb", true)].into_iter().find(|x| t.closest(x.0).ok().flatten().is_some()) else { return false };
     let Some(b) = t.closest(s).ok().flatten() else { return false };
     let v: Vec<Element> = qa_in(&b, "button").into_iter().filter(|x| vis(x) && !x.has_attribute("disabled")).collect();
     let Some(i) = v.iter().position(|x| x == t) else { return false };

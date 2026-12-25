@@ -80,7 +80,7 @@ mod away; mod pan; // 작은 창 닫기 한 곳 · 화면 끌기
 mod art; // v2.6.27 도형 꾸미기 · SVG 가져오기/내보내기
 mod turn; // v2.6.16 칸 안 그림 돌리기
 mod grp; // v2.6.16 그룹 · 칸 등록
-mod cline; mod cwords; mod md; // v2.6.17 명령어 창
+mod cline; mod copyx; mod cwords; mod md; // v2.6.17 명령어 창
 mod draw; // v2.6.17 그리기 · 변형 도구
 mod jsx; mod keep; mod crash; mod dragx; // v2.6.20 보관 자리 · 멈춤 알림 · 끌기 그만두기
 mod ai; // v2.6.23 AI의 눈과 손
@@ -92,11 +92,14 @@ mod setwin; // 설정 창
 mod winlink; // 윈도우 연결 · 탐색기에서 연 문서
 mod dmapw; mod memow; // v2.6.28 데이터 지도 · 프로젝트 기억
 mod webm; // 웹 모드 (HTML 원본 그대로 열기)
+mod theme; // 나만의 테마 (패널마다 색 · 밝기 · 무늬)
 mod view; // v2.6.16 넓은 대지 · 마우스 자리 확대 · 어두운 화면
 mod num; mod wdock; // v2.6.20 패널 값 칸
 mod vals; mod dock; mod fbar; mod peek; mod valfind; mod colw; mod oscroll; // v2.6.21 속성 패널
 mod dsplit; mod lyr; mod lyrdrop; mod wlyr; // 오른쪽 패널 위아래 두 영역 · 레이어 창
+mod outwin; // v2.6.27 내보내기 · 인쇄 창
 mod paper; // v2.6.25 편집용지 설정
+mod rtabs; // 오른쪽 세로 탭 줄
 mod look; // v2.6.10 단추 그림표 · 설명 풍선 · 위 도구줄 묶음
 
 use web_sys::{Document, Element, HtmlElement, HtmlImageElement, HtmlInputElement, PointerEvent, WheelEvent, MouseEvent, KeyboardEvent, DragEvent};
@@ -114,7 +117,7 @@ fn qa_in(el: &Element, sel: &str) -> Vec<Element> {
     (0..nl.length()).filter_map(|i| nl.item(i).and_then(|n| n.dyn_into::<Element>().ok())).collect()
 }
 fn he(el: &Element) -> HtmlElement { el.clone().dyn_into::<HtmlElement>().unwrap() }
-fn css(el: &Element, k: &str, v: &str) { let _ = he(el).style().set_property(k, v); }
+fn css(el: &Element, k: &str, v: &str) { let v = view::spot(el, k, v).unwrap_or_else(|| v.to_string()); let _ = he(el).style().set_property(k, &v); }
 fn cls(el: &Element, c: &str, on: bool) { let _ = el.class_list().toggle_with_force(c, on); }
 fn has(el: &Element, c: &str) -> bool { el.class_list().contains(c) }
 thread_local! {
@@ -226,7 +229,7 @@ enum Drag {
     PPan { k: String, j: usize, x: f64, y: f64, l0: f64, t0: f64, rw: f64, rh: f64, iw: f64, ih: f64, ax: bool, ay: bool, moved: bool },
     Move(mover::Mv),
 }
-struct G { w: f64, ml: f64, mt: f64, gut: f64, rgut: f64, cols: i64, rows: i64, cw: f64, rh: f64 }
+struct G { w: f64, h: f64, ml: f64, mt: f64, gut: f64, rgut: f64, cols: i64, rows: i64, cw: f64, rh: f64 }
 impl G {
     /// 판(배치표 「판」 + 손본 판 설정)에서 격자 계산. 칸 너비 = (판 너비 − 여백 − 간격×(열−1)) ÷ 열
     /// → 바깥 여백선은 그대로, 간격만 바뀜. 간격을 1mm 늘리면 n칸 너비는 (n/열 − 1)mm만 바뀜 (12칸 전체는 그대로)
@@ -234,7 +237,7 @@ impl G {
         let (cols, rows) = (g["cols"].as_i64().unwrap_or(12), g["rows"].as_i64().unwrap_or(12));
         let cw = (fv(&g["w"]) - fv(&g["ml"]) - fv(&g["mr"]) - (cols as f64 - 1.0) * fv(&g["gut"])) / cols as f64;
         let rh = (fv(&g["h"]) - fv(&g["mt"]) - fv(&g["mb"]) - (rows as f64 - 1.0) * fv(&g["rgut"])) / rows as f64;
-        G { w: fv(&g["w"]), ml: fv(&g["ml"]), mt: fv(&g["mt"]), gut: fv(&g["gut"]), rgut: fv(&g["rgut"]), cols, rows, cw, rh }
+        G { w: fv(&g["w"]), h: fv(&g["h"]), ml: fv(&g["ml"]), mt: fv(&g["mt"]), gut: fv(&g["gut"]), rgut: fv(&g["rgut"]), cols, rows, cw, rh }
     }
     fn x(&self, c: i64) -> f64 { self.ml + c as f64 * (self.cw + self.gut) }
     fn y(&self, r: i64) -> f64 { self.mt + r as f64 * (self.rh + self.rgut) }
@@ -596,6 +599,7 @@ impl App {
     fn geo(&self, k: &str) {
         let (Some(el), Some(g)) = (blk(k), self.s.geo.get(k)) else { return };
         cls(&el, "mmfix", self.s.mm.contains_key(k));
+        handles::mark_out(self, k, &el);
         if let Some(m) = self.s.mm.get(k) { // v2.6.9 밀리미터 자리는 그 숫자 그대로
             for (p, v) in [("left", m[0]), ("top", m[1]), ("width", m[2]), ("height", m[3])] { css(&el, p, &format!("{}mm", v)); }
             return;
@@ -799,6 +803,7 @@ impl App {
         cls(&b, "m-blk", m == Mode::Blk);
         for (id, mm) in [("#mView", Mode::View), ("#mImg", Mode::Img), ("#mBlk", Mode::Blk)] { if let Some(e) = q(id) { cls(&e, "on", m == mm); } }
         if let Some(e) = q("#sdT") { e.set_text_content(Some(match m { Mode::Img => "그림 손보기", Mode::Blk => "칸 · 레이아웃", _ => "" })); }
+        rtabs::paint();
         let c = self.cur;
         self.set_cur(c);
         let st = doc().body().and_then(|b| b.get_attribute("data-st")).unwrap_or_default();
@@ -1379,7 +1384,7 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     stamp::wire(); // v2.6.13 검수 도장
     chat::wire();
     hed::wire(); foot::wire(); // v2.6.23 편집 상태의 누르기를 먼저 받음
-    grp::wire(); pan::wire(); view::wire(); snapto::wire(); tools::wire(); cline::wire(); note::wire(); pg::wire(); pics::wire(); find::wire(); lay::wire(); shp::wire(); art::wire(); num::wire(); dock::wire(); lyr::wire(); fbar::wire(); peek::wire(); valfind::wire(); colw::wire(); oscroll::wire(); aiconn::wire(); aiset::wire(); // v2.6.14 꺾쇠 주기 · 도형 고치기
+    grp::wire(); pan::wire(); view::wire(); theme::wire(); snapto::wire(); tools::wire(); cline::wire(); copyx::wire(); note::wire(); pg::wire(); pics::wire(); find::wire(); lay::wire(); shp::wire(); art::wire(); num::wire(); dock::wire(); lyr::wire(); fbar::wire(); peek::wire(); valfind::wire(); colw::wire(); oscroll::wire(); aiconn::wire(); aiset::wire(); // v2.6.14 꺾쇠 주기 · 도형 고치기
     keys::wire(); // 창의 초점 · 이름표
     safe::wire(); safe::mark_start(); safe::old_notice();
     // 칸 스타일 · 프로젝트 정보는 통합정보를 읽은 뒤라야 칸에 보임 (v2.6.20)

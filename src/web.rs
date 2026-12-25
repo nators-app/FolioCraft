@@ -238,7 +238,7 @@ impl Server {
             let o = r.h("origin");
             if !inst::same(qget(&r.q, "t"), &self.token) || !ok_host.iter().any(|h| o == format!("http://{}", h)) { return send(&mut s, 403, "text/plain", b"token"); }
             let k = r.h("sec-websocket-key").to_string();
-            self.here.enter(); self.hub.window(s, &k); self.here.leave();
+            self.here.enter(); self.hub.window(s, &k); self.gone();
             return;
         }
         // 둘째로 켜진 PAS가 탐색기에서 누른 문서를 넘김 (shellopen.rs — 따로 만든 열쇠로만)
@@ -282,8 +282,13 @@ impl Server {
                 Err(_) => break,
             }
         }
+        self.gone();
+    }
+    /// 화면의 줄 하나가 끊김. 화면 하나가 줄을 둘(여기 · 웹소켓) 쓰고 어느 쪽이 먼저 끊길지 모르므로, 마지막에 끊긴 쪽이 「열려 있음」 표시를 지움
+    fn gone(&self) {
+        let none = || self.here.live.load(std::sync::atomic::Ordering::SeqCst) == 0;
         self.here.leave();
-        if self.here.live.load(std::sync::atomic::Ordering::SeqCst) == 0 { crate::openmark::clear(&self.exp()); }
+        if none() { crate::openmark::clear(&self.exp()); if !none() { crate::openmark::touch(&self.exp()); } } // 지우는 사이 새 화면이 붙었으면 다시 적음
     }
     /// 문서를 굳히고 페이지 차례를 고쳐 새 이름으로 저장 → (새 문서, 한 일)
     fn arrange(&self, p: &Path, list: &[Value]) -> Result<(PathBuf, String), String> {
@@ -477,8 +482,8 @@ impl Server {
                 crate::pdfjob::make(&self.exp(), &self.dir_name(), qget(&r.q, "name"), (mm("w", 297.0), mm("h", 210.0)), &r.body).map(Reply::Json)
             }
             // v2.6.26 파워포인트 · 인디자인 · SVG (취소 · 어디까지는 PDF와 같은 길)
-            ("POST", "/api/link-out") => crate::interop::job::make(&self.exp(), &self.dir_name(), qget(&r.q, "name"), qget(&r.q, "kind"), qget(&r.q, "live") == "1", &r.body).map(Reply::Json),
-            ("GET", "/api/link-js") => Ok(Reply::Json(json!(crate::interop::WALK))),
+            ("POST", "/api/link-out") => crate::interop::job::make(&self.exp(), &self.dir_name(), qget(&r.q, "name"), qget(&r.q, "kind"), qget(&r.q, "live") == "1", qget(&r.q, "out"), &r.body).map(Reply::Json),
+            ("GET", "/api/link-js") => Ok(Reply::Json(json!(crate::interop::walk()))),
             ("GET", "/api/pdf") => Ok(Reply::Json(json!({"말": crate::pdfjob::now()}))),
             ("POST", "/api/pdf-stop") => { crate::pdfjob::stop(); Ok(Reply::Json(json!({"ok": true}))) }
             ("POST", "/api/pdf-open") => {
@@ -889,7 +894,7 @@ fn serve_upd(l: TcpListener, srv: Server, taken: bool) {
             last = std::time::Instant::now();
             // 새 버전으로 이어받았는데 화면이 그 사이 닫혔으면 2분 뒤 끔
             let orphan = taken && !h.here.seen.load(std::sync::atomic::Ordering::SeqCst) && t0.elapsed() > Duration::from_secs(120);
-            if h.here.over(GRACE) || orphan { println!("[{}] PAS 화면이 닫혀 본체도 끕니다.", h.ver); h.hub.retire(); crate::ext::quit(); std::process::exit(0); }
+            if h.here.over(GRACE) || orphan { println!("[{}] PAS 화면이 닫혀 본체도 끕니다.", h.ver); crate::openmark::clear(&h.exp()); h.hub.retire(); crate::ext::quit(); std::process::exit(0); }
         }
     });
     let w = srv.clone();

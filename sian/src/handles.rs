@@ -26,6 +26,23 @@ pub fn around(m: [f64; 4], deg: f64) -> [f64; 4] {
 }
 /// 화면에 보이는 네모 (돌린 칸은 돌린 뒤) mm
 pub fn vis(a: &App, k: &str) -> [f64; 4] { around(v269::seen(a, k), deg_of(a, k)) }
+/// 용지 밖으로 조금이라도 나갔는지
+pub fn outside(a: &App, k: &str) -> bool { let r = vis(a, k); r[0] < -0.2 || r[1] < -0.2 || r[0] + r[2] > a.g.w + 0.2 || r[1] + r[3] > a.g.h + 0.2 }
+/// v2.6.27 밖으로 나간 칸에 data-o, 그런 칸이 있는 페이지에 data-out — 편집 화면에서 그 페이지만 용지 밖까지 보임 (시안틀.html)
+pub fn mark_out(a: &App, k: &str, el: &Element) {
+    let out = outside(a, k);
+    if out == el.has_attribute("data-o") { return; }
+    if out { el.set_attribute("data-o", "").ok(); } else { el.remove_attribute("data-o").ok(); }
+    if let Some(sh) = el.closest(".sheet").ok().flatten() { mark_sheet(&sh); }
+}
+fn mark_sheet(sh: &Element) {
+    if sh.query_selector(":scope > .blk[data-o]:not(.gone):not(.lyoff)").ok().flatten().is_some() { sh.set_attribute("data-out", "").ok(); } else { sh.remove_attribute("data-out").ok(); }
+}
+/// 그리기 뒤: 칸이 빠졌거나 옮겨 간 페이지의 표시를 맞춤
+pub fn sync_out() {
+    for sh in qa("#pages .sheet[data-out]") { mark_sheet(&sh); }
+    for b in qa("#pages .sheet:not([data-out]) > .blk[data-o]") { if let Some(sh) = b.parent_element() { mark_sheet(&sh); } }
+}
 fn union(rs: impl Iterator<Item = [f64; 4]>) -> [f64; 4] {
     let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for r in rs { b = [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[0] + r[2]), b[3].max(r[1] + r[3])]; }
@@ -175,7 +192,7 @@ fn turn_by(a: &mut App, v: &Mv, all: &[At], dx: f64, dy: f64, alt: bool, shift: 
         let r = (o.rot + d).rem_euclid(360.0);
         let r = if r > 180.0 { r - 360.0 } else { r };
         kan::sty_set(a, &o.k, "rot", if r.abs() < 0.001 { Value::Null } else { json!(r3(r)) });
-        if let Some(e) = blk(&o.k) { css(&e, "transform", &if r.abs() < 0.001 { String::new() } else { format!("rotate({}deg)", r3(r)) }); }
+        if let Some(e) = blk(&o.k) { css(&e, "transform", &if r.abs() < 0.001 { String::new() } else { format!("rotate({}deg)", r3(r)) }); mark_out(a, &o.k, &e); }
         if all.len() > 1 {
             let (x, y) = turned(o.r[0] + o.r[2] / 2.0 - cx, o.r[1] + o.r[3] / 2.0 - cy, d);
             set(a, &o.k, [cx + x - o.r[2] / 2.0, cy + y - o.r[3] / 2.0, o.r[2], o.r[3]]);

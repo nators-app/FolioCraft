@@ -27,6 +27,7 @@ pub mod dark;
 pub mod find;
 pub mod rules;
 pub mod mend; pub mod docname;
+pub mod outlay;
 pub mod paper; // v2.6.25 편집용지
 pub mod follow; // v2.6.21 칸 크기를 따라가는 표 · 글
 pub mod shapefit;

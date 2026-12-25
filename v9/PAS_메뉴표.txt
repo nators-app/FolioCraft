@@ -52,7 +52,7 @@ file.saveas | 다른 이름으로 저장… | click #bSave | Ctrl+Shift+S! | | s
 file.plan | 배치표 내보내기 | click #svExp | | | | | 손본 배치를 배치표 파일로
 file.check | 검사 | click #bChk | | | check | |
 file.export | 내보내기… | click #bOut | Ctrl+E! | | export | | PDF · PNG · JPG · 파워포인트 · 인디자인 · SVG, 범위와 해상도를 고름
-file.print | 인쇄용 PDF… | click #bPrint | Ctrl+P! | | print | | 글자가 살아 있는 PDF
+file.print | 인쇄 · PDF… | click #bPrint | Ctrl+P! | | print | | 나올 용지를 미리 보고 PDF로 저장하거나 종이로 인쇄
 file.paper | 편집용지 설정… | do paper | Ctrl+Alt+P | | frame | | 용지 크기 · 가로 세로 · 여백 · 칸 간격
 file.set | 설정… | do setwin | Ctrl+,! | | | | 화면 · 저장 · 업데이트 · AI · 단축키
 file.reset | 처음 배치로 돌리기… | click #bReset | | | reset | | 손본 것을 모두 버림. 한 번 묻고, 되돌리기로 살릴 수 있음
@@ -91,7 +91,9 @@ sel.fill | 바탕색이 같은 칸 | cmd SAMEFILL | | 칸1 | | |
 sel.text | 글 모양이 같은 칸 | cmd SAMETEXT | | 칸1 | | |
 ; ── 수정: 변형
 mod.move | 이동… | cmd MOVE | | 칸1+풀림 | move | |
-mod.copy | 여러 번 복사… | cmd COPY | | 칸1 | copy | |
+mod.copy | 여러 번 복사… | cmd COPY B | | 칸1 | copy | |
+mod.copysame | 같은 자리에 복사 | cmd COPYSAME | | 칸1 | | | 붙이면 지금 보는 페이지의 같은 자리에 놓임
+mod.copystep | 등간격 복사… | cmd COPYSTEP | | 칸1 | | | 마우스가 있는 쪽으로 같은 간격으로 이어 놓음
 mod.array | 배열… | cmd ARRAY | | 칸1 | copyall | |
 mod.size | 크기… | cmd SIZE | | 칸1+풀림 | | |
 mod.scale | 비율로 크기… | cmd SCALE | | 칸1+풀림 | scale | |
@@ -296,6 +298,7 @@ v.log | 지난 명령 기록 | do cllog | F2!, Shift+F2! | | | 켬 cllog | 글�
 v.th0 | 밝게 | set pas-theme:light | | | | 하나 pas-theme:light |
 v.th1 | 다크모드 | set pas-theme:dark | | | | 하나 pas-theme:dark |
 v.th2 | 컴퓨터 설정대로 | set pas-theme:auto | | | | 하나 pas-theme:auto |
+v.look | 나만의 테마… | look open | | | | | 패널마다 색 · 밝기 · 무늬를 정하고 이름 붙여 저장
 v.dark | 다크모드 바꾸기 | cmd DARK | | | | |
 v.wh0 | 위아래로 이동 | set pas-wheel:scroll | | | | 하나 pas-wheel:scroll |
 v.wh1 | 확대 · 축소 | set pas-wheel:zoom | | | | 하나 pas-wheel:zoom | 캐드처럼
@@ -387,6 +390,8 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
   > 변형
     mod.move
     mod.copy
+    mod.copysame
+    mod.copystep
     mod.array
     -
     mod.size
@@ -643,6 +648,7 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
     v.th0
     v.th1
     v.th2
+    v.look
   > 표시줄 크기
     v.u0
     v.u1

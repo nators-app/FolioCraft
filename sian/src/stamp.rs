@@ -33,8 +33,10 @@ fn page_of(a: &App, s: &Value) -> usize { let k = sv(&s["칸"]); if !k.is_empty(
 /// 그리기 (render_all 끝에서)
 pub fn draw(a: &App) {
     let (pw, ph) = pan(a);
-    for sh in lazy::passed() {
+    // 도장은 가벼우니 먼 페이지의 것도 바로 맞춤 (받은 뒤 지워진 도장이 남아 보이지 않게). 화면이 넘어와 채우는 중에는 그 페이지만
+    for sh in if lazy::filling() { lazy::passed() } else { qa("#pages .sheet[data-p]") } {
         let p: usize = data(&sh, "p").parse().unwrap_or(usize::MAX);
+        if !lazy::pass_sheet(&sh) && !a.s.stamp.iter().any(|s| page_of(a, s) == p) && sh.query_selector(":scope > .stamps").ok().flatten().is_none() { continue; }
         let layer = match sh.query_selector(":scope > .stamps").ok().flatten() { Some(l) => l, None => { let l = create("div", "stamps"); sh.append_child(&l).ok(); l } };
         let mut h = String::new();
         for s in a.s.stamp.iter().filter(|s| page_of(a, s) == p) {

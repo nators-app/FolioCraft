@@ -15,7 +15,7 @@ const POPS: [Pop; 11] = [
     Pop { open: "#morePop.on", keep: "#morePop, #more, #snapPop, #tip", shut: bar::close_more },
     Pop { open: "#savePop.on", keep: "#savePop, #bSave", shut: || off("#savePop.on", "on") },
     Pop { open: "#loadPop.on", keep: "#loadPop, #bLoad", shut: || off("#loadPop.on", "on") },
-    Pop { open: "#outPop.on", keep: "#outPop, #bOut", shut: || off("#outPop.on", "on") },
+    Pop { open: "#outPop.on", keep: "#outPop, #bOut", shut: outwin::close },
     Pop { open: "#propPop.on", keep: "#propPop, #bProp", shut: propose::close },
 ];
 fn off(sel: &str, c: &str) { if let Some(e) = q(sel) { cls(&e, c, false); } }

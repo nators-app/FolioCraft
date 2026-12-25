@@ -103,14 +103,14 @@ pub fn soon() {
 }
 fn later(ms: i32, f: impl FnOnce() + 'static) { let c = Closure::once_into_js(f); let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), ms); }
 fn btn(c: &str, attr: &str, tip: &str, on: bool, body: &str) -> String { format!(r#"<button type="button" class="{}" {} aria-pressed="{}" title="{}" aria-label="{}">{}</button>"#, c, attr, on, esc(tip), esc(tip), body) }
-fn row_html(id: &str, class: &str, eye: (bool, bool), lv: &str, ops: Option<f64>, pic: &str, nm: &str, sub: &str, fold: &str) -> String {
+fn row_html(id: &str, class: &str, eye: (bool, bool), lv: &str, ops: Option<f64>, pic: &str, nm: &str, sub: &str, fold: &str, out: &str) -> String {
     let (on, part) = eye;
     let sign = ws::lock_row(lv).4;
-    format!(r#"<div class="lyrow {}" role="option" data-lr="{}">{}{}{}<span class="lyt">{}</span><span class="lyn" title="{}"><b>{}</b><small>{}</small></span><input type="number" class="lyo" min="0" max="100" step="5" value="{}" placeholder="–" aria-label="{}" title="{}"></div>"#,
+    format!(r#"<div class="lyrow {}" role="option" data-lr="{}">{}{}{}<span class="lyt">{}</span><span class="lyn" title="{}"><b>{}</b>{}<small>{}</small></span><input type="number" class="lyo" min="0" max="100" step="5" value="{}" placeholder="–" aria-label="{}" title="{}"></div>"#,
         class, esc(id),
         btn(if on && !part { "lye" } else if on { "lye part" } else { "lye off" }, "data-lye", if on { w::EYE_ON } else { w::EYE_OFF }, on, &look::svg(if on { "eye" } else { "eyeoff" })),
         btn(if lv == "자유" { "lyl" } else { "lyl on" }, "data-lyl", &w::lock_tip(lv), lv != "자유", &format!("{}{}", look::svg(if lv == "자유" { "unlock" } else { "lock" }), if matches!(lv, "자유" | "잠김") { String::new() } else { format!("<i>{}</i>", esc(sign)) })),
-        fold, pic, w::NAME_TIP, esc(nm), esc(sub), ops.map(|v| format!("{}", v.round())).unwrap_or_default(), w::OP_ROW, w::OP_ROW)
+        fold, pic, w::NAME_TIP, esc(nm), out, esc(sub), ops.map(|v| format!("{}", v.round())).unwrap_or_default(), w::OP_ROW, w::OP_ROW)
 }
 fn rows_html(a: &App, p: usize, st: &[(String, usize)], picked: &[String]) -> String {
     let styles = v269::styles();
@@ -124,7 +124,7 @@ fn rows_html(a: &App, p: usize, st: &[(String, usize)], picked: &[String]) -> St
                 let t: String = kan::text_of(a, &k).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(24).collect();
                 let sub = if t.is_empty() || nm.starts_with(t.as_str()) || t.starts_with(nm.as_str()) { String::new() } else { t };
                 let pic = match a.img_of(&k) { Some(i) => format!(r#"<img alt="" data-lyi="{}">"#, esc(&i)), None => look::svg(icon(a, &k)) };
-                h += &row_html(&k, &format!("{}{}", if inn { "in" } else { "" }, if is_off(&s) { " hid" } else { "" }), (!is_off(&s), false), lock(a, &k), Some(cop(&s)), &pic, &nm, &sub, "");
+                h += &row_html(&k, &format!("{}{}", if inn { "in" } else { "" }, if is_off(&s) { " hid" } else { "" }), (!is_off(&s), false), lock(a, &k), Some(cop(&s)), &pic, &nm, &sub, "", &lay::out_mark(a, &k));
             }
             Line::Group { g, ks, open } => {
                 let ss: Vec<Value> = ks.iter().map(|k| sty(k)).collect();
@@ -133,7 +133,7 @@ fn rows_html(a: &App, p: usize, st: &[(String, usize)], picked: &[String]) -> St
                 let lv = if ks.iter().all(|k| lock(a, k) == lv) { lv } else { "자유" };
                 let o = cop(&ss[0]);
                 let fold = btn(if open { "lyg open" } else { "lyg" }, "data-lyg", w::GROUP_TIP, open, &look::svg("chevr"));
-                h += &row_html(&format!("{}{}", G, g), if off == ks.len() { "grp hid" } else { "grp" }, (off < ks.len(), off > 0), lv, ss.iter().all(|s| cop(s) == o).then_some(o), &look::svg("group"), &g, &w::group_n(ks.len()), &fold);
+                h += &row_html(&format!("{}{}", G, g), if off == ks.len() { "grp hid" } else { "grp" }, (off < ks.len(), off > 0), lv, ss.iter().all(|s| cop(s) == o).then_some(o), &look::svg("group"), &g, &w::group_n(ks.len()), &fold, &ks.iter().map(|k| lay::out_mark(a, k)).find(|m| !m.is_empty()).unwrap_or_default());
             }
         }
     }
@@ -458,9 +458,9 @@ pub fn act(x: &str) {
 }
 /// 메뉴 「보기 → 레이어 창」 · F7
 fn pane() {
-    let hid = acts::on_body("sidehide") || with(|a| a.mode == Mode::View).unwrap_or(false);
+    let hid = !rtabs::shown("side");
     let was = dsplit::is_open();
-    if hid { with(|a| if a.mode == Mode::View { a.set_mode(Mode::Blk); }); if acts::on_body("sidehide") { look::side_toggle(); } }
+    if hid { rtabs::pick("side"); }
     dsplit::set_open(hid || !was);
 }
 
@@ -594,6 +594,6 @@ pub fn wire() {
         listen::<web_sys::Event>(&b, "scroll", Some(true), move |_| { if wait.replace(true) { return; } let w = wait.clone(); later(180, move || { w.set(false); soon(); }); });
     }
     if let Some(t) = q("#tabs") { listen::<MouseEvent>(&t, "click", None, |_| later(120, soon)); }
-    for id in ["#mView", "#mImg", "#mBlk", "#sideTog"] { if let Some(b) = q(id) { listen::<MouseEvent>(&b, "click", None, |_| later(30, soon)); } }
+    for id in ["#mView", "#mImg", "#mBlk", "#sideTog", "#sdTab"] { if let Some(b) = q(id) { listen::<MouseEvent>(&b, "click", None, |_| later(30, soon)); } }
     dsplit::lay_out(); soon();
 }

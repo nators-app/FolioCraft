@@ -28,32 +28,18 @@ pub(crate) fn selv(id: &str) -> String { q(id).and_then(|e| e.dyn_into::<web_sys
 fn checked(id: &str) -> bool { q(id).and_then(|e| e.dyn_into::<HtmlInputElement>().ok()).map(|i| i.checked()).unwrap_or(false) }
 
 pub fn wire_out() {
-    // 범위 (O2): 이 페이지 · 이 묶음 · 지금 탭 · 전체(뺀 묶음 제외)
-    if let Some(s) = q("#oScope") {
-        s.set_inner_html(r#"<option value="쪽">이 페이지 (파란 테두리)</option><option value="묶음">이 묶음 (뺀 묶음도 나옴)</option><option value="탭" selected>지금 탭의 페이지들</option><option value="전체">전체 (뺀 묶음 제외)</option>"#);
-    }
-    if let Some(go) = q("#outGo") {
-        let n = create("div", "mut");
-        n.set_id("oNote");
-        n.set_inner_html("페이지 번호는 뺀 묶음을 건너뛰어 매깁니다. 뺀 묶음은 「이 묶음」으로만 따로 나옵니다.");
-        if let Some(p) = go.parent_node() { p.insert_before(&n, Some(&go)).ok(); }
-    }
     pdfout::wire();
     chk2::wire();
-    if let Some(b) = q("#bOut") {
-        listen::<MouseEvent>(&b, "click", None, |_| { if let Some(p) = q("#outPop") { let on = !has(&p, "on"); cls(&p, "on", on); if on { chk2::line(); } } });
-    }
+    outwin::wire();
     if let Some(b) = q("#outGo") {
         listen::<MouseEvent>(&b, "click", None, |_| {
-            if let Some(p) = q("#outPop") { cls(&p, "on", false); }
-            if let Some(k) = pdfout::kind_of(&selv("#oFmt")) { pdfout::go(&selv("#oScope"), selv("#oUse").parse().unwrap_or(0), k); return; }
+            outwin::close();
+            if let Some(k) = pdfout::kind_of(&selv("#oFmt")) { pdfout::go(&selv("#oScope"), selv("#oUse").parse().unwrap_or(0), k, false); return; }
             spawn_local(async { if let Err(e) = run().await { toast(&format!("출력하지 못했습니다: {}", e.as_string().unwrap_or_else(|| format!("{:?}", e)))); } });
         });
     }
-    if let Some(s) = q("#oDpi") { listen::<web_sys::Event>(&s, "change", None, |_| px_note()); }
-    px_note();
 }
-fn px_note() {
+pub(crate) fn px_note() {
     let dpi: f64 = selv("#oDpi").parse().unwrap_or(300.0);
     let (w, h) = with(|a| { let p = a.pan_eff(); (fv(&p["w"]), fv(&p["h"])) }).unwrap_or((297.0, 210.0));
     if let Some(n) = q("#oPx") { n.set_text_content(Some(&format!("{} × {} px", (w / 25.4 * dpi).round(), (h / 25.4 * dpi).round()))); }
@@ -113,6 +99,7 @@ pub(crate) fn sheets_of(scope: &str, cur: usize) -> Vec<Element> {
         "쪽" => sheet_of(cur).into_iter().collect(),
         "묶음" => match bundle::of_page(cur) { Some(b) => b.pages.iter().filter_map(|p| sheet_of(*p)).collect(), None => sheet_of(cur).into_iter().collect() },
         "탭" => { let t = doc().body().and_then(|b| b.get_attribute("data-tab")).unwrap_or("all".into()); if t == "info" || t == "all" { live(".pwrap:not(.bout) .sheet[data-p]") } else if t == "out" { live(".pwrap.bout .sheet[data-p]") } else { live(&format!(".pwrap[data-b=\"{}\"] .sheet[data-p]", t)) } }
+        "직접" => { let l = live(".pwrap:not(.bout) .sheet[data-p]"); pas_core::outlay::picks(&outwin::val("#oPages"), l.len()).unwrap_or_default().into_iter().map(|i| l[i].clone()).collect() }
         _ => live(".pwrap:not(.bout) .sheet[data-p]"),
     }
 }
@@ -173,25 +160,31 @@ fn b64_decode(s: &str) -> Vec<u8> {
     out
 }
 pub(crate) fn data_bytes(url: &str) -> Vec<u8> { b64_decode(url.split_once(',').map(|x| x.1).unwrap_or("")) }
-/// 쪽마다 JPG 한 장 → PDF (쪽 크기 = 판 크기 mm)
-pub fn pdf_from_jpegs(pages: &[(Vec<u8>, u32, u32)], wmm: f64, hmm: f64) -> Vec<u8> {
-    let (wpt, hpt) = (wmm / 25.4 * 72.0, hmm / 25.4 * 72.0);
+/// 그림 PDF: 페이지마다 JPG 한 장을 lay의 자리에 (용지 = lay의 크기, 자리 밖은 잘라 냄)
+pub fn pdf_from_jpegs(pages: &[(Vec<u8>, u32, u32)], lay: &pas_core::outlay::Lay) -> Vec<u8> {
+    let pt = |mm: f64| mm / 25.4 * 72.0;
+    let (sheets, n) = (pages.chunks(lay.at.len().max(1)).collect::<Vec<_>>(), pages.len());
     let mut out: Vec<u8> = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
     let mut offs: Vec<usize> = vec![];
-    let n = pages.len();
-    let page_ids: Vec<usize> = (0..n).map(|i| 3 + i * 3).collect();
-    let mut obj = |out: &mut Vec<u8>, offs: &mut Vec<usize>, body: &[u8]| { offs.push(out.len()); out.extend_from_slice(body); };
-    obj(&mut out, &mut offs, b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-    obj(&mut out, &mut offs, format!("2 0 obj\n<< /Type /Pages /Kids [{}] /Count {} >>\nendobj\n", page_ids.iter().map(|i| format!("{} 0 R", i)).collect::<Vec<_>>().join(" "), n).as_bytes());
-    for (i, (jpg, w, h)) in pages.iter().enumerate() {
-        let (pid, cid, iid) = (3 + i * 3, 4 + i * 3, 5 + i * 3);
-        obj(&mut out, &mut offs, format!("{} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /XObject << /Im0 {} 0 R >> >> /Contents {} 0 R >>\nendobj\n", pid, wpt, hpt, iid, cid).as_bytes());
-        let content = format!("q {:.2} 0 0 {:.2} 0 0 cm /Im0 Do Q", wpt, hpt);
-        obj(&mut out, &mut offs, format!("{} 0 obj\n<< /Length {} >>\nstream\n{}\nendstream\nendobj\n", cid, content.len(), content).as_bytes());
-        let mut b = format!("{} 0 obj\n<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n", iid, w, h, jpg.len()).into_bytes();
+    let mut obj = |out: &mut Vec<u8>, body: &[u8]| { offs.push(out.len()); out.extend_from_slice(format!("{} 0 obj\n", offs.len()).as_bytes()); out.extend_from_slice(body); out.extend_from_slice(b"\nendobj\n"); };
+    // 1 목록 · 2 페이지들 · 3.. 용지와 내용 · 그 뒤 그림
+    let img0 = 3 + sheets.len() * 2;
+    obj(&mut out, b"<< /Type /Catalog /Pages 2 0 R >>");
+    obj(&mut out, format!("<< /Type /Pages /Kids [{}] /Count {} >>", (0..sheets.len()).map(|i| format!("{} 0 R", 3 + i * 2)).collect::<Vec<_>>().join(" "), sheets.len()).as_bytes());
+    let mut at = 0;
+    for (i, sh) in sheets.iter().enumerate() {
+        let xo: String = (0..sh.len()).map(|j| format!("/Im{} {} 0 R ", j, img0 + at + j)).collect();
+        at += sh.len();
+        obj(&mut out, format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /XObject << {}>> >> /Contents {} 0 R >>", pt(lay.w), pt(lay.h), xo, 4 + i * 2).as_bytes());
+        let mut c: String = sh.iter().enumerate().map(|(j, _)| { let r = lay.at[j]; format!("q {:.3} 0 0 {:.3} {:.3} {:.3} cm /Im{} Do Q\n", pt(r[2]), pt(r[3]), pt(r[0]), pt(lay.h - r[1] - r[3]), j) }).collect();
+        if lay.marks { c += "0.25 w\n"; for l in lay.lines() { c += &format!("{:.3} {:.3} m {:.3} {:.3} l S\n", pt(l[0]), pt(lay.h - l[1]), pt(l[2]), pt(lay.h - l[3])); } }
+        obj(&mut out, format!("<< /Length {} >>\nstream\n{}\nendstream", c.len(), c).as_bytes());
+    }
+    for (jpg, w, h) in pages.iter().take(n) {
+        let mut b = format!("<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n", w, h, jpg.len()).into_bytes();
         b.extend_from_slice(jpg);
-        b.extend_from_slice(b"\nendstream\nendobj\n");
-        obj(&mut out, &mut offs, &b);
+        b.extend_from_slice(b"\nendstream");
+        obj(&mut out, &b);
     }
     let xref = out.len();
     out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", offs.len() + 1).as_bytes());
@@ -213,6 +206,7 @@ async fn run() -> Result<(), JsValue> {
     let qual: f64 = selv("#oQ").parse::<f64>().unwrap_or(90.0) / 100.0;
     let clean = checked("#oClean");
     let (wmm, hmm, cur) = with(|a| { let p = a.pan_eff(); (fv(&p["w"]), fv(&p["h"]), a.cur) }).ok_or("시안 준비 전")?;
+    let lay = pas_core::outlay::lay((wmm, hmm), &outwin::setting());
     let body = doc().body().unwrap();
     cls(&body, "xp", true); // 숨은 탭의 쪽도 잠깐 보이게 해서 그림 크기를 잼
     bundle::renumber();
@@ -245,7 +239,7 @@ async fn run() -> Result<(), JsValue> {
     cls(&body, "xp", false);
     res?;
     if fmt == "pdf" {
-        let bytes = pdf_from_jpegs(&pdf_pages, wmm, hmm);
+        let bytes = pdf_from_jpegs(&pdf_pages, &lay);
         let o = js_sys::Object::new();
         Reflect::set(&o, &"name".into(), &format!("포트폴리오_{}_{}페이지_{}dpi.pdf", stamp, total, dpi).into())?;
         Reflect::set(&o, &"blob".into(), &JsValue::from(blob(&bytes, "application/pdf")?))?;
@@ -270,7 +264,7 @@ pub fn print_mode(what: &str) {
     let url = format!("{}#print={}", base, String::from(js_sys::encode_uri_component(what)));
     Reflect::set(&win(), &"__printUrl".into(), &url.clone().into()).ok();
     let w = match win().open_with_url_and_target(&url, "_blank") { Ok(Some(w)) => w, _ => { toast("새 창이 막혔습니다 — 주소창 오른쪽에서 팝업을 허용하고 다시 눌러 주세요"); return; } };
-    toast("새 창에서 인쇄 모드로 여는 중 — 다 그려지면 인쇄 창이 뜹니다 (대상: PDF로 저장)");
+    toast("새 창에서 인쇄 모드로 여는 중 — 다 그려지면 인쇄 창이 뜹니다");
     let n = Rc::new(RefCell::new(0u32));
     let id = Rc::new(RefCell::new(0i32));
     let (n2, id2) = (n.clone(), id.clone());

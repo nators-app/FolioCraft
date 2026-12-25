@@ -31,7 +31,7 @@ function open(){
 if(box)return;
 if(!styled){styled=true;try{var sheet=new CSSStyleSheet();sheet.replaceSync(CSS);document.adoptedStyleSheets=[].concat([].slice.call(document.adoptedStyleSheets),[sheet])}catch(e){}}
 box=el('div','position:fixed;inset:0;z-index:2147483647;background:rgba(20,28,31,.55);display:flex;align-items:center;justify-content:center;font:13px/1.6 sans-serif');box.id='repDlg';box.className='bld on';
-var w=el('div','background:var(--sf,#fff);color:var(--t1,#1B272B);border-radius:12px;padding:18px 22px;width:min(720px,94vw);max-height:92vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.4)');w.setAttribute('role','dialog');w.setAttribute('aria-label','문제 알리기');
+var w=el('div','background:var(--sf,#fff);color:var(--t1,#1B272B);border-radius:12px;padding:18px 22px;width:min(720px,calc(94vw/var(--uiz,1)));max-height:calc(92vh/var(--uiz,1));overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.4)');w.setAttribute('role','dialog');w.setAttribute('aria-label','문제 알리기');
 var head=el('div','display:flex;align-items:center;gap:8px');head.append(el('b','font-size:16px;flex:1','문제 알리기'));var x=el('button',BTN,'닫기');x.type='button';x.id='repClose';x.onclick=close;head.append(x);
 var say=el('textarea','width:100%;height:70px;font:inherit;box-sizing:border-box'+FLD);say.id='repNote';say.placeholder='예: 칸을 옮긴 뒤 저장이 안 돼요';
 var pre=el('textarea','width:100%;height:220px;font:12px/1.5 ui-monospace,Consolas,monospace;box-sizing:border-box;white-space:pre-wrap'+FLD);pre.id='repText';pre.value='담길 내용을 만드는 중…';

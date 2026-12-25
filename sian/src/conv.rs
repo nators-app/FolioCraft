@@ -189,12 +189,12 @@ pub fn low_res(k: &str) {
 }
 
 // ───── 내보내기 값 · 최근 색 ─────
-const KEPT: &str = "#oScope, #oFmt, #oUse, #oDpi, #oQ";
-fn restore_out() {
+const KEPT: &str = "#oScope, #oFmt, #oUse, #oDpi, #oQ, #oUp, #oMargin, #oMark, #oBleed"; // 용지 · 방향 · 크기 맞춤은 기억하지 않음 (언제나 문서를 따름)
+pub(crate) fn restore_out() {
     for id in KEPT.split(", ") {
         let v = view::get(&format!("pas-out-{}", &id[1..]), "");
         let Some(el) = q(id) else { continue };
-        if v.is_empty() { continue; }
+        if v.is_empty() || v == "직접" { continue; }
         if let Ok(s) = el.clone().dyn_into::<web_sys::HtmlSelectElement>() {
             let old = s.value(); s.set_value(&v); if s.value() != v { s.set_value(&old); continue; }
         } else if let Ok(i) = el.clone().dyn_into::<HtmlInputElement>() { i.set_value(&v); }

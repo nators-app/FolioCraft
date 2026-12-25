@@ -11,7 +11,7 @@ struct Ui { talk: String, job: u64, doc: String, who: String, past: bool, /** �
 thread_local! { static UI: RefCell<Ui> = RefCell::new(Ui::default()); }
 fn ui<R>(f: impl FnOnce(&mut Ui) -> R) -> R { UI.with(|u| f(&mut u.borrow_mut())) }
 
-const STYLE: &str = "#chatPane{display:none;position:fixed;right:14px;top:calc(var(--hh,86px) + 6px);bottom:14px;width:380px;max-width:calc(100vw - 28px);z-index:120;flex-direction:column;background:var(--sf,#fff);color:var(--t1,#171D1F);border:1px solid var(--line2,#C7D2D1);border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.2);font-size:13px;line-height:1.55}
+const STYLE: &str = "#chatPane{display:none;position:fixed;right:14px;top:calc(var(--hh,86px) + 6px);bottom:14px;width:380px;max-width:calc(calc(100vw/var(--uiz,1)) - 28px);z-index:120;flex-direction:column;background:var(--sf,#fff);color:var(--t1,#171D1F);border:1px solid var(--line2,#C7D2D1);border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.2);font-size:13px;line-height:1.55}
 #chatPane.on{display:flex}#chatPane button,#chatPane select,#chatPane input,#chatPane textarea{font:inherit;color:inherit}
 #chatPane button,#chatPane select,#chatPane input{border:1px solid var(--line2,#C7D2D1);border-radius:6px;background:var(--sf,#fff);padding:3px 9px}#chatPane button{cursor:pointer}#chatPane button:disabled{opacity:.45;cursor:default}
 #chatPane button.go{background:#2E6E79;border-color:#2E6E79;color:#fff}#chatPane :focus-visible{outline:2px solid var(--acc,#2E6E79);outline-offset:1px}
@@ -296,7 +296,8 @@ async fn tool(n: &str, a: &Value, job: u64, id: u64) -> Result<Value, String> {
             let at = a["from"].as_u64().unwrap_or(0) as usize;
             let some: Vec<Value> = l.iter().skip(at).take(10).cloned().collect();
             let left = l.len().saturating_sub(at + some.len());
-            Ok(json!({"도장번호": some.iter().map(|s| s["번호"].clone()).collect::<Vec<_>>(), "글": {"모두": l.len(), "여기": some, "남은것": left, "이어보기": if left > 0 { json!({"from": at + 10}) } else { Value::Null }}}))
+            let read: serde_json::Map<String, Value> = pas_core::stamp::seen(&d).into_iter().filter(|(n, _)| some.iter().any(|s| sv(&s["번호"]) == *n)).collect();
+            Ok(json!({"읽은도장": read, "도장번호": some.iter().map(|s| s["번호"].clone()).collect::<Vec<_>>(), "글": {"모두": l.len(), "여기": some, "남은것": left, "이어보기": if left > 0 { json!({"from": at + 10}) } else { Value::Null }}}))
         }
         "stamp_picture" => {
             let st = pas_core::stamp::listing(&d).into_iter().find(|s| s["번호"] == a["stamp"]).ok_or("그런 도장이 없습니다")?;
@@ -358,7 +359,8 @@ async fn small(path: &str) -> Option<String> {
 }
 /// 명령 묶음 → 「AI 제안」 파일. 지금 문서의 사본에 모두 해 보고, 하나라도 틀리면 내지 않음
 async fn propose(d: pas_core::PasDoc, a: &Value, job: u64, id: u64) -> Result<Value, String> {
-    let cmds = a["commands"].as_array().cloned().unwrap_or_default();
+    let mut cmds = a["commands"].as_array().cloned().unwrap_or_default();
+    pas_core::stamp::fill(&mut cmds, &pas_core::stamp::seen(&d));
     let who = rules::outside(&ui(|u| u.who.clone()));
     let mut prop = json!({"제안": 1, "문서": doc_file(), "만든때": log::stamp(), "누가": who, "설명": sv(&a["title"]).chars().take(200).collect::<String>(), "명령": cmds});
     // 읽지 않은 페이지의 칸은 받지 않음 — 지난 대화에서 본 칸 번호는 문서를 다시 열면 다른 칸일 수 있음

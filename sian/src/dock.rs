@@ -329,7 +329,7 @@ fn lay_out() {
     }
     if let Some(t) = q("#dkbar [data-dkw] span") { t.set_text_content(Some(&name)); }
     if let Some(t) = q("#dkbar [data-dkf]") { let l = if fl.is_array() { w::DOCK } else { w::FLOAT }; t.remove_attribute("data-tip").ok(); t.set_attribute("title", l).ok(); t.set_attribute("aria-label", l).ok(); }
-    dsplit::lay_out();
+    dsplit::lay_out(); rtabs::paint();
     with(|a| edit::update_ftb(a));
 }
 enum Mv { Edge(f64, f64), Pane(f64, f64), Sec(String, bool) }

@@ -44,7 +44,7 @@ pub fn make(exp: &Path, dir: &str, name: &str, mm: (f64, f64), html: &[u8]) -> R
     let file = format!("{}.pdf", clean(name));
     let folder = exp.join(&sub);
     let mut job = crate::export::Job { html: tmp.0.clone(), range: "all".into(), pdf: Some(folder.join(&file)), png: None, engine: "auto".into(), compare: true, dpi: 96.0, jpg: false,
-        pages: None, sheet_mm: mm, wait_ms: 60_000 };
+        pages: None, sheet_mm: mm, wait_ms: 60_000, title: name.into() };
     let r = with_ctl(c.clone(), || crate::export::export(&job).or_else(|e| {
         // Edge가 안 되면 Chrome으로 한 번 더
         if c.stopped() || !matches!(crate::export::find_browser("auto"), Some((_, "edge"))) || crate::export::find_browser("chrome").is_none() { return Err(e); }

@@ -17,6 +17,8 @@ enum Ask {
     Val(&'static str, Vec<(String, String, String)>, Option<String>, bool),
     /// 점 (물음, 앞 점, 끄는 동안 그림)
     Pt(&'static str, Option<(usize, [f64; 2])>, &'static str),
+    /// 등간격 복사의 미리보기 (숫자 = 간격 · G = 그리드)
+    Step,
     Blk(&'static str), Pan, Tool, Do,
 }
 struct Run { id: String, v: Vec<String>, ask: Ask, ok: bool }
@@ -34,6 +36,8 @@ thread_local! {
     static SPT: Cell<f64> = const { Cell::new(0.0) };
     static IME: Cell<(bool, f64)> = const { Cell::new((false, 0.0)) };
     static GRAB: Cell<Option<(f64, f64, f64, f64, bool)>> = const { Cell::new(None) };
+    /// 줄 수를 끌어 바꾸는 중: 누른 높이 · 그때 줄 수 · 한 줄 높이(화면 px)
+    static ROWS: Cell<Option<(f64, usize, f64)>> = const { Cell::new(None) };
 }
 
 // ───────────────────────── 명령어 표 ─────────────────────────
@@ -143,7 +147,7 @@ fn pick_opt(o: &[(String, String, String)], t: &str) -> Option<String> {
 // ───────────────────────── 명령마다 물을 것 ─────────────────────────
 fn need(id: &str) -> usize {
     match id {
-        "SAMEKIND" | "SAMEFILL" | "SAMETEXT" | "COPY" | "COPYCLIP" | "CUTCLIP" | "MOVE" | "ARRAY" | "AGAIN" | "ERASE" | "SIZE" | "SCALE" | "ROTATE" | "MIRROR" | "FIT" | "FITFRAME" | "FITPAGE" | "GRID" | "ALIGN" | "ORDER" | "LOCK" | "SHAPE"
+        "SAMEKIND" | "SAMEFILL" | "SAMETEXT" | "COPY" | "COPYSAME" | "COPYSTEP" | "COPYCLIP" | "CUTCLIP" | "MOVE" | "ARRAY" | "AGAIN" | "ERASE" | "SIZE" | "SCALE" | "ROTATE" | "MIRROR" | "FIT" | "FITFRAME" | "FITPAGE" | "GRID" | "ALIGN" | "ORDER" | "LOCK" | "SHAPE"
         | "COLOR" | "STROKE" | "CORNER" | "OPACITY" | "MATCH" | "MATCHPASTE" | "EYEDROPPER" | "MARKDOWN" | "FONT" | "PARA" | "FONTSIZE" | "TEXTCOLOR" | "BOLD" | "ITALIC" | "UNDERLINE" | "TRACKING" | "LEADING" | "JUSTIFY" | "VALIGN" | "INSET" | "EXPLODE" | "COMPONENT" => 1,
         "DISTRIBUTE" | "GAP" | "SAMESIZE" | "GROUP" => 2,
         _ => 0,
@@ -158,9 +162,15 @@ fn ask(id: &str, v: &[String], ok: bool) -> Ask {
     let from = |i: usize| v.get(i).and_then(|s| pt_of(s));
     let sel0 = || with(|a| multi::targets(a).first().map(|k| v269::seen(a, k))).flatten();
     match (id, v.len()) {
-        ("MOVE" | "COPY", 0) => Ask::Pt(c::BASE, None, "dot"),
+        ("COPY", 0) => opt(c::COPYQ, c::O_CP, Some("plain")),
+        ("COPY", 1) if v[0] == "base" => Ask::Pt(c::BASE_COPY, None, "dot"),
+        ("COPY", 2) if v[0] == "base" && !v[1].starts_with('~') => Ask::Pt(c::TO_COPY, from(1), "move"),
+        ("COPYSTEP", 0) => opt(c::STEPQ, c::O_ST, Some(if copyx::has_two() { "follow" } else if copyx::is_grid() { "grid" } else { "num" })),
+        ("COPYSTEP", 1) if v[0] == "fill" => Ask::Pt(c::F1, None, "dot"),
+        ("COPYSTEP", 2) if v[0] == "fill" => Ask::Pt(c::F2, from(1), "line"),
+        ("COPYSTEP", 3) if v[0] == "fill" => val(c::FN, Some("3")),
+        ("MOVE", 0) => Ask::Pt(c::BASE, None, "dot"),
         ("MOVE", 1) if !v[0].starts_with('~') => Ask::Pt(c::TO, from(0), "move"),
-        ("COPY", 1) if !v[0].starts_with('~') => Ask::Pt(c::TO_COPY, from(0), "move"),
         ("ARRAY", 0) => val(c::COLS, Some("3")), ("ARRAY", 1) => val(c::ROWS, Some("1")), ("ARRAY", 2) => val(c::GAPX, Some("5")), ("ARRAY", 3) => val(c::GAPY, Some("5")),
         ("SIZE", 0) => Ask::Val(c::WH, vec![], sel0().map(|m| format!("{},{}", kan::fmt_mm(m[2]), kan::fmt_mm(m[3]))), false),
         ("SCALE", 0) => val(c::FACTOR, None),
@@ -206,13 +216,21 @@ fn run(id: &str, v: &[String]) -> bool {
     let f = |i: usize| v.get(i).and_then(|s| num(s)).unwrap_or(0.0);
     let s = |i: usize| v.get(i).map(|x| x.as_str()).unwrap_or("");
     let click = |q_: &str| { if let Some(b) = q(q_) { he(&b).click(); } };
-    let delta = || -> [f64; 2] { if let Some(d) = s(0).strip_prefix('~') { let p = pair(d).unwrap_or([0.0, 0.0]); return [p[0], if p[1].is_nan() { 0.0 } else { p[1] }]; } match (pt_of(s(0)), pt_of(s(1))) { (Some(a), Some(b)) => [b.1[0] - a.1[0], b.1[1] - a.1[1]], _ => [0.0, 0.0] } };
+    let o = if id == "COPY" { 1 } else { 0 }; // 복사는 첫 값이 방식
+    let delta = || -> [f64; 2] { if let Some(d) = s(o).strip_prefix('~') { let p = pair(d).unwrap_or([0.0, 0.0]); return [p[0], if p[1].is_nan() { 0.0 } else { p[1] }]; } match (pt_of(s(o)), pt_of(s(o + 1))) { (Some(a), Some(b)) => [b.1[0] - a.1[0], b.1[1] - a.1[1]], _ => [0.0, 0.0] } };
     let keep = |id: &str, v: Vec<String>| AGAIN.with(|a| *a.borrow_mut() = Some((id.into(), v)));
     match id {
         "SELECTALL" | "INVERT" | "SAMEKIND" | "SAMEFILL" | "SAMETEXT" => draw::select_like(id),
         "DESELECT" => multi::none(),
         "MOVE" => { let d = delta(); draw::move_by(d[0], d[1]); keep(id, vec![format!("~{},{}", d[0], d[1])]); }
-        "COPY" => { let d = delta(); draw::copy_by(d[0], d[1], true); keep("COPY+", vec![format!("~{},{}", d[0], d[1])]); return !s(0).starts_with('~'); }
+        "COPY" if s(0) == "plain" => { copyx::copy(copyx::How::Plain); }
+        "COPY" if s(0) == "same" => { copyx::copy(copyx::How::Same); }
+        "COPY" if s(0) == "step" => next("COPYSTEP".into(), vec![], true),
+        "COPY" => { let d = delta(); draw::copy_by(d[0], d[1], true); keep("COPY+", vec![format!("~{},{}", d[0], d[1])]); return !s(1).starts_with('~'); }
+        "COPYSAME" => { copyx::copy(copyx::How::Same); }
+        "COPYSTEP" if s(0) == "fill" => if let (Some(a), Some(b)) = (pt_of(s(1)), pt_of(s(2))) { copyx::fill(a.0, a.1, b.1, f(3).clamp(1.0, 60.0) as usize); },
+        "COPYSTEP" => if copyx::begin(s(0)) { step_on(); },
+        "PASTE" if v.len() == 2 => if let Some((p, m)) = pt_of(s(1)) { copyx::place_base(p, m); },
         "COPY+" => { let d = delta(); draw::copy_by(d[0], d[1], false); }
         "ARRAY" => draw::array(f(0).clamp(1.0, 50.0) as usize, f(1).clamp(1.0, 50.0) as usize, f(2), f(3)),
         "SIZE" => { let Some(p) = pair(s(0)) else { return false }; let p = if p[1].is_nan() { [p[0], p[0]] } else { p }; draw::size(p[0], p[1]); keep(id, v.to_vec()); }
@@ -334,6 +352,7 @@ pub fn start(line: &str) {
 }
 fn next(id: String, v: Vec<String>, ok: bool) {
     let a = ask(&id, &v, ok);
+    if let (true, Ask::Pt(_, Some(b), _)) = (id == "COPY", &a) { copyx::copy_base(b.0, b.1); }
     if let Ask::Do = a {
         RUN.with(|r| *r.borrow_mut() = None);
         draw::ghost_clear();
@@ -342,9 +361,28 @@ fn next(id: String, v: Vec<String>, ok: bool) {
         if more { let v = v[..v.len() - 1].to_vec(); next(id, v, true); return; }
         paint(); return;
     }
-    if let Some(b) = doc().body() { cls(&b, "ptg", matches!(a, Ask::Pt(..) | Ask::Blk(_))); cls(&b, "mqon", id == "MARQUEE"); }
+    if let Some(b) = doc().body() { cls(&b, "ptg", matches!(a, Ask::Pt(..) | Ask::Blk(_) | Ask::Step)); cls(&b, "mqon", id == "MARQUEE"); }
     RUN.with(|r| *r.borrow_mut() = Some(Run { id, v, ask: a, ok }));
     paint();
+    fill_show();
+}
+/// 정한 물음을 바로 띄움 (붙여넣기가 이어서 묻는 것)
+fn put_ask(id: &str, v: &str, ask: Ask) {
+    if let Some(b) = doc().body() { cls(&b, "ptg", true); }
+    RUN.with(|r| *r.borrow_mut() = Some(Run { id: id.into(), v: vec![v.into()], ask, ok: true }));
+    paint();
+}
+/// 등간격 복사의 미리보기를 켬
+pub fn step_on() { put_ask("COPYSTEP", "on", Ask::Step); copyx::show(); }
+/// 기준점 복사를 붙임: 놓을 자리를 물음
+pub fn base_on() { put_ask("PASTE", "base", Ask::Pt(c::TO_PASTE, None, "base")); }
+pub fn stepping() -> bool { RUN.with(|r| r.borrow().as_ref().map(|r| matches!(r.ask, Ask::Step)).unwrap_or(false)) }
+/// 페이지를 누르는 것을 명령이 받는 중
+fn aiming() -> bool { pointing() || stepping() }
+/// 사이 채우기의 개수를 묻는 동안 흐린 칸
+fn fill_show() {
+    let Some((a, b)) = RUN.with(|r| r.borrow().as_ref().filter(|r| r.id == "COPYSTEP" && r.v.len() == 3).and_then(|r| Some((pt_of(&r.v[1])?, pt_of(&r.v[2])?)))) else { return };
+    copyx::fill_show(a.0, a.1, b.1, num(&val()).filter(|n| *n >= 1.0).unwrap_or(3.0) as usize);
 }
 /// 다른 곳(주기 · 긁어 고르기)에서 일이 끝났을 때
 pub fn tool_done() { RUN.with(|r| *r.borrow_mut() = None); marks_off(); paint(); }
@@ -360,7 +398,17 @@ pub fn stop(tell: bool) {
 fn give(t: &str) -> bool {
     let Some((id, mut v, a, ok)) = RUN.with(|r| r.borrow().as_ref().map(|r| (r.id.clone(), r.v.clone(), r.ask.clone(), r.ok))) else { return false };
     let bad = |m: &str| { toast(m); false };
+    // 방식을 고르지 않고 값부터 적은 때: 복사 「20,0」 = 그만큼 떨어진 자리에 · 등간격 「8」 = 간격 8mm
+    if id == "COPY" && v.is_empty() && t.contains([',', '<']) && pair(t).is_some() { say(t.trim()); next(id, vec!["base".into(), format!("~{}", t.trim().trim_start_matches('@').replace(' ', ","))], ok); return true; }
+    if id == "COPYSTEP" && v.is_empty() { if let Some(n) = num(t).filter(|n| *n >= 0.0) { copyx::set_gap(n, true); say(&c::mm(n)); next(id, vec!["num".into()], ok); return true; } }
     match a {
+        Ask::Step => {
+            let e = to_eng(t.trim()).to_uppercase();
+            if e.is_empty() { stop(false); return true; }
+            if e == "G" { copyx::set_grid(true); } else if e == "N" { copyx::set_grid(false); }
+            else if let Some(n) = num(t).filter(|n| *n >= 0.0) { copyx::set_gap(n, true); } else { return bad(c::BADNUM); }
+            say(&copyx::gap_label()); paint(); true
+        }
         Ask::Sel(n) => {
             if with(|a| multi::targets(a).len()).unwrap_or(0) < n { return bad(if n > 1 { c::PICK2 } else { c::PICK }); }
             next(id, v, true); true
@@ -372,7 +420,7 @@ fn give(t: &str) -> bool {
                 else if m == c::COLORQ { match draw::color(&to_eng(t)).or_else(|| draw::color(t)) { Some(x) => x, None => return bad(c::BADCOL) } }
                 else if m == c::WH { if pair(t).map(|p| p[0] > 0.0 && (p[1].is_nan() || p[1] > 0.0)).unwrap_or(false) { t.trim().into() } else { return bad(c::BADNUM) } }
                 else if m == c::NAMEQ { let l = t.trim().to_lowercase(); match o.iter().find(|x| x.1.to_lowercase().contains(&l)) { Some(x) => x.2.clone(), None => return bad(c::NO_COMP) } }
-                else if o.is_empty() || matches!(m, c::ANGLE | c::PAGEQ | c::ZOOMQ) { match num(t) { Some(n) if n > 0.0 || !matches!(m, c::FACTOR | c::PTQ | c::ZOOMQ | c::PAGEQ | c::COLS | c::ROWS | c::TROWS | c::TCOLS) => t.trim().into(), _ => return bad(c::BADNUM) } }
+                else if o.is_empty() || matches!(m, c::ANGLE | c::PAGEQ | c::ZOOMQ) { match num(t) { Some(n) if n > 0.0 || !matches!(m, c::FACTOR | c::PTQ | c::ZOOMQ | c::PAGEQ | c::COLS | c::ROWS | c::TROWS | c::TCOLS | c::FN) => t.trim().into(), _ => return bad(c::BADNUM) } }
                 else { return bad(c::BADOPT) };
             let _ = free;
             say(&format!("{}: {}", m, o.iter().find(|y| y.2 == x).map(|y| y.1.clone()).unwrap_or(x.clone())));
@@ -430,6 +478,11 @@ fn paint() {
         let (m, o, d) = match a { Ask::Sel(n) => (if *n > 1 { c::PICK2 } else { c::PICK }, vec![], None), Ask::Val(m, o, d, _) => (*m, o.clone(), d.clone()), Ask::Pt(m, ..) | Ask::Blk(m) => (*m, vec![], None), Ask::Pan => (c::PAN_ON, vec![], None), _ => ("", vec![], None) };
         if !m.is_empty() { h += &format!("<span>{}</span>", esc(m)); }
         for x in o.iter().take(14) { h += &format!(r#"<button type="button" data-clo="{}">{}{}</button>"#, esc(&if id == "MARKDOWN" { x.0.clone() } else { x.1.clone() }), esc(&x.1), if x.0.trim().is_empty() { String::new() } else { format!("<kbd>{}</kbd>", esc(x.0.trim())) }); }
+        if let Ask::Step = a {
+            h += &format!("<i>{}</i><span>{}</span>", esc(&copyx::gap_label()), esc(c::STEP_HOW));
+            let (k, n) = if copyx::is_grid() { ("N", c::STEP_NUM) } else { ("G", c::STEP_GRID) };
+            h += &format!(r#"<button type="button" data-clo="{}">{}<kbd>{}</kbd></button>"#, k, esc(n), k);
+        }
         if let Some(d) = d { let n = o.iter().find(|x| x.2 == d).map(|x| x.1.clone()).unwrap_or(d); if !n.is_empty() { h += &format!("<i>&lt;{}&gt;</i>", esc(&n)); } }
     }
     b.set_inner_html(&h);
@@ -487,8 +540,42 @@ pub fn big() {
     let Some(c) = q("#cl") else { return }; let on = !has(&c, "big"); cls(&c, "big", on);
     if let Some(l) = q("#cl .cll") { l.set_scroll_top(l.scroll_height()); }
     if has(&c, "fl") { put_at(&view::get("pas-cl", "dock")); }
+    oscroll::moved();
 }
 fn store(v: &str) { view::put("pas-cl", v); }
+/// 기록 줄 수 1~5 (작가 12-26: 「명령줄 크기를 늘릴수도 있게 … 최대 5줄까지」). 떼어 둔 창은 입력 줄이 제자리에 있게 위로 늘어남
+pub const ROWS_MAX: usize = 5;
+fn rows() -> usize { view::get("pas-clrows", "2").parse().unwrap_or(2).clamp(1, ROWS_MAX) }
+fn set_rows(n: usize) {
+    let Some(e) = q("#cl") else { return };
+    let n = n.clamp(1, ROWS_MAX);
+    let was = e.get_bounding_client_rect();
+    cls(&e, "big", false);
+    css(&e, "--cln", &n.to_string());
+    if let Some(l) = q("#cl .cll") { l.set_scroll_top(l.scroll_height()); }
+    if has(&e, "fl") && was.height() > 0.0 { put_at(&format!("{},{},{}", was.left(), was.bottom() - e.get_bounding_client_rect().height(), was.width())); }
+    if n != rows() { view::put("pas-clrows", &n.to_string()); }
+    oscroll::moved();
+}
+fn keep_place() { if let Some(c) = q("#cl.fl") { let r = c.get_bounding_client_rect(); store(&format!("{:.0},{:.0},{:.0}", r.left(), r.top(), r.width())); } }
+fn wire_rows() {
+    let Some(z) = q("#cl .clz") else { return };
+    listen::<PointerEvent>(&z, "pointerdown", None, |e| {
+        if e.button() != 0 { return; }
+        let h = q("#cl .cll").map(|l| l.get_bounding_client_rect().height()).unwrap_or(0.0);
+        let one = if q("#cl.big").is_some() { set_rows(ROWS_MAX); q("#cl .cll").map(|l| l.get_bounding_client_rect().height()).unwrap_or(0.0) / ROWS_MAX as f64 } else { h / rows() as f64 };
+        ROWS.with(|r| r.set(Some((e.client_y() as f64, rows(), one.max(8.0)))));
+        if let Some(t) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) { t.set_pointer_capture(e.pointer_id()).ok(); }
+        e.prevent_default();
+    });
+    listen::<PointerEvent>(&z, "pointermove", None, |e| {
+        let Some((y, n, one)) = ROWS.with(|r| r.get()) else { return };
+        let to = (n as f64 + (y - e.client_y() as f64) / one).round().clamp(1.0, ROWS_MAX as f64) as usize;
+        if to != rows() { set_rows(to); }
+    });
+    for ev in ["pointerup", "pointercancel"] { listen::<PointerEvent>(&z, ev, None, |_| { if ROWS.with(|r| r.replace(None)).is_some() { keep_place(); } }); }
+    listen::<MouseEvent>(&z, "dblclick", None, |_| { set_rows(if rows() == ROWS_MAX { 2 } else { ROWS_MAX }); keep_place(); });
+}
 /// 자리: 「dock」 또는 「x,y,너비」
 fn put_at(s: &str) {
     let Some(e) = q("#cl") else { return };
@@ -554,8 +641,9 @@ fn on_key(e: &KeyboardEvent) {
         "ArrowDown" | "ArrowUp" if !empty && q("#cl .clh.on").is_some() => { e.prevent_default(); let n = qa("#cl .clh button").len(); PICK.with(|p| p.set(if k == "ArrowDown" { (p.get() + 1) % n } else { (p.get() + n - 1) % n })); hint(); return; }
         _ => {}
     }
-    if empty && k == " " { e.prevent_default(); if !e.repeat() { SPT.with(|s| s.set(now_ms())); } if running().is_none() || pointing() { pass(e, "keydown"); } return; }
+    if empty && k == " " { e.prevent_default(); if !e.repeat() { SPT.with(|s| s.set(now_ms())); } if running().is_none() || aiming() { pass(e, "keydown"); } return; }
     if !empty && !ctrl { return; }
+    if !empty && stepping() && code == "KeyV" && e.repeat() { e.prevent_default(); return; }
     if empty || matches!(code.as_str(), "KeyS" | "KeyD") {
         // 앞 명령 불러오기: 고른 칸이 없을 때만 (있으면 화살표는 칸 옮기기)
         if empty && matches!(k.as_str(), "ArrowUp" | "ArrowDown") && !ctrl && with(|a| a.sel.is_none()).unwrap_or(true) {
@@ -565,8 +653,8 @@ fn on_key(e: &KeyboardEvent) {
             return;
         }
         if k.chars().count() == 1 && !ctrl && !e.alt_key() { return; } // 글자는 입력 줄에
-        if ctrl && code == "KeyV" && !e.shift_key() && !e.alt_key() { return; } // 붙여넣기 사건으로 받음
-        if pass(e, "keydown") { e.prevent_default(); return; }
+        if ctrl && code == "KeyV" && !e.shift_key() && !e.alt_key() { if e.repeat() && stepping() { e.prevent_default(); } return; } // 붙여넣기 사건으로 받음
+        if pass(e, "keydown") { e.prevent_default(); copyx::show(); return; }
         // 화면 굴리기 글쇠
         if let Some(b) = q("#board") {
             let h = b.client_height() as f64 * 0.9;
@@ -598,7 +686,7 @@ fn at(e: &PointerEvent) -> Option<(usize, [f64; 2], Option<[f64; 2]>, &'static s
         Some((p, m, from.map(|f| f.1), g))
     }).flatten()
 }
-fn under_sheet(x: f64, y: f64) -> Option<Element> {
+pub fn under_sheet(x: f64, y: f64) -> Option<Element> {
     qa("#pages .sheet[data-p]").into_iter().find(|s| { let r = s.get_bounding_client_rect(); r.width() > 1.0 && x >= r.left() && x <= r.right() && y >= r.top() && y <= r.bottom() })
 }
 fn take(p: usize, m: [f64; 2]) {
@@ -610,13 +698,14 @@ fn take(p: usize, m: [f64; 2]) {
 fn on_board(e: &web_sys::EventTarget) -> bool { closest(&Some(e.clone()), "#board").is_some() }
 fn wire_points() {
     hub::cap::<PointerEvent>("pointerdown", |e| {
-        if e.button() != 0 || !pointing() || view::panning() { return; }
+        if e.button() != 0 || !aiming() || view::panning() { return; }
         let Some(t) = e.target() else { return };
         if !on_board(&t) { return; }
         // 굴림 막대
         if let Some(b) = q("#board") { let r = b.get_bounding_client_rect(); if e.client_x() as f64 > r.left() + b.client_width() as f64 || e.client_y() as f64 > r.top() + b.client_height() as f64 { return; } }
         e.prevent_default(); e.stop_propagation();
         if let Some(x) = doc().active_element().and_then(|x| x.dyn_into::<HtmlElement>().ok()) { if x.is_content_editable() { let _ = x.blur(); } }
+        if stepping() { copyx::click(e.client_x() as f64, e.client_y() as f64); return; }
         let blk_ = RUN.with(|r| matches!(r.borrow().as_ref().map(|r| &r.ask), Some(Ask::Blk(_))));
         if blk_ {
             if let Some(b) = closest(&Some(t), ".blk[data-k]") {
@@ -630,6 +719,7 @@ fn wire_points() {
     hub::cap::<PointerEvent>("pointermove", |e| {
         if !pointing() { return; }
         let Some((p, m, from, g)) = at(&e) else { draw::ghost_clear(); return };
+        if let ("base", Some((b, boxes))) = (g, copyx::base_boxes()) { draw::ghost(p, "move", b, m, &boxes); return; }
         let boxes = if g == "move" { with(|a| multi::targets(a).iter().map(|k| v269::seen(a, k)).collect::<Vec<_>>()).unwrap_or_default() } else { vec![] };
         draw::ghost(p, g, from.unwrap_or(m), m, &boxes);
     });
@@ -641,19 +731,21 @@ fn wire_points() {
         if let Some((p, m, Some(_), _)) = at(&e) { take(p, m); }
     });
     // 점을 찍는 중의 누름은 칸 고르기 · 글 고치기로 가지 않게
-    for ev in ["click", "dblclick", "mousedown"] { hub::cap::<MouseEvent>(ev, |e| { if pointing() && e.target().map(|t| on_board(&t)).unwrap_or(false) { e.stop_propagation(); e.prevent_default(); } }); }
+    for ev in ["click", "dblclick", "mousedown"] { hub::cap::<MouseEvent>(ev, |e| { if aiming() && e.target().map(|t| on_board(&t)).unwrap_or(false) { e.stop_propagation(); e.prevent_default(); } }); }
     // 오른쪽 단추 = Enter
-    hub::cap::<MouseEvent>("contextmenu", |e| { if pointing() && e.target().map(|t| on_board(&t)).unwrap_or(false) { e.stop_propagation(); e.prevent_default(); if RUN.with(|r| matches!(r.borrow().as_ref().map(|r| &r.ask), Some(Ask::Pt(..)))) { enter(); } else { stop(true); } } });
+    hub::cap::<MouseEvent>("contextmenu", |e| { if aiming() && e.target().map(|t| on_board(&t)).unwrap_or(false) { e.stop_propagation(); e.prevent_default(); if RUN.with(|r| matches!(r.borrow().as_ref().map(|r| &r.ask), Some(Ask::Pt(..) | Ask::Step))) { enter(); } else { stop(true); } } });
 }
 
 pub fn wire() {
     load("", true);
     let Some(b) = q("#board") else { return };
     let e = create("div", ""); e.set_id("cl"); e.set_attribute("role", "region").ok(); e.set_attribute("aria-label", c::TITLE).ok();
-    e.set_inner_html(&format!(r#"<div class="clh" role="listbox"></div><div class="cll" role="log"></div><div class="clr"><span class="clg" data-tip="{}" title="{}"></span><button type="button" class="clx" data-cl="log" title="{}">{}</button><span class="clq"></span><input id="clIn" type="text" autocomplete="off" spellcheck="false" aria-label="{}" placeholder="{}"><button type="button" class="clx" data-cl="help" title="{}">?</button></div>"#,
-        c::GRIP, c::GRIP, c::LOG_TIP, look::svg("terminal"), c::TITLE, c::PH, c::HELP_TIP));
+    e.set_inner_html(&format!(r#"<div class="clz" title="{}"></div><div class="clh" role="listbox"></div><div class="cll" role="log"></div><div class="clr"><span class="clg" data-tip="{}" title="{}"></span><button type="button" class="clx" data-cl="log" title="{}">{}</button><span class="clq"></span><input id="clIn" type="text" autocomplete="off" spellcheck="false" aria-label="{}" placeholder="{}"><button type="button" class="clx" data-cl="help" title="{}">?</button></div>"#,
+        c::ROWS_TIP, c::GRIP, c::GRIP, c::LOG_TIP, look::svg("terminal"), c::TITLE, c::PH, c::HELP_TIP));
     b.after_with_node_1(&e).ok();
+    set_rows(rows());
     put_at(&view::get("pas-cl", "dock"));
+    wire_rows();
     let Some(i) = inp() else { return };
     listen::<KeyboardEvent>(&i, "keydown", None, |e| on_key(&e));
     listen::<KeyboardEvent>(&i, "keyup", None, |e| {
@@ -670,9 +762,18 @@ pub fn wire() {
         let mdl = running().is_none() && v.trim_start().starts_with(['#', '-', '>', '*', '|', '!', '1', '2', '3', '4', '5', '6', '7', '8', '9']) && with(|a| md::target(a).is_some()).unwrap_or(false);
         if v.ends_with(' ') && !v.trim().is_empty() && !free && !mdl { set_val(v.trim_end()); enter(); return; }
         if v == " " { set_val(""); return; }
+        // 미리보기 중: 숫자는 치는 대로 간격이 바뀌고, G · N은 바로
+        if stepping() {
+            if matches!(to_eng(v.trim()).to_uppercase().as_str(), "G" | "N") { give(&v); set_val(""); } else if let Some(n) = num(&v).filter(|n| *n >= 0.0) { copyx::set_gap(n, false); }
+            return;
+        }
+        fill_show();
         hint();
     });
-    listen::<web_sys::ClipboardEvent>(&i, "paste", None, |e| { if val().is_empty() && running().is_none() { e.prevent_default(); } });
+    listen::<web_sys::ClipboardEvent>(&i, "paste", None, |e| { 
+        if stepping() { if !val().is_empty() { give(&val()); set_val(""); } e.prevent_default(); }
+        else if val().is_empty() && (running().is_none() || pointing()) { e.prevent_default(); }
+    });
     listen::<MouseEvent>(&e, "click", None, |e| {
         let t = e.target();
         if let Some(x) = closest(&t, "[data-clc]") { let id = data(&x, "clc"); set_val(""); start(&id); }
@@ -738,7 +839,7 @@ mod t {
     use super::*;
     #[test] fn base_ok() {
         let (v, bad) = parse(BASE, &[]);
-        assert!(bad.is_empty(), "{:?}", bad); assert_eq!(v.len(), 84);
+        assert!(bad.is_empty(), "{:?}", bad); assert_eq!(v.len(), 86);
         assert!(v.iter().all(|k| !k.help.is_empty() && !k.group.is_empty()));
         for t in c::TOOLS.iter().filter(|t| t.0 == "cmd") { let id = t.3.split(' ').next().unwrap(); assert!(v.iter().any(|k| k.id == id), "{}", id); }
     }
@@ -746,7 +847,7 @@ mod t {
     #[test] fn finds() {
         let v = base();
         let id = |t: &str| find(&v, t).first().map(|k| k.id.clone()).unwrap_or_default();
-        for (t, w) in [("c", "COMPONENT"), ("co", "COPY"), ("채", "COPY"), ("group", "GROUP"), ("componant", "COMPONENT"), ("explode", "EXPLODE"), ("회전", "ROTATE"), ("rotate", "ROTATE"), ("그룹", "GROUP"), ("paste", "PASTE"), ("이동", "MOVE"), ("ㅡ", "MOVE")] { assert_eq!(id(t), w, "{}", t); }
+        for (t, w) in [("c", "COPY"), ("ㅊ", "COPY"), ("co", "COMPONENT"), ("채", "COMPONENT"), ("cc", "COPYCLIP"), ("cv", "COPYSAME"), ("등간격", "COPYSTEP"), ("group", "GROUP"), ("componant", "COMPONENT"), ("explode", "EXPLODE"), ("회전", "ROTATE"), ("rotate", "ROTATE"), ("그룹", "GROUP"), ("paste", "PASTE"), ("이동", "MOVE"), ("ㅡ", "MOVE")] { assert_eq!(id(t), w, "{}", t); }
         assert!(find(&v, "zzz").is_empty());
     }
     #[test] fn table_file() {
@@ -757,8 +858,9 @@ mod t {
         let g = |id: &str| v.iter().find(|k| k.id == id).unwrap().clone();
         assert_eq!((g("MOVE").keys, g("MOVE").name), (vec!["QQ".to_string(), "M".into()], "밀기".to_string()));
         assert_eq!(g("GROUP").keys, ["CO"]);
-        assert!(g("COPY").keys.is_empty()); // 글쇠를 뺏겨도 이름으로는 부를 수 있음
-        assert_eq!(find(&v, "copy")[0].id, "COPY");
+        assert_eq!(g("COPY").keys, ["C"]); // 못 읽은 줄의 명령은 기본 글쇠로
+        assert!(g("COMPONENT").keys.is_empty()); // 글쇠를 뺏겨도 이름으로는 부를 수 있음
+        assert_eq!(find(&v, "component")[0].id, "COMPONENT");
     }
     #[test] fn values() {
         assert_eq!(pair("20,0"), Some([20.0, 0.0])); assert_eq!(pair("@-5.5, 3"), Some([-5.5, 3.0])); assert_eq!(pair("80x60"), Some([80.0, 60.0]));
