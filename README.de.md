@@ -65,7 +65,7 @@ cd examples/sample-portfolio
 ../../target/release/pas export "10_배치표 내보내기/sample.pas.json" --pdf sample.pdf
 ```
 
-Dieser Befehl nutzt für das PDF im Hintergrund weiterhin Chrome, Edge oder Chromium.
+Dieser Befehl nutzt im Hintergrund Chrome, Edge oder Chromium, um die Seiten aufzubauen. Das PDF schreibt FolioCraft selbst. Nur wenn das fehlschlägt, wird über den Browser gedruckt.
 
 Genutzt wird das Programm hauptsächlich unter Windows. Die Schritte oben wurden auch unter Linux geprüft. Unter macOS ist es noch nicht getestet.
 

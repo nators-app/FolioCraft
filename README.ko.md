@@ -63,7 +63,7 @@ cd examples/sample-portfolio
 ../../target/release/pas export "10_배치표 내보내기/sample.pas.json" --pdf sample.pdf
 ```
 
-이 명령은 아직 Chrome, Edge, Chromium 가운데 하나를 뒤에서 켜서 PDF를 만듭니다.
+이 명령은 페이지를 펼치려고 Chrome, Edge, Chromium 가운데 하나를 뒤에서 켜고, PDF는 FolioCraft가 직접 만듭니다. 실패할 때만 브라우저 인쇄로 넘어갑니다.
 
 주로 윈도우에서 쓰고 있고, 위 차례는 리눅스에서도 확인했습니다. macOS에서는 아직 시험하지 않았습니다.
 

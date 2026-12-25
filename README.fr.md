@@ -65,7 +65,7 @@ cd examples/sample-portfolio
 ../../target/release/pas export "10_배치표 내보내기/sample.pas.json" --pdf sample.pdf
 ```
 
-Cette commande utilise encore Chrome, Edge ou Chromium en arrière-plan pour créer le PDF.
+Cette commande utilise Chrome, Edge ou Chromium en arrière-plan pour mettre les pages en place, puis FolioCraft crée lui-même le PDF. Elle ne passe par l’impression du navigateur qu’en cas d’échec.
 
 Le programme est surtout utilisé sous Windows. Les étapes ci-dessus ont aussi été vérifiées sous Linux. Il n’a pas encore été testé sous macOS.
 

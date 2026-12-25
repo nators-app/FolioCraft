@@ -65,7 +65,7 @@ cd examples/sample-portfolio
 ../../target/release/pas export "10_배치표 내보내기/sample.pas.json" --pdf sample.pdf
 ```
 
-このコマンドは、今のところChrome、Edge、Chromiumのいずれかを裏で使ってPDFを作ります。
+このコマンドは、ページを組むためにChrome、Edge、Chromiumのいずれかを裏で使い、PDFはFolioCraftが直接作ります。失敗したときだけブラウザの印刷機能に切り替わります。
 
 作者は主にWindowsで使っています。上の手順はLinuxでも確認しました。macOSではまだ試していません。
 
