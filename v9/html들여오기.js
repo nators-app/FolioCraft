@@ -29,7 +29,7 @@ window.PAS_HTML_IN = async function (win, opt) {
   for (const [e, w, t, s] of jobs) { const n = D.createElement('x-t'); n.setAttribute('style', s); n.textContent = t; n.className = '__ps'; if (w === '::before') { e.insertBefore(n, e.firstChild); e.classList.add('__pb'); } else { e.appendChild(n); e.classList.add('__pa'); } }
   /* 칸 위치 재기 */
   const imgs = {}, seen = new Map(), projs = {};
-  const toBlobUrl = async src => { const b = await (await win.fetch(src)).blob(); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); };
+  const toBlobUrl = async src => { const w = await win.fetch(src); if (!w.ok) throw new Error('그림'); const b = await w.blob(); if (b.type && !/^image\//.test(b.type)) throw new Error('그림'); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); };
   const safe = s => (s || '').replace(/[\\/:*?"<>|\n\r\t#%&{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 28).trim();
   async function saveImg(src, pno, name) {
     let url = src.startsWith('data:') ? src : await toBlobUrl(src);
@@ -173,10 +173,11 @@ window.PAS_HTML_IN = async function (win, opt) {
     const natural = async src => { const i = new win.Image(); i.src = src; await i.decode().catch(() => {}); return [i.naturalWidth || 1, i.naturalHeight || 1]; };
     const nameNear = e => { const f = e.closest('figure'); const c = (f && f.querySelector('figcaption')) || null; if (c) { const b = c.querySelector('b'); return safe(b ? b.textContent : c.textContent); } if (e.alt) return safe(e.alt); let p = e.parentElement; for (let i = 0; i < 3 && p && p !== P; i++, p = p.parentElement) { const t = p.querySelector('h2,h3,b'); if (t && t.textContent.trim()) return safe(t.textContent); } return '그림'; };
     /* 화면에 보이는 자리 vis, 그림이 실제로 그려진 자리 im (둘 다 px) → 칸 하나 */
-    const svgText = async src => { if (/^data:image\/svg/.test(src)) { const c = src.indexOf(','), h = src.slice(0, c), b = src.slice(c + 1); return /base64/.test(h) ? new TextDecoder().decode(Uint8Array.from(atob(b), z => z.charCodeAt(0))) : decodeURIComponent(b); } if (/\.svg(\?|#|$)/i.test(src)) return await (await win.fetch(src)).text(); return null; };
+    const svgText = async src => { if (/^data:image\/svg/.test(src)) { const c = src.indexOf(','), h = src.slice(0, c), b = src.slice(c + 1); return /base64/.test(h) ? new TextDecoder().decode(Uint8Array.from(atob(b), z => z.charCodeAt(0))) : decodeURIComponent(b); } if (/\.svg(\?|#|$)/i.test(src)) { const w = await win.fetch(src); if (!w.ok) throw new Error('그림'); return await w.text(); } return null; };
+    let lost = 0;
     const putImg = async (src, vis, im, nm, name, extra, simple) => {
       /* 선으로 된 그림(SVG)은 사진이 아니라 도형으로: 확대해도 또렷하고 안의 글도 고칠 수 있음 */
-      const sx = await svgText(src);
+      let sx = null, file = null; try { sx = await svgText(src); if (!sx) file = await saveImg(src, pno, name); } catch (x) { sx = null; } // 인터넷이나 옆 파일의 그림은 못 읽음 → 빈 그림 칸
       if (sx) {
         const h = D.createElement('div'); h.style.cssText = 'position:absolute;left:-9999px;top:0'; h.innerHTML = sx.replace(/<\?xml[^>]*>|<!DOCTYPE[^>]*>/g, ''); D.body.appendChild(h); const g = h.querySelector('svg');
         if (g) {
@@ -190,7 +191,8 @@ window.PAS_HTML_IN = async function (win, opt) {
           return push('txt', { x: (v.l - O.left) * MM, y: (v.t - O.top) * MM, w: (v.r - v.l) * MM, h: (v.b - v.t) * MM }, { name, '자료': { '종류': '도형', vb: [vb[0] + (v.l - q.l) / a, vb[1] + (v.t - q.t) / a, (v.r - v.l) / a, (v.b - v.t) / a].map(r3), par: 'none', svg: root ? `<g${root}>${inner}</g>` : inner }, '칸꾸밈': Object.assign({}, extra || {}) });
         } h.remove();
       }
-      const file = await saveImg(src, pno, name); const g = { '파일': file, '추가': true };
+      if (!sx && !file) { lost++; const v = { l: Math.max(vis.l, im.l), t: Math.max(vis.t, im.t), r: Math.min(vis.r, im.r), b: Math.min(vis.b, im.b) }, z = v.r - v.l < 5 || v.b - v.t < 5 ? vis : v; if (z.r - z.l < .5 || z.b - z.t < .5) return null; return push('img', { x: (z.l - O.left) * MM, y: (z.t - O.top) * MM, w: (z.r - z.l) * MM, h: (z.b - z.t) * MM }, { name, '칸꾸밈': Object.assign({}, extra || {}) }); }
+      if (!file) file = await saveImg(src, pno, name); const g = { '파일': file, '추가': true };
       if (simple) Object.assign(g, simple); else {
         const v = { l: Math.max(vis.l, im.l), t: Math.max(vis.t, im.t), r: Math.min(vis.r, im.r), b: Math.min(vis.b, im.b) }; if (v.r - v.l < .5 || v.b - v.t < .5) return null;
         const W = im.r - im.l, H = im.b - im.t, c = [(v.l - im.l) / W, (v.t - im.t) / H, (v.r - im.l) / W, (v.b - im.t) / H].map(x => Math.round(x * 1e4) / 1e4); vis = v; g['맞춤'] = 'cover'; if (c[0] > .0005 || c[1] > .0005 || c[2] < .9995 || c[3] < .9995) g['자르기'] = c;
@@ -232,6 +234,8 @@ window.PAS_HTML_IN = async function (win, opt) {
         n.removeAttribute('class'); if (n.getAttribute('style') === '') n.removeAttribute('style'); if (/^text$/i.test(o.tagName)) n.removeAttribute('font-family'); });
       B.filter(n => n.hasAttribute('data-x')).forEach(n => n.remove());
       const inner = cp.innerHTML.replace(/&nbsp;/g, '\u00a0').replace(/ xmlns(:xlink)?="[^"]*"/g, '').replace(/>\s+</g, '><').trim(); const drawn = cp.querySelector('path,rect,circle,ellipse,line,polyline,polygon,text,use'); if (!drawn || ![...cp.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon,text,use')].some(n => !n.closest('defs,clipPath,mask,pattern,symbol,marker'))) return;
+      const near1 = b => { const [x, y, w, h] = b.mm; return O.left + x / MM <= q.left + 1.5 && O.top + y / MM <= q.top + 1.5 && O.left + (x + w) / MM >= Math.min(q.right, cl0.r) - 1.5 && O.top + (y + h) / MM >= Math.min(q.bottom, cl0.b) - 1.5; };
+      if (first && !over && !near1(first)) first = null; // 그림 옆에 따로 그린 것이 잘리지 않게
       let box; if (first && nimg === 1 && first.k === 'img') { const [x, y, w, h] = first.mm; box = { l: O.left + x / MM, t: O.top + y / MM, r: O.left + (x + w) / MM, b: O.top + (y + h) / MM }; } else box = { l: q.left, t: q.top, r: q.right, b: q.bottom };
       const p1 = pt(box.l, box.t), p2 = pt(box.r, box.b), dat = { '종류': '도형', vb: [p1.x, p1.y, p2.x - p1.x, p2.y - p1.y].map(r3), par: 'none', svg: inner }; if (over) dat['넘침'] = true;
       if (first && nimg === 1 && first.k === 'img') first['자료'] = dat; else push('txt', { x: (box.l - O.left) * MM, y: (box.t - O.top) * MM, w: (box.r - box.l) * MM, h: (box.b - box.t) * MM }, { name: (name === '그림' ? '도형' : name + ' 도형').slice(0, 24), '자료': dat, '칸꾸밈': Object.assign({}, ex) });
@@ -258,7 +262,19 @@ window.PAS_HTML_IN = async function (win, opt) {
       const ro = tag === 'svg' ? 0 : rot0(c);
       if (Math.abs(ro) > .1) { const q = e.getBoundingClientRect(), cx = (q.left + q.right) / 2, cy = (q.top + q.bottom) / 2, old = e.style.transform; e.style.setProperty('transform', 'none', 'important'); const z = e.getBoundingClientRect(), dx = cx - (z.left + z.right) / 2, dy = cy - (z.top + z.bottom) / 2, n0 = blocks.length; await walk(e, ex); for (const b of blocks.slice(n0)) { const [x, y, w, h] = b.mm, ccx = x + w / 2, ccy = y + h / 2, zx = ((z.left + z.right) / 2 - O.left) * MM, zy = ((z.top + z.bottom) / 2 - O.top) * MM, a = ro * Math.PI / 180, vx = ccx - zx, vy = ccy - zy; b.mm = [r3(zx + vx * Math.cos(a) - vy * Math.sin(a) + dx * MM - w / 2), r3(zy + vx * Math.sin(a) + vy * Math.cos(a) + dy * MM - h / 2), w, h]; (b['칸꾸밈'] = b['칸꾸밈'] || {}).rot = ro; } e.style.transform = old; return; }
       if (tag === 'img') return doImg(e, ex); if (tag === 'svg') return doSvg(e, ex); if (tag === 'table' && doTable(e, ex)) return;
-      const q = e.getBoundingClientRect(), p = paintOf(e), box = { l: q.left, t: q.top, rt: q.right, b: q.bottom };
+      const q = e.getBoundingClientRect(), box = { l: q.left, t: q.top, rt: q.right, b: q.bottom }; let p = paintOf(e);
+      /* 바탕으로 깐 사진 (background-image: url) → 바탕 칸 + 그림 칸 */
+      const bu = (c.backgroundImage.match(/^url\("(.*?)"\)/) || [])[1];
+      if (bu && q.width > 3 && q.height > 3) {
+        if (painted(p)) push('acc', R(q), putPaint({ '칸꾸밈': Object.assign({}, ex) }, p)); p = {};
+        const [nw, nh] = await natural(bu), z = c.backgroundSize.split(' '), one = (v, whole) => /%$/.test(v) ? whole * px(v) / 100 : px(v); let w, h;
+        if (/^(cover|contain)$/.test(z[0])) { const s = (z[0] === 'cover' ? Math.max : Math.min)(q.width / nw, q.height / nh); w = nw * s; h = nh * s; }
+        else { w = z[0] === 'auto' ? 0 : one(z[0], q.width); h = !z[1] || z[1] === 'auto' ? 0 : one(z[1], q.height); if (!w && !h) { w = nw; h = nh; } else if (!w) w = h * nw / nh; else if (!h) h = w * nh / nw; }
+        const at = (v, room) => /%$/.test(v) ? room * px(v) / 100 : px(v), [ox, oy] = c.backgroundPosition.split(' '), x = q.left + at(ox, q.width - w), y = q.top + at(oy || '50%', q.height - h), cl = clipBox(e);
+        if (nw === 1 && nh === 1) await putImg(bu, { l: q.left, t: q.top, r: q.right, b: q.bottom }, { l: q.left, t: q.top, r: q.right, b: q.bottom }, 0, nameNear(e), Object.assign({}, ex), null);
+        else await putImg(bu, { l: Math.max(q.left, cl.l), t: Math.max(q.top, cl.t), r: Math.min(q.right, cl.r), b: Math.min(q.bottom, cl.b) }, { l: x, t: y, r: x + w, b: y + h }, 0, nameNear(e), Object.assign({}, ex), null);
+        if (!/no-repeat/.test(c.backgroundRepeat) && (w < q.width - 1 || h < q.height - 1)) note.push(`${pno}페이지: 되풀이해 깔린 바탕 그림은 한 장만 들어왔습니다`);
+      }
       if (textual(e)) {
         const ps = paras(e); if (ps.length) {
           const same = ps.every(x => Math.abs(x.left - ps[0].left) < 1.2 && x.al === ps[0].al && (Math.abs(x.right - ps[0].right) < 1.2)), near = ps.every((x, i) => !i || (x.top - ps[i - 1].bottom) * MM < 14);
@@ -285,7 +301,8 @@ window.PAS_HTML_IN = async function (win, opt) {
     const hd = P.querySelector(':scope > header.hd'), ft = P.querySelector(':scope > footer.ft'), pg = { '블록': blocks };
     const T = (r, s) => { const x = r && r.querySelector(s); return x ? x.textContent.replace(/\s+/g, ' ').trim() : ''; };
     const pc = cs(P); await walk(P, {});
-    { const c = {}; for (const e of P.querySelectorAll('canvas,video,iframe,object,embed,img')) { const q = e.getBoundingClientRect(); if (q.width < 3 || q.height < 3) continue; if (tagOf(e) === 'img' && e.naturalWidth) continue; const n = ({ canvas: '그림판(캔버스)', video: '영상', img: '열리지 않는 그림' })[tagOf(e)] || '끼워 넣은 문서'; c[n] = (c[n] || 0) + 1; } for (const n in c) note.push(`${pno}페이지: ${n} ${c[n]}개`); }
+    { const c = {}; for (const e of P.querySelectorAll('canvas,video,iframe,object,embed')) { const q = e.getBoundingClientRect(); if (q.width < 3 || q.height < 3) continue; const n = ({ canvas: '그림판(캔버스)', video: '영상' })[tagOf(e)] || '끼워 넣은 문서'; c[n] = (c[n] || 0) + 1; } for (const n in c) note.push(`${pno}페이지: ${n} ${c[n]}개`); }
+    if (lost) note.push(`${pno}페이지: 그림 ${lost}개는 인터넷이나 다른 파일에 있어 가져오지 못했습니다. 그 자리는 빈 그림 칸으로 두었습니다`);
     if (hd) { const l = hd.querySelector('.meta span'), b = l && l.querySelector('b'), h1 = hd.querySelector('h1'), sm = h1 && h1.querySelector('small'); const chip = b ? b.textContent.trim() : ''; const nm = l ? l.textContent.replace(chip, '').trim() : ''; const big = h1 ? h1.textContent.replace(sm ? sm.textContent : '', '').trim() : '';
       const m = chip.match(/PROJECT\s*0*(\d+)/i); if (m) { const id = 'P' + m[1].padStart(2, '0'); projs[id] = projs[id] || { '연번': m[1].padStart(2, '0'), '이름': nm, '짧은이름': nm, '연도': '', '역할': '', '선정이유': '', '색': hex(cs(b).color) }; pg.sec = id; }
       pg['헤더'] = true; pg['대제목'] = big; pg['이름'] = T(hd, '.meta span:last-child'); pg['머리'] = { '틀': '가는선', '칩': chip, '부': nm, '쪽': pg['이름'], '글': big, '작은': sm ? sm.textContent.trim() : '' }; if (!m) pg['이름'] = nm || pg['이름'];

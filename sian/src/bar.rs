@@ -92,8 +92,6 @@ pub fn wire() {
     listen::<MouseEvent>(&m, "click", None, |_| { let on = q("#morePop.on").is_none(); more(on); });
     // 한 번 누르면 끝나는 단추는 누른 뒤 접음 (크기 · 품질처럼 이어서 만지는 것은 그대로 둠)
     listen::<MouseEvent>(&p, "click", None, |e| { if let Some(b) = closest(&e.target(), "button") { if b.closest(".seg, #vqSeg, #uiSeg").ok().flatten().is_none() && !matches!(b.id().as_str(), "zOut" | "zIn" | "zFit" | "b2" | "bl" | "bs") { more(false); } } });
-    hub::cap::<PointerEvent>("pointerdown", |e| { if closest(&e.target(), "#morePop, #more, #snapPop, #tip").is_none() { more(false); } });
-    hub::cap::<KeyboardEvent>("keydown", |e| { if e.key() == "Escape" && q("#morePop.on").is_some() { e.prevent_default(); e.stop_immediate_propagation(); more(false); if let Some(m) = q("#more") { let _ = he(&m).focus(); } } });
     if let Some(b) = q("#bHelp") { listen::<MouseEvent>(&b, "click", None, |_| acts::run("h.how")); }
     listen::<web_sys::Event>(win().as_ref(), "resize", None, |_| layout());
     layout();

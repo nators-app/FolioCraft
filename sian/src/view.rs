@@ -12,7 +12,6 @@ pub const ZMAX: f64 = 4.0;
 
 struct Hold { el: Element, fx: f64, fy: f64, x: f64, y: f64 }
 thread_local! {
-    static PAN: Cell<Option<(f64, f64, i32, i32)>> = const { Cell::new(None) };
     static SPACE: Cell<bool> = const { Cell::new(false) };
     /// 휠이 몰려올 때 한 화면에 한 번만 (쌓인 배율, 자리)
     static WH: Cell<Option<(f64, f64, f64)>> = const { Cell::new(None) };
@@ -153,7 +152,7 @@ fn rows() -> String {
         let b: String = opts.iter().map(|(v, t)| format!(r#"<button type="button" data-vset="{}:{}" aria-pressed="{}" class="{}">{}</button>"#, key, v, *v == cur, if *v == cur { "on" } else { "" }, t)).collect();
         format!(r#"<div class="vset"><span>{}</span><div class="gdsw">{}</div></div>"#, name, b)
     };
-    format!(r#"{}{}{}<div class="sd-note">{}</div>"#, seg(w::UI_SIZE, UI_KEY, UI_VAL[ui_now()], &[(UI_VAL[0], w::UI_SIZES[0]), (UI_VAL[1], w::UI_SIZES[1]), (UI_VAL[2], w::UI_SIZES[2])]), seg(w::THEME, "pas-theme", &theme(), &w::THEMES), seg(w::WHEEL, "pas-wheel", &wheel(), &w::WHEELS), w::VIEW_NOTE)
+    format!(r#"{}{}{}{}<div class="sd-note">{}</div>"#, seg(guide::NAME, guide::KEY, &guide::state(), &guide::OPTS), seg(w::UI_SIZE, UI_KEY, UI_VAL[ui_now()], &[(UI_VAL[0], w::UI_SIZES[0]), (UI_VAL[1], w::UI_SIZES[1]), (UI_VAL[2], w::UI_SIZES[2])]), seg(w::THEME, "pas-theme", &theme(), &w::THEMES), seg(w::WHEEL, "pas-wheel", &wheel(), &w::WHEELS), w::VIEW_NOTE)
 }
 /// 통합정보 「화면」과 옆 패널 「판」 두 곳을 같은 값으로
 pub fn draw() { let h = rows(); for e in qa(".vsets") { e.set_inner_html(&h); } }
@@ -170,10 +169,12 @@ pub fn info_nodes() -> Vec<web_sys::Node> {
 fn typing(t: &Option<web_sys::EventTarget>) -> bool { closest(t, "input, textarea, select, [contenteditable=\"true\"]").is_some() }
 pub fn size() -> (f64, f64) { let f = |v: Result<JsValue, JsValue>, d: f64| v.ok().and_then(|v| v.as_f64()).unwrap_or(d); (f(win().inner_width(), 1200.0), f(win().inner_height(), 800.0)) }
 /// 스페이스를 누르고 있거나 화면을 끄는 중
-pub fn panning() -> bool { SPACE.with(|s| s.get()) || PAN.with(|p| p.get().is_some()) }
+pub fn panning() -> bool { space() || pan::on() }
+/// 스페이스를 누르고 있는지 (화면 끌기는 pan.rs)
+pub fn space() -> bool { SPACE.with(|s| s.get()) }
 /// 화면 움직이기 도구 (명령어 PAN)
-pub fn hold_space(on: bool) { SPACE.with(|s| s.set(on)); if !on { PAN.with(|p| p.set(None)); } pan_cls(); }
-fn pan_cls() { if let Some(b) = doc().body() { cls(&b, "hand", SPACE.with(|s| s.get())); cls(&b, "handon", PAN.with(|p| p.get().is_some())); } }
+pub fn hold_space(on: bool) { SPACE.with(|s| s.set(on)); if !on { pan::stop(); } pan_cls(); }
+fn pan_cls() { if let Some(b) = doc().body() { cls(&b, "hand", space()); } }
 
 pub fn wire() {
     apply_theme(); ui_seg(); apply_ui(); draw();
@@ -185,6 +186,7 @@ pub fn wire() {
         if let Some((k, v)) = v.split_once(':') { put(k, v); }
         apply_theme(); draw();
         if v.starts_with(UI_KEY) { apply_ui(); relayout(); }
+        if v.starts_with(guide::KEY) { guide::draw(); }
     });
     // 다른 창에서 바꾼 것도 바로
     listen::<web_sys::StorageEvent>(win().as_ref(), "storage", None, |e| { if matches!(e.key().as_deref(), Some("pas-theme" | "pas-wheel")) { apply_theme(); draw(); } });
@@ -220,30 +222,13 @@ pub fn wire() {
         });
         listen::<web_sys::Event>(&i, "input", None, |_| { if let Some(h) = HOLD.with(|h| h.borrow_mut().take()) { settle(&h); with(|a| edit::update_ftb(a)); } });
     }
-    // 가운데 단추 끌기 · Space 누르고 끌기 = 화면 움직이기
-    hub::cap::<PointerEvent>("pointerdown", |e| {
-        let sp = SPACE.with(|s| s.get()) && e.button() == 0;
-        if !(sp || e.button() == 1) || closest(&e.target(), "#board").is_none() { return; }
-        let Some(b) = board() else { return };
-        e.prevent_default(); e.stop_propagation();
-        PAN.with(|p| p.set(Some((e.client_x() as f64, e.client_y() as f64, b.scroll_left(), b.scroll_top()))));
-        b.set_pointer_capture(e.pointer_id()).ok();
-        pan_cls();
-    });
-    hub::cap::<MouseEvent>("mousedown", |e| { if e.button() == 1 && closest(&e.target(), "#board").is_some() { e.prevent_default(); } }); // 브라우저의 자동 스크롤 막기
-    hub::cap::<PointerEvent>("pointermove", |e| {
-        let Some((x, y, l, t)) = PAN.with(|p| p.get()) else { return };
-        e.stop_propagation();
-        if let Some(b) = board() { b.set_scroll_left(l - (e.client_x() as f64 - x) as i32); b.set_scroll_top(t - (e.client_y() as f64 - y) as i32); }
-    });
-    for ev in ["pointerup", "pointercancel"] { hub::cap::<PointerEvent>(ev, |e| { if PAN.with(|p| p.replace(None)).is_some() { e.stop_propagation(); pan_cls(); } }); }
     hub::cap::<KeyboardEvent>("keydown", |e| {
         if (e.ctrl_key() || e.meta_key()) && !e.alt_key() && !on_pages() && matches!(e.key().as_str(), "0" | "=" | "+" | "-") {
             e.prevent_default(); e.stop_propagation();
             let i = ui_now(); set_ui(match e.key().as_str() { "0" => 1, "-" => i.saturating_sub(1), _ => (i + 1).min(2) });
             return;
         }
-        if typing(&e.target()) || !on_pages() || q("#cfm.on, #dlg.on, #gdlg.on").is_some() { return; }
+        if typing(&e.target()) || !on_pages() || opened(&["cfm", "dlg", "gdlg"], &[]) { return; }
         if e.code() == "Space" && !e.ctrl_key() && !e.alt_key() {
             // 탭 글쇠로 단추에 와 있으면 단추 누르기로 둠
             if doc().active_element().map(|x| x.matches("button:focus-visible, summary:focus-visible, a:focus-visible").unwrap_or(false)).unwrap_or(false) { return; }
@@ -256,5 +241,5 @@ pub fn wire() {
         e.prevent_default(); e.stop_propagation();
     });
     hub::cap::<KeyboardEvent>("keyup", |e| { if e.code() == "Space" && SPACE.with(|s| s.replace(false)) { e.prevent_default(); pan_cls(); } });
-    listen::<web_sys::Event>(win().as_ref(), "blur", None, |_| { SPACE.with(|s| s.set(false)); PAN.with(|p| p.set(None)); pan_cls(); });
+    listen::<web_sys::Event>(win().as_ref(), "blur", None, |_| { SPACE.with(|s| s.set(false)); pan_cls(); });
 }

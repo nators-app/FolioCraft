@@ -230,7 +230,7 @@ fn top() {
         if let Some(t) = b.first_child().filter(|n| n.node_type() == 3) { t.set_text_content(Some("")); }
     }
     // 그림표 · 설명 붙이기 (빈 단추는 data-lbl 로 이름을 남겨 둠)
-    for (id, l) in [("#bLoad", "열기"), ("#bSave", "저장"), ("#bOut", "내보내기"), ("#bPrint", "인쇄용 PDF"), ("#bUndo", "되돌리기"), ("#bRedo", "다시 하기"), ("#bReset", "처음으로"), ("#b2", "2쪽씩"), ("#bl", "이름표"), ("#bs", "빈칸 상태"), ("#bChk", "검사"), ("#bProp", "제안"), ("#bHelp", "도움말"), ("#zOut", "작게"), ("#zIn", "크게")] {
+    for (id, l) in [("#bLoad", "열기"), ("#bSave", "저장"), ("#bOut", "내보내기"), ("#bPrint", "인쇄용 PDF"), ("#bUndo", "되돌리기"), ("#bRedo", "다시 하기"), ("#bReset", "처음으로"), ("#b2", "2페이지씩"), ("#bl", "이름표"), ("#bs", "빈칸 상태"), ("#bChk", "검사"), ("#bProp", "제안"), ("#bHelp", "도움말"), ("#zOut", "작게"), ("#zIn", "크게")] {
         if let Some(b) = q(id) { b.set_attribute("data-lbl", l).ok(); deco(&b); }
     }
     // 저장 단추: 고른 폴더 이름은 설명에 함께
@@ -386,7 +386,7 @@ fn side_set(hide: bool) {
     if let Some(ls) = win().local_storage().ok().flatten() { let _ = ls.set_item(SIDE_KEY, if hide { "1" } else { "0" }); }
     if let Some(t) = q("#sideTog") {
         t.set_inner_html(if hide { "◀<span>도구</span>" } else { "▶" });
-        t.set_attribute("title", if hide { "오른쪽 도구 펴기 (F4)" } else { "오른쪽 도구 접기 — 쪽을 넓게 보고 고칠 때 (F4)" }).ok();
+        t.set_attribute("title", if hide { "오른쪽 도구 펴기 (F4)" } else { "오른쪽 도구 접기 — 페이지를 넓게 보고 고칠 때 (F4)" }).ok();
         t.set_attribute("aria-pressed", if hide { "true" } else { "false" }).ok();
     }
 }

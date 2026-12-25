@@ -110,7 +110,8 @@ async fn make(sheets: Vec<Element>, u: (&str, f64, f64)) -> Result<Value, JsValu
     let body: Element = doc().body().ok_or("화면 준비 전")?.into();
     let small = u.1 > 0.0;
     if small { cls(&body, "xp", true); }
-    let r = pages(&sheets, w, u, &parts).await;
+    let marks = with(|a| pdfx::plan(a, &sheets)).unwrap_or_default(); // v2.6.27 책갈피 · 링크
+    let r = pages(&sheets, w, u, &parts, &marks).await;
     if small { cls(&body, "xp", false); }
     r?;
     parts.push(&TAIL.into());
@@ -139,11 +140,12 @@ fn head(name: &str, w: f64, h: f64) -> String {
     if let Some(p) = q("#pages") { s += &attrs(&p, &["style"]); }
     s + ">"
 }
-async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array) -> Result<(), JsValue> {
+async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array, marks: &pdfx::Marks) -> Result<(), JsValue> {
     let n = sheets.len();
     let mut seen: HashMap<String, String> = HashMap::new(); // 같은 그림은 한 번만 읽음
     for (i, sh) in sheets.iter().enumerate() {
         if i % 5 == 0 { bar(&format!("PDF 준비 중 — 페이지 {}/{}", i + 1, n), &[]); }
+        lazy::some(std::slice::from_ref(sh));
         let clone: Element = sh.clone_node_with_deep(true)?.dyn_into()?;
         let mm_px = wmm / sh.get_bounding_client_rect().width().max(1.0);
         // 그림 짝은 무엇을 빼기 전에 맞춤
@@ -171,10 +173,11 @@ async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array)
             d.remove_attribute("data-blob").ok();
             d.remove_attribute("loading").ok();
         }
-        for x in qa_in(&clone, ".gridov, .swap, .rzh, .kill, .ghost, .blk.gone, .stamps, script") { x.remove(); }
+        for x in qa_in(&clone, ".gridov, .swap, .rzh, .kill, .ghost, .blk.gone, .stamps, .gdr, .gdl, script") { x.remove(); }
         for x in qa_in(&clone, "[contenteditable]") { x.remove_attribute("contenteditable").ok(); }
         for c in ["sel", "msel", "cur", "hsel", "psel", "over"] { cls(&clone, c, false); for x in qa_in(&clone, &format!(".{}", c)) { cls(&x, c, false); } }
         let _ = he(&clone).style().remove_property("--z");
+        pdfx::dress(&clone, data(sh, "p").parse().unwrap_or(usize::MAX), marks);
         let wrap = sh.closest(".pwrap").ok().flatten();
         parts.push(&format!("<div{}>{}</div>\n", wrap.map(|w| attrs(&w, &["style"])).unwrap_or_default(), clone.outer_html()).into());
     }

@@ -28,12 +28,16 @@ mod fonts;
 mod gate;
 #[path = "../pas_cli/install.rs"]
 mod install;
+#[path = "../pas_cli/live.rs"]
+mod live;
 #[path = "../pas_cli/mcp.rs"]
 mod mcp;
+#[path = "../pas_cli/mcp_mem.rs"]
+mod mcp_mem; // v2.6.28
 #[path = "../pas_cli/mcp_run.rs"]
 mod mcp_run;
 
-pub const VERSION: &str = "PAS v2.6.21";
+pub const VERSION: &str = "PAS v2.6.24";
 
 pub fn stamp() -> String { Local::now().format("%Y%m%d-%H%M%S").to_string() }
 
@@ -174,7 +178,7 @@ pub fn build_sian(docp: &Path, src: Option<String>, work: Option<String>, out: O
 struct Args { pos: Vec<String>, opt: HashMap<String, String>, flags: Vec<String> }
 fn parse(args: &[String]) -> Args {
     let mut a = Args { pos: vec![], opt: HashMap::new(), flags: vec![] };
-    let takes = ["결과", "누가", "자료소스", "작업소스", "꼬리", "pdf", "범위", "엔진", "png", "폴더", "dpi", "대기", "비교", "out", "who", "range", "engine", "프리셋", "presets", "찾기", "허락", "형식"];
+    let takes = ["결과", "누가", "자료소스", "작업소스", "꼬리", "pdf", "범위", "엔진", "png", "폴더", "dpi", "대기", "비교", "out", "who", "range", "engine", "프리셋", "presets", "찾기", "허락", "형식", "문서", "쪽", "열", "줄", "여백", "이름", "내용", "답", "맞은답", "보임"];
     let mut i = 0;
     while i < args.len() {
         if let Some(k) = args[i].strip_prefix("--") {
@@ -192,7 +196,7 @@ impl Args {
     fn has(&self, ks: &[&str]) -> bool { ks.iter().any(|k| self.flags.iter().any(|f| f == k)) }
 }
 
-const HELP: &str = "PAS v2.6.21 — 포트폴리오 도구
+const HELP: &str = "PAS v2.6.24 — 포트폴리오 도구
 
 쓰는 법:
   pas 변환 <배치표 또는 저장 파일> [--결과 <폴더>]     → <이름>.pas.json + 그림 폴더
@@ -209,6 +213,8 @@ const HELP: &str = "PAS v2.6.21 — 포트폴리오 도구
   pas 프리셋 보기 <id> · pas 프리셋 검사
         칸에 넣기: pas 명령 <문서> 명령.json  — {\"명령\":\"칸.프리셋\",\"칸\":\"3_2\",\"id\":\"sample-cmp-rows\",\"값\":{\"열\":4}}
         (새 칸이면 \"칸\" 대신 \"쪽\":3,\"자리\":[0,6,0,8]. 프리셋 폴더는 --프리셋 <폴더>, 없으면 지난 작업소스 · 문서 둘레에서 찾음)
+  pas 그림칸 <그림.jpg|칸.json> [--열 12 --줄 24] [--문서 <문서>] [--여백 문서] [--이름 <저장할 이름> --프리셋 <폴더>]   레이아웃 그림을 칸으로 나눔 (AI 없이)
+        칸 채우기: --문서 <문서> --쪽 <0부터> [--내용 <말>] --보임 부탁 → AI에게 줄 짧은 글, 답을 받아 --답 <답.json> [--맞은답 <앞 결과.json>] → 틀린 칸만 다시 묻는 글 또는 명령 (--보임 명령)
   pas 글꼴 [--json]
   pas 화면 [--폴더 <포트폴리오 폴더>]                     편집 화면(웹) 켜기 — 저장 · 열기 · AI 제안 받기를 PC 안에서 처리
   pas mcp [--폴더 <작업폴더>] [--허락 \"<폴더>;<폴더>\"]   AI(Claude 등)가 부르는 MCP 서버 (AI는 포트폴리오 폴더와 허락한 폴더 안만 씀)
@@ -230,13 +236,14 @@ fn main() {
         "시안" | "build" => run_build(&a),
         "출력" | "export" => export::run(&a.pos, &a.opt, &a.flags),
         "프리셋" | "presets" => run_presets(&a),
+        "그림칸" | "layout" => pas_tools::imgcut::run(&a.pos, &|k| a.get(&[k]), &|| preset_dir(a.get(&["프리셋", "presets"]), a.get(&["문서"]).as_deref().map(Path::new).or(Some(Path::new(".")))), &read_doc),
         "글꼴" | "fonts" => { let f = fonts::list(); if a.has(&["json"]) { println!("{}", serde_json::to_string_pretty(&f).unwrap()); } else { println!("글꼴 {}개", f.as_array().map(|x| x.len()).unwrap_or(0)); for x in f.as_array().unwrap() { println!("  {}", x["이름"].as_str().unwrap_or("")); } } Ok(()) }
         "화면" | "web" | "screen" => pas_tools::web::run(a.get(&["폴더", "folder"]).map(PathBuf::from), a.get(&["시안"]).map(PathBuf::from), VERSION),
         "mcp" => {
             if let Some(w) = a.get(&["작업소스"]) { remember("작업소스", &w); }
             if let Some(w) = a.get(&["자료소스"]) { remember("자료소스", &w); }
             if let Some(l) = a.get(&["허락"]) { let _ = gate::MORE.set(l.split(';').map(|s| s.trim()).filter(|s| !s.is_empty()).map(PathBuf::from).collect()); }
-            mcp::serve(a.get(&["폴더"]).map(PathBuf::from).or_else(|| remembered()["포트폴리오"].as_str().map(PathBuf::from)).or_else(pas_tools::web::remembered_root)); Ok(()) }
+            mcp::serve(a.get(&["폴더"]).map(PathBuf::from).or_else(|| remembered()["포트폴리오"].as_str().map(PathBuf::from)).or_else(pas_tools::web::remembered_root)); pas_tools::ext::close(); Ok(()) }
         "설치" | "install" => install::install(),
         "지우기" | "uninstall" => install::uninstall(),
         "사용법" | "도움말" | "help" | "--help" | "-h" => { println!("{}", HELP); Ok(()) }

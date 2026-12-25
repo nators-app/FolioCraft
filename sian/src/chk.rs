@@ -16,7 +16,7 @@ fn pt_of(s: &str) -> Option<f64> {
     None
 }
 /// 칸 안 글 · 표가 칸보다 넘치는지 (화면에서 잼)
-fn overflow(el: &Element) -> bool {
+pub(crate) fn overflow(el: &Element) -> bool {
     // 글 상자 자체가 넘치거나(높이 고정) · 글 상자 끝이 칸 아래로 나감(높이 자람)
     let ch = he(el).client_height();
     let over = |e: &Element| { let h = he(e); (h.scroll_height() > h.client_height() + 2 && h.client_height() > 0) || (ch > 0 && h.offset_top() + h.scroll_height() > ch + 2) };
@@ -29,6 +29,7 @@ pub fn run_list() -> Value {
     v
 }
 fn run(a: &App) -> Value {
+    lazy::all(a);
     let body = doc().body().unwrap();
     // 숨은 탭의 쪽도 재려고 잠깐 모두 펼침
     let was_xp = has(&body, "xp");
@@ -49,9 +50,9 @@ fn run(a: &App) -> Value {
             let (r, s) = (el.get_bounding_client_rect(), sh.get_bounding_client_rect());
             if s.width() > 0.0 && (r.left() < s.left() - 1.0 || r.top() < s.top() - 1.0 || r.right() > s.right() + 1.0 || r.bottom() > s.bottom() + 1.0) { outside = true; }
         }
-        if outside { out.push(item("판밖", p, k, format!("{}이(가) 판 밖으로 나갔습니다", nm))); }
+        if outside { out.push(item("판밖", p, k, format!("{}이(가) 페이지 밖으로 나갔습니다", nm))); }
         // 넘침
-        if overflow(&el) { out.push(item("넘침", p, k, format!("{}의 글 · 표가 칸보다 길어 잘립니다", nm))); }
+        if !a.s.dat.get(k).map(note::is_lead).unwrap_or(false) && overflow(&el) { out.push(item("넘침", p, k, format!("{}의 글 · 표가 칸보다 길어 잘립니다", nm))); }
         // 작은 글자
         let eff = style::effective(a, k);
         let mut fs = eff["fs"].as_f64();
@@ -81,6 +82,7 @@ fn run(a: &App) -> Value {
             out.push(item("겹침", a.page_of(y), y, format!("{}와(과) {}이(가) 겹칩니다 — 앞뒤를 정하거나 옮기세요", name_of(a, x), name_of(a, y))));
         }
     } }
+    super::chk2::more(a, &keys, &mut out); // v2.6.27
     if !was_xp { cls(&body, "xp", false); }
     Value::Array(out)
 }
@@ -95,22 +97,23 @@ fn has_other(el: &Element) -> bool {
     qa_in(el, ":scope > *").iter().any(|c| !UI.iter().any(|u| has(c, u)) && !he(c).inner_text().trim().is_empty() || c.tag_name() == "IMG")
 }
 
-fn kname(k: &str) -> &'static str { match k { "넘침" => "글 넘침", "판밖" => "판 밖", "겹침" => "겹침", "작은글자" => "작은 글자", "빈칸" => "빈 칸", _ => "기타" } }
+pub fn kname(k: &str) -> &'static str { if let Some(n) = super::chk2::kname(k) { return n; } match k { "넘침" => "글 넘침", "판밖" => "페이지 밖", "겹침" => "겹침", "작은글자" => "작은 글자", "빈칸" => "빈 칸", _ => "기타" } }
 
 pub fn open() {
     let list = run_list();
     let items = list.as_array().cloned().unwrap_or_default();
     for b in qa(".chkb") { b.remove(); }
     let pop = q("#chkPop").unwrap_or_else(|| { let p = create("div", "pop"); p.set_id("chkPop"); doc().body().unwrap().append_child(&p).ok(); p });
-    let mut h = format!(r#"<div class="chkH"><b>검사 결과</b> <span>{}</span><button class="sdbtn" data-chk="re">다시 검사</button><button class="sdbtn" data-chk="x" title="닫기">닫기</button></div>"#,
-        if items.is_empty() { "고칠 곳이 없습니다".to_string() } else { format!("{}곳", items.len()) });
+    let mut h = format!(r#"<div class="chkH"><b>검사 결과</b> <span>{}</span>{}<button class="sdbtn" data-chk="re">다시 검사</button><button class="sdbtn" data-chk="x" title="닫기">닫기</button></div>"#,
+        if items.is_empty() { "고칠 곳이 없습니다".to_string() } else { format!("{}곳", items.len()) },
+        if items.iter().any(|x| x["종류"] == "목차") { r#"<button class="sdbtn" data-chk="toc" title="목차에 적힌 번호를 실제 페이지 번호로 고쳐 적음 (되돌리기 가능)">목차 번호 맞추기</button>"# } else { "" });
     if !items.is_empty() {
         let mut cnt: Vec<(String, usize)> = Vec::new();
         for it in &items { let kk = sv(&it["종류"]); if let Some(c) = cnt.iter_mut().find(|c| c.0 == kk) { c.1 += 1; } else { cnt.push((kk, 1)); } }
-        h += &format!(r#"<div class="chkS">{}</div><ol class="chkL">"#, cnt.iter().map(|(k, n)| format!("<i class=\"ck-{}\">{} {}</i>", k, kname(k), n)).collect::<Vec<_>>().join(" "));
+        h += &format!(r#"<div class="chkS">{}</div><ol class="chkL">"#, cnt.iter().map(|(k, n)| format!("<i class=\"ck-{}\" data-chkf=\"{}\" title=\"누르면 이것만\" style=\"cursor:pointer\">{} {}</i>", k, k, kname(k), n)).collect::<Vec<_>>().join(" "));
         for it in &items {
             let (kk, k) = (sv(&it["종류"]), sv(&it["칸"]));
-            h += &format!(r#"<li data-chkk="{}" class="ck-{}"><b>{}쪽</b> <em>{}</em> {}</li>"#, esc(&k), esc(&kk), it["쪽"], kname(&kk), esc(&sv(&it["말"])));
+            h += &format!(r#"<li data-chkk="{}" class="ck-{}"><b>{}페이지</b> <em>{}</em> {}</li>"#, esc(&k), esc(&kk), it["쪽"], kname(&kk), esc(&sv(&it["말"])));
         }
         h += "</ol>";
     }
@@ -151,7 +154,13 @@ pub fn wire() {
     listen::<MouseEvent>(&doc().into(), "click", None, |e| {
         let t = e.target();
         if closest(&t, "#chkPop").is_none() { return; }
-        if let Some(b) = closest(&t, "[data-chk]") { match data(&b, "chk").as_str() { "re" => open(), _ => close() } return; }
+        if let Some(b) = closest(&t, "[data-chk]") { match data(&b, "chk").as_str() { "re" => open(), "toc" => { super::tocx::now(); open(); } _ => close() } return; }
+        if let Some(b) = closest(&t, "[data-chkf]") {
+            let (f, on) = (data(&b, "chkf"), !has(&b, "on"));
+            for x in qa("#chkPop [data-chkf]") { let me = on && data(&x, "chkf") == f; cls(&x, "on", me); css(&x, "opacity", if on && !me { ".45" } else { "" }); }
+            for l in qa("#chkPop li") { css(&l, "display", if on && !has(&l, &format!("ck-{}", f)) { "none" } else { "" }); }
+            return;
+        }
         if let Some(li) = closest(&t, "[data-chkk]") { let k = data(&li, "chkk"); spawn_local(async move { go(&k) }); } // 탭 누르기가 이 듣기를 다시 부르지 않게 나중에
     });
 }

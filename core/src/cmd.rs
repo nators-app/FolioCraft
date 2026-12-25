@@ -109,7 +109,13 @@ fn touched(doc: &PasDoc, c: &Value, new_key: &str) -> Vec<Vec<String>> {
             v
         }
         "판.설정" => vec![path(&["편집", "pan"])],
-        "묶음.빼기" | "묶음.되살리기" | "묶음.순서" => vec![path(&["통합정보", "묶음"])],
+        // v2.6.27 목차 번호도 함께 맞춤 (12-07)
+        "묶음.빼기" | "묶음.되살리기" | "묶음.순서" | "목차.맞추기" => {
+            let mut v = vec![path(&["통합정보", "묶음"])];
+            for k in crate::toc::kans(doc) { v.extend(["dat", "txt", "rt", "lab"].iter().map(|f| e(f, &k))); }
+            v
+        }
+        "칸.글자스타일" => vec![e("sty", &k), e("rt", &k)],
         "묶음.삭제" => vec![path(&["통합정보", "묶음"]), path(&["배치표", "쪽"]), path(&["편집"])],
         crate::pgcmd::NAME => vec![path(&["통합정보", "묶음"]), path(&["배치표", "쪽"]), path(&["배치표", "묶음"]), path(&["배치표", "도장"]), path(&["편집"])],
         "인적사항.값" => vec![path(&["통합정보", "인적사항"])],
@@ -195,7 +201,8 @@ pub fn apply(doc: &mut PasDoc, c: &Value, who: &str, when: &str) -> Result<Appli
     if places.is_empty() && n != "되돌리기" { return Err(format!("모르는 명령입니다: 「{}」 (명령 목록: pas 명령 --목록)", n)); }
     let before: Vec<(Vec<String>, Option<Value>)> = places.iter().map(|p| (p.clone(), get_path(&doc.v, p).cloned())).collect();
     let mut work = doc.clone();
-    let (result, said) = run(&mut work, c, &new_key)?;
+    let (result, mut said) = run(&mut work, c, &new_key)?;
+    if matches!(n.as_str(), "묶음.빼기" | "묶음.되살리기" | "묶음.삭제" | "묶음.순서") { let m = crate::toc::said(&crate::toc::fix_now(&mut work)); if !m.is_empty() { said = format!("{} · {}", said, m); } }
     crate::rules::after(&mut work, c)?;
     // 바뀐 것이 있는 곳만 되돌리기에 담음
     let mut back = vec![];
@@ -753,6 +760,25 @@ fn run(doc: &mut PasDoc, c: &Value, new_key: &str) -> Result<(Value, String), St
             if let Some(defs) = doc.v["통합정보"]["칸스타일"].as_object_mut() { for (_, d) in defs.iter_mut() { let m = d.clone(); let mut m2 = m.clone(); if let Some(o) = m2.as_object_mut() { o.shift_remove("ts"); } crate::doc::ts_drop(d, &m2, &name, &style); } }
             Ok((json!({"떼어낸칸": used}), format!("글자 스타일 {} 지움 (쓰던 칸 {}개는 모양 그대로)", name, used.len())))
         }
+        "목차.맞추기" => {
+            let f = crate::toc::fix_now(doc);
+            let m = crate::toc::said(&f);
+            Ok((json!({"고친곳": f.changed, "잠긴곳": f.locked, "뺀묶음": f.off, "칸": f.kans}), if m.is_empty() { "목차 번호가 이미 맞습니다".into() } else { m }))
+        }
+        "칸.글자스타일" => {
+            need_kan(doc, &k)?;
+            let name = sv(&c["이름"]);
+            // 아직 정한 스타일이 없으면 화면은 배치표 「글자위계」의 이름을 처음 목록으로 보여 줌
+            let known = match doc.info()["글자스타일"].as_array() { Some(a) => a.iter().any(|s| sv(&s["이름"]) == name), None => doc.plan()["글자위계"].as_array().into_iter().flatten().any(|g| sv(&g["name"]).replace('▌', "") == name) };
+            if !name.is_empty() && !known { return Err(format!("글자 스타일 「{}」이(가) 없습니다 (먼저 글자스타일.정의)", name)); }
+            let mut st = doc.sty(&k);
+            let mut rt = doc.ed()["rt"].get(&k).filter(|v| v.is_array()).cloned();
+            crate::tfit::apply(&mut st, rt.as_mut(), &name, c["모두"].as_bool() == Some(true));
+            doc.v["편집"]["sty"][&k] = st;
+            let left = rt.as_ref().map(crate::tfit::differs).unwrap_or(0);
+            if let Some(v) = rt { doc.v["편집"]["rt"][&k] = v; }
+            Ok((json!({"다른조각": left}), if name.is_empty() { format!("칸 {} 글자 스타일 뗌", k) } else { format!("칸 {} 글자 스타일 「{}」{}", k, name, if left > 0 { format!(" (따로 꾸민 글 {}곳은 그대로)", left) } else { String::new() }) }))
+        }
         "칸.이름표" => {
             need_kan(doc, &k)?;
             match c.get("이름표").filter(|v| !v.is_null()) {
@@ -950,11 +976,13 @@ pub fn schema() -> Value {
         c("묶음.삭제", json!({"묶음": "묶음 이름"}), "묶음과 그 쪽들을 문서에서 지움 (되돌리기 가능)"),
         c(crate::pgcmd::NAME, json!({"할일": "옮기기|새 페이지|복제|빼기", "쪽": "쪽(0부터). 새 페이지는 모양(바탕 · 머리)을 이어받을 쪽", "자리?": "끝난 뒤 몇 번째 쪽인지(0부터). 옮기기는 자리나 묶음이 꼭 필요, 새 페이지 · 복제는 없으면 그 쪽 바로 뒤", "묶음?": "다른 묶음으로 보낼 때 그 묶음 이름 (자리가 없으면 그 묶음 끝)", "이름?": "페이지 이름"}), "페이지 차례. 여럿이면 차례로 되고 뒤 명령의 쪽은 앞 명령까지 된 뒤의 번호. 쪽 번호가 모두 달라지므로 다른 명령과 섞지 말고 따로 보낸 뒤 문서를 다시 읽을 것. 없는 쪽 · 마지막 한 장 빼기 · 잠긴 쪽은 거절"),
         c("묶음.순서", json!({"순서": ["묶음 이름…"]}), "묶음 차례 (말한 것끼리 자리를 바꾸고, 말하지 않은 묶음은 제자리)"),
+        c("목차.맞추기", json!({}), "목차에 손으로 적은 「… 9쪽」 번호를 지금 페이지 번호로 고침 (묶음 순서 · 빼기 · 되살리기 · 삭제 때는 저절로)"),
         c("인적사항.값", json!({"키": "이름|연락처|…", "값": "글"}), "인적사항 값"),
         c("인적사항.항목", json!({"할일": "추가|숨김|보임|순서|이름", "키": "항목 키", "이름?": "보이는 이름", "순서?": ["키…"]}), "인적사항 항목 목록"),
         c("프로젝트.정보", json!({"번호": "\"01\" 같은 연번", "값": {"번호": "보이는 번호", "짧은이름": "", "설명": "", "결과": ""}}), "프로젝트 정보"),
         c("글꼴.자주", json!({"목록": ["Pretendard", "Noto Sans KR"]}), "자주 쓰는 글꼴"),
         c("글자스타일.정의", json!({"이름": "본문", "값": {"글꼴": "Pretendard", "pt": 7.5, "굵게": false, "기울임": false, "색": "#1B272B", "줄간격": 1.5}}), "이름 붙은 글자 스타일 만들기 · 고치기"),
+        c("칸.글자스타일", json!({"칸": "칸 이름", "이름": "글자 스타일 이름 | null = 떼기", "모두?": "true = 따로 꾸민 글(제목 줄 · 강조)까지 스타일대로 (기본은 가장 많이 쓴 모양만 스타일을 따름)"}), "칸 글에 글자 스타일을 입힘 — 서식 든 글에도 먹음"),
         c("글자스타일.지움", json!({"이름": "본문"}), "글자 스타일 지움"),
         c("잠금", json!({"대상": "칸 이름 또는 \"p<쪽>\"", "단계": "자유|꾸밈만|글만|잠김"}), "잠김 = 모든 명령 거부, 글만 = 칸.글 · 칸.서식글 · 표.셀만, 꾸밈만 = 칸.꾸밈 · 칸.조각 · 쪽.머리의 꾸밈 값(바탕 · 글색 · ts · 정렬 · 틀 · 선자리 · 선굵기 · 선색)만 — 사람이 정한 자리 · 크기 · 글은 고정. 잠금을 걸고 푸는 것은 작가님만(화면) — AI의 「잠금」 명령은 거절"),
         c("되돌리기", json!({"곳": [{"길": ["편집", "geo", "3_2"], "값": "바꾸기 전 값 | 없음:true"}]}), "명령을 적용하면 돌려주는 반대 명령 — 화면 · 명령줄 전용, AI는 쓸 수 없음 (잠긴 칸은 명령줄도 안 됨)"),

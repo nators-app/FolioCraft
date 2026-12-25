@@ -13,8 +13,8 @@ thread_local! { static ORIG: RefCell<Orig> = RefCell::new(Default::default()); }
 /// 배치표에 굳어 있던 mm 자리 · 이름표 → 처음 값
 pub fn init(plan: &Value) {
     let (mut mm, mut tag) = (BTreeMap::new(), BTreeMap::new());
-    for (pi, pg) in plan["쪽"].as_array().cloned().unwrap_or_default().iter().enumerate() {
-        for (bi, b) in pg["블록"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+    for (pi, pg) in plan["쪽"].as_array().into_iter().flatten().enumerate() {
+        for (bi, b) in pg["블록"].as_array().into_iter().flatten().enumerate() {
             let k = format!("{}_{}", pi, bi);
             if let Some(m) = pas_core::doc::mm_of(&b["mm"]) { mm.insert(k.clone(), m); }
             if let Some(t) = b["이름표"].as_str().filter(|t| !t.is_empty()) { tag.insert(k, t.to_string()); }
@@ -164,7 +164,8 @@ pub fn click(act: &str) {
             }
             "new" => {
                 let mut all = styles();
-                let name = if nm.is_empty() { auto_name(&all) } else { nm.chars().take(30).collect() };
+                let name: String = if nm.is_empty() { auto_name(&all) } else { nm.chars().take(30).collect() };
+                if all.get(&name).is_some() { toast(&format!("「{}」은(는) 이미 있는 이름입니다 — 다른 이름을 적어 주세요", name)); return; }
                 let def = snapshot(a, &k); // 값만 옮겨 적음 (앞 스타일과 이어지지 않음)
                 all[&name] = def.clone();
                 rec::log(json!({"명령": "칸스타일.정의", "이름": name, "값": def, "바꿈": true}));

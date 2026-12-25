@@ -3,7 +3,7 @@
 //! - 복사 · 잘라내기 · 붙여넣기 — 붙여 넣으면 바로 들어가지 않고 놓을 자리를 마우스로 고름, 붙여 넣은 칸은 늘 맨 앞
 //!   (윈도우에서 복사한 그림 · 글도 Ctrl+V로 붙여 넣음)
 //! - 칸을 끌어 다른 쪽으로 · 둘째 탭줄에 잠깐 머물면 그 탭으로 넘어감
-//! - 오른쪽 클릭 메뉴 · 글자 모양 / 문단 모양 창 · 고른 칸 위에 떠 있는 작은 도구줄
+//! - 글자 모양 / 문단 모양 창 · 고른 칸 위에 떠 있는 작은 도구줄
 use super::*;
 
 thread_local! {
@@ -177,7 +177,7 @@ fn copy_sel(cut: bool) {
         let clip = a.clip_many(&ks);
         let name = sv(&clip["label"]);
         a.clip = Some(clip);
-        if cut { a.snap(); for k in &ks { a.remove_block(k); } multi::clear(); a.sel = None; a.render_all(); a.save(); kan::draw_prop(a); edit::update_ftb(a); }
+        if cut { a.snap(); for k in &ks { a.remove_block(k); } multi::clear(); a.sel = None; a.commit(); kan::draw_prop(a); edit::update_ftb(a); }
         Some(Some(name))
     }).flatten();
     let Some(name) = r else { toast("먼저 칸을 한 번 눌러 고르세요"); return };
@@ -193,7 +193,7 @@ fn del_sel() {
     with(|a| {
         let ks: Vec<String> = multi::targets(a).into_iter().filter(|k| hub::lock_of(&a.s, k, a.page_of(k)) == "자유").collect();
         if ks.is_empty() { toast(super::words::lock_move_toast("잠김")); return; }
-        a.snap(); for k in &ks { a.remove_block(k); } multi::clear(); a.sel = None; a.render_all(); a.save(); kan::draw_prop(a);
+        a.snap(); for k in &ks { a.remove_block(k); } multi::clear(); a.sel = None; a.commit(); kan::draw_prop(a);
         toast(&if ks.len() > 1 { format!("칸 {}개를 뺐습니다 (Ctrl+Z로 되돌리기)", ks.len()) } else { "칸을 뺐습니다 (Ctrl+Z로 되돌리기)".into() });
     });
 }
@@ -206,7 +206,7 @@ pub fn start_placing(clip: Value, at: Option<(f64, f64)>) {
         a.place_at = None;
     });
     cls(&doc().body().unwrap(), "placing", true);
-    toast("놓을 자리를 누르세요 · 다른 쪽 · 다른 탭에도 됩니다 (Esc = 그만)");
+    toast("놓을 자리를 누르세요 · 다른 페이지 · 다른 탭에도 됩니다 (Esc = 그만)");
     if let Some((x, y)) = at { place_move(x, y); }
 }
 pub fn stop_placing() {
@@ -245,12 +245,12 @@ pub fn place_down(x: f64, y: f64, button: i16) -> bool {
         let (Some(clip), Some((p, c, r))) = (a.placing.clone(), a.place_at) else { return None };
         a.snap();
         let nk = a.place_any(&clip, p, c, r);
-        a.render_all(); a.save();
+        a.commit();
         if nk.len() > 1 { let last = nk[nk.len() - 1].clone(); multi::set_in(a, nk, &last); } else { a.select(&nk[0]); }
         Some(sv(&clip["label"]))
     }).flatten();
     stop_placing();
-    match done { Some(n) => toast(&format!("「{}」을 놓았습니다 (맨 앞)", if n.is_empty() { "칸".into() } else { n })), None => toast("쪽 위를 눌러 주세요") }
+    match done { Some(n) => toast(&format!("「{}」을 놓았습니다 (맨 앞)", if n.is_empty() { "칸".into() } else { n })), None => toast("페이지 위를 눌러 주세요") }
     true
 }
 /// 그림 하나를 붙여 넣는 꾸러미 — 4칸 너비, 높이는 그림 비율대로
@@ -275,7 +275,7 @@ fn txt_clip(t: &str) -> Value {
     json!({"kind": "txt", "label": "글", "txt": t.trim_end(), "n": 4, "m": (lines / 4 + 1).clamp(1, 6)})
 }
 /// 메뉴의 「붙여넣기」: 화면 안 꾸러미 → 없으면 윈도우 클립보드(그림 · 글)를 읽어 봄
-fn paste_menu(at: Option<(f64, f64)>) {
+pub(crate) fn paste_menu(at: Option<(f64, f64)>) {
     if let Some(c) = with(|a| a.clip.clone()).flatten() { start_placing(c, at); return; }
     spawn_local(async move {
         match call("readClip", &[]).await {
@@ -350,7 +350,7 @@ pub fn act(act: &str) {
             a.snap();
             let msg = a.z_move(&ks, act);
             if msg.starts_with("이미") || msg.ends_with("없습니다") { a.undo.pop(); }
-            a.render_all(); a.save(); kan::draw_prop(a);
+            a.commit(); kan::draw_prop(a);
             toast(&msg);
         }).unwrap_or(()),
         "fs+" | "fs-" => with(|a| {
@@ -364,6 +364,7 @@ pub fn act(act: &str) {
             toast(&if n > 1 { wdock::fs_many(n, up) } else { wdock::fs_one(last) });
         }).unwrap_or(()),
         x if x.starts_with("dock:") => { dock::act(x); }
+        x if x.starts_with("ly:") => lyr::act(&x[3..]),
         x if x.starts_with("pick:") => { let k = x[5..].to_string(); with(|a| { a.select(&k); side_tab("sel"); }); }
         _ => {}
     }
@@ -372,87 +373,6 @@ pub fn act(act: &str) {
 pub fn side_tab(t: &str) {
     if let Some(b) = doc().body() { b.set_attribute("data-st", t).ok(); }
     for e in qa("#side .sd-tabs button") { cls(&e, "on", data(&e, "st") == t); }
-}
-
-// ───────────────────────── 오른쪽 클릭 메뉴 ─────────────────────────
-fn close_ctx() { if let Some(m) = q("#ctx") { cls(&m, "on", false); } }
-fn open_ctx(x: f64, y: f64, k: Option<String>, p: Option<usize>) {
-    let Some(m) = q("#ctx") else { return };
-    let info = with(|a| {
-        let has_clip = a.clip.is_some();
-        let k = k.filter(|k| a.live(k));
-        let txt_ok = k.as_ref().map(|k| !is_pick(&a.kind_of(k)) || blk(k).and_then(|e| e.query_selector(":scope > .tx").ok().flatten()).is_some()).unwrap_or(false);
-        // 누른 자리에 겹친 칸들 (위 → 아래)
-        let mut stack: Vec<(String, String)> = vec![];
-        if let Some(p) = p {
-            let st = a.stack(p);
-            for kk in st.iter().rev() {
-                if let Some(e) = blk(kk) {
-                    let r = e.get_bounding_client_rect();
-                    if x >= r.left() && x <= r.right() && y >= r.top() && y <= r.bottom() {
-                        let lab = a.s.lab.get(kk).cloned().unwrap_or_else(|| if is_orig(kk) { sv(&a.ob(kk)["label"]) } else { a.s.add.get(kk).map(|x| x.label.clone()).unwrap_or_default() });
-                        stack.push((kk.clone(), if lab.is_empty() { kn(&a.kind_of(kk)).to_string() } else { lab }));
-                    }
-                }
-            }
-        }
-        // v2.6.16 그림 돌리기 · 그룹을 할 수 있는지
-        let ts = multi::targets(a);
-        let pic = k.as_ref().map(|k| a.img_of(k).is_some() || a.s.dat.get(k).map(|d| d["칸"].as_array().map(|v| v.iter().any(|p| p["src"].is_string())).unwrap_or(false)).unwrap_or(false)).unwrap_or(false);
-        let gp = (ts.len() > 1, ts.iter().any(|k| !grp::members(a, k).is_empty()));
-        (k, has_clip, txt_ok, stack, pic, gp)
-    });
-    let Some((k, has_clip, txt_ok, stack, pic, gp)) = info else { return };
-    let it = |act: &str, lab: &str, key: &str, on: bool| format!(r#"<div class="ci{}" data-act="{}"><span>{}</span><kbd>{}</kbd></div>"#, if on { "" } else { " off" }, act, lab, key);
-    let mut h = String::new();
-    if k.is_some() {
-        h += &it("prop", "개체 속성…", "", true);
-        h += &it("font", "글자 모양…", "Alt+L", txt_ok);
-        h += &it("para", "문단 모양…", "Alt+T", txt_ok);
-        h += r#"<div class="cs"></div>"#;
-        h += &it("cut", "잘라내기", "Ctrl+X", true);
-        h += &it("copy", "복사하기", "Ctrl+C", true);
-        h += &it("lookc", super::words::LOOK_COPY, "Ctrl+Alt+C", true);
-        h += &it("lookp", super::words::LOOK_PASTE, "Ctrl+Alt+V", fitx::has_look());
-    }
-    h += &it("paste", "붙여넣기 (놓을 자리 고르기)", "Ctrl+V", true);
-    if k.is_some() {
-        h += &it("del", "지우기", "Delete", true);
-        h += r#"<div class="cs"></div>"#;
-        h += &it("front", "맨 앞으로", "Ctrl+Shift+]", true);
-        h += &it("up", "앞으로", "Ctrl+]", true);
-        h += &it("down", "뒤로", "Ctrl+[", true);
-        h += &it("back", "맨 뒤로", "Ctrl+Shift+[", true);
-        if pic {
-            h += r#"<div class="cs"></div>"#;
-            h += &it("rotl", super::words::TURN_L, "", true);
-            h += &it("rotr", super::words::TURN_R, "", true);
-            h += &it("rot180", super::words::TURN_180, "", true);
-        }
-        h += r#"<div class="cs"></div>"#;
-        h += &it("group", super::words::GP_DO, "Ctrl+G", gp.0);
-        h += &it("ungroup", super::words::GP_UNDO, "Ctrl+Alt+G", gp.1);
-        h += &it("reg", super::words::REG_DO, "Ctrl+Shift+G", true);
-    }
-    if stack.len() > 1 {
-        h += r#"<div class="cs"></div><div class="ch">이 자리에 겹친 칸 (위 → 아래)</div>"#;
-        for (kk, lab) in &stack { h += &format!(r#"<div class="ci{}" data-act="pick:{}"><span>{}</span><kbd></kbd></div>"#, if Some(kk) == k.as_ref() { " cur" } else { "" }, esc(kk), esc(lab)); }
-    }
-    // 페이지 차례 (PAS로 연 화면에서)
-    if let (Some(p), true) = (p, pg::server()) {
-        h += r#"<div class="cs"></div><div class="ch">이 페이지</div>"#;
-        for (op, lab) in [("up", "페이지 앞으로 (위로)"), ("down", "페이지 뒤로 (아래로)"), ("new", "뒤에 새 페이지"), ("dup", "페이지 복제"), ("del", "페이지 빼기…"), ("list", "페이지 차례…")] { h += &it(&format!("pg:{}", op), lab, "", true); }
-        m.set_attribute("data-pp", &p.to_string()).ok();
-    }
-    let _ = has_clip;
-    m.set_inner_html(&h);
-    m.set_attribute("data-x", &x.to_string()).ok();
-    m.set_attribute("data-y", &y.to_string()).ok();
-    cls(&m, "on", true);
-    let (w, hh) = (win().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1200.0), win().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0));
-    let r = m.get_bounding_client_rect();
-    css(&m, "left", &format!("{}px", x.min(w - r.width() - 6.0).max(4.0)));
-    css(&m, "top", &format!("{}px", y.min(hh - r.height() - 6.0).max(4.0)));
 }
 
 // ───────────────────────── 글자 모양 · 문단 모양 ─────────────────────────
@@ -577,39 +497,9 @@ pub fn update_ftb(a: &App) {
 // ───────────────────────── 이어 붙이기 ─────────────────────────
 pub fn wire() {
     let body = doc().body().unwrap();
-    for (id, c) in [("ctx", ""), ("dlg", ""), ("ftb", "")] { let e = create("div", c); e.set_id(id); body.append_child(&e).ok(); }
+    for (id, c) in [("dlg", ""), ("ftb", "")] { let e = create("div", c); e.set_id(id); body.append_child(&e).ok(); }
     let d: web_sys::EventTarget = doc().into();
-    // 오른쪽 클릭
-    listen::<MouseEvent>(&d, "contextmenu", None, |e| {
-        let t = e.target();
-        if closest(&t, "#side, header.top, #ctx, #dlg, #ftb, #outPop, #savePop, #loadPop, [contenteditable=\"true\"], input, textarea").is_some() { return; }
-        let (x, y) = (e.client_x() as f64, e.client_y() as f64);
-        if with(|a| a.placing.is_some()).unwrap_or(false) { e.prevent_default(); stop_placing(); toast("붙여넣기를 그만뒀습니다"); return; }
-        let sh = closest(&t, ".sheet[data-p]");
-        let Some(sh) = sh else { return };
-        e.prevent_default();
-        let p: usize = data(&sh, "p").parse().unwrap_or(0);
-        let k = closest(&t, ".blk[data-k]:not(.gone)").map(|b| data(&b, "k"));
-        with(|a| {
-            if a.mode == Mode::View { a.set_mode(Mode::Blk); }
-            match &k { Some(k) => if multi::targets(a).len() < 2 || !multi::targets(a).contains(k) { if a.mode == Mode::Blk { grp::pick(a, k) } else { a.select(k) } }, None => a.set_cur(p) }
-        });
-        open_ctx(x, y, k, Some(p));
-    });
-    if let Some(m) = q("#ctx") {
-        listen::<MouseEvent>(&m, "click", None, |e| {
-            let Some(it) = closest(&e.target(), ".ci[data-act]") else { return };
-            if has(&it, "off") { return; }
-            let a = data(&it, "act");
-            let at = q("#ctx").map(|m| (data(&m, "x").parse::<f64>().unwrap_or(0.0), data(&m, "y").parse::<f64>().unwrap_or(0.0)));
-            close_ctx();
-            if let Some(op) = a.strip_prefix("pg:") { if op == "list" { pg::open(); } else if let Some(p) = q("#ctx").and_then(|m| data(&m, "pp").parse().ok()) { pg::page_op(p, op); } }
-            else if a == "paste" { paste_menu(at); } else { act(&a); }
-        });
-    }
-    listen::<PointerEvent>(&d, "pointerdown", None, |e| {
-        if closest(&e.target(), "#ctx").is_none() { close_ctx(); }
-    });
+    cx::wire(); // 오른쪽 클릭 메뉴
     // 떠 있는 도구줄
     if let Some(f) = q("#ftb") {
         listen::<MouseEvent>(&f, "click", None, |e| {
@@ -673,7 +563,6 @@ pub fn key(e: &KeyboardEvent) -> bool {
     }
     if k == "Escape" {
         if with(|a| a.placing.is_some()).unwrap_or(false) { stop_placing(); toast("붙여넣기를 그만뒀습니다"); return true; }
-        if q("#ctx.on").is_some() { close_ctx(); return true; }
         if grp::leave() { return true; }
         return false;
     }
@@ -705,9 +594,9 @@ pub fn key(e: &KeyboardEvent) -> bool {
             if ts.len() > 1 || a.s.mm.contains_key(&kk) {
                 let st = if e.alt_key() { 0.1 } else { 0.5 };
                 let (dx, dy) = match k.as_str() { "ArrowLeft" => (-st, 0.0), "ArrowRight" => (st, 0.0), "ArrowUp" => (0.0, -st), _ => (0.0, st) };
-                a.snap();
-                if multi::nudge(a, &ts, dx, dy, e.shift_key()) == 0 { a.undo.pop(); toast(super::words::lock_move_toast("잠김")); return; }
-                a.render_all(); a.save(); kan::draw_prop(a);
+                if keys::first_move(e) { a.snap(); } // 누르고 있는 동안은 되돌리기 한 번
+                if multi::nudge(a, &ts, dx, dy, e.shift_key()) == 0 { if e.repeat() { return; } a.undo.pop(); toast(super::words::lock_move_toast("잠김")); return; }
+                a.commit(); kan::draw_prop(a);
                 return;
             }
             let mut g = a.s.geo[&kk];
@@ -715,7 +604,7 @@ pub fn key(e: &KeyboardEvent) -> bool {
             if e.shift_key() { g[1] = dragx::bound(g[1] + dx, 1, a.g.cols - g[0]); g[3] = dragx::bound(g[3] + dy, 1, a.g.rows - g[2]); }
             else { g[0] = dragx::bound(g[0] + dx, 0, a.g.cols - g[1]); g[2] = dragx::bound(g[2] + dy, 0, a.g.rows - g[3]); }
             if a.s.geo[&kk] == g { return; }
-            a.snap(); a.s.geo.insert(kk.clone(), g); a.render_all(); a.save(); kan::draw_prop(a);
+            if keys::first_move(e) { a.snap(); } a.s.geo.insert(kk.clone(), g); a.commit(); kan::draw_prop(a);
         });
         return true;
     }

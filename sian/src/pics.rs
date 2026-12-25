@@ -4,7 +4,7 @@ use super::*;
 use super::words as w;
 
 struct Row { k: String, p: usize, src: Option<String>, mm: [f64; 2], dpi: f64 }
-thread_local! { static WANT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) }; static LOW: RefCell<bool> = const { RefCell::new(false) }; }
+thread_local! { static WANT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) }; static LOW: RefCell<bool> = const { RefCell::new(false) }; static KIND: RefCell<String> = const { RefCell::new(String::new()) }; }
 
 /// 인쇄에 쓰이는 촘촘함: 칸을 덮는(cover) 그림이면 큰 쪽에 맞춘 뒤 확대까지
 fn dpi(im: &Img, mm: [f64; 2], z: f64, contain: bool) -> f64 {
@@ -44,7 +44,14 @@ fn rows(a: &App) -> Vec<Row> {
     v
 }
 fn part_of(k: &str) -> Option<(&str, usize)> { let (b, j) = k.split_once('#')?; Some((b, j.parse().ok()?)) }
-fn base(k: &str) -> &str { part_of(k).map(|x| x.0).unwrap_or(k) }
+/// v2.6.27 검사용: 그림이 든 자리마다 촘촘함 · 파일을 못 읽었는지
+pub struct Seen { pub k: String, pub p: usize, pub dpi: f64, pub bad: bool, pub file: String }
+/// 파일을 읽지 못한 그림 (크기를 모름)
+fn broken(i: &Img) -> bool { i.w <= 1.0 && i.h <= 1.0 }
+pub fn list(a: &App) -> Vec<Seen> {
+    rows(a).into_iter().filter_map(|r| { let i = a.imgs.get(r.src.as_ref()?)?; Some(Seen { k: r.k, p: r.p, dpi: r.dpi, bad: broken(i), file: sv(&i.spec["파일"]).rsplit(['/', '\\']).next().unwrap_or("").to_string() }) }).collect()
+}
+pub fn base(k: &str) -> &str { part_of(k).map(|x| x.0).unwrap_or(k) }
 /// 그 자리에 지금 그 그림이 들어 있는가 (잠긴 칸은 되돌려짐)
 fn holds(a: &App, k: &str, id: &str) -> bool {
     match part_of(k) { Some((b, j)) => a.s.dat.get(b).map(|d| d["칸"][j]["src"] == id).unwrap_or(false), None => a.img_of(k).as_deref() == Some(id) }
@@ -60,6 +67,7 @@ pub fn put(a: &mut App, k: &str, id: &str) {
     let same = match (old.as_ref().and_then(|s| ar(a, s)), ar(a, id)) { (Some(x), Some(y)) => (x / y - 1.0).abs() < 0.04, _ => false };
     let v = a.s.view.get(k).cloned().filter(|v| same && Some(&v.src) == old.as_ref());
     a.s.img.insert(k.into(), Some(id.into()));
+    conv::low_res(k);
     match v { Some(mut v) => { v.src = id.into(); a.s.view.insert(k.into(), v); } None => { a.s.view.remove(k); } }
 }
 /// 여러 장을 한 번에 놓으면: 놓은 칸 다음부터 같은 페이지의 빈 그림 칸에 차례로 → 넣은 장수
@@ -130,6 +138,7 @@ fn dlg() -> Element {
             if closest(&t, ".bclose").is_some() || closest(&t, ".bwin").is_none() { hide(); return; }
             if closest(&t, "#pcMany").is_some() { if let Some(i) = input("#pcMany2", true) { i.click(); } return; }
             if closest(&t, "#pcLow").is_some() { LOW.with(|l| { let x = !*l.borrow(); *l.borrow_mut() = x; }); draw(); return; }
+            if let Some(b) = closest(&t, "[data-pcf]") { let f = data(&b, "pcf"); KIND.with(|k| { let mut k = k.borrow_mut(); *k = if *k == f { String::new() } else { f }; }); draw(); return; }
             let Some(r) = closest(&t, ".pcr[data-k]") else { return };
             let k = data(&r, "k");
             match closest(&t, "[data-pc]").map(|b| data(&b, "pc")).as_deref() {
@@ -151,25 +160,31 @@ fn draw() {
     let d = dlg();
     let top = d.query_selector(".pcl").ok().flatten().map(|l| l.scroll_top()).unwrap_or(0);
     let only = LOW.with(|l| *l.borrow());
+    let kind = KIND.with(|k| k.borrow().clone());
+    let mut cnt = [0usize; 3]; // 비어 있음 · 흐림 · 파일 없음
     let (h, n, bad) = with(|a| {
         let rs = rows(a);
         let (mut h, mut bad, mut last) = (String::new(), 0, usize::MAX);
         for r in &rs {
             let im = r.src.as_ref().and_then(|s| a.imgs.get(s));
-            let (cl, note) = match im { None => ("no", w::PC_NONE.to_string()), Some(_) if r.dpi < 110.0 => ("low", format!("{:.0} dpi · {}", r.dpi, w::PC_LOW)), Some(_) => ("", format!("{:.0} dpi", r.dpi)) };
+            let (cl, note) = match im { None => ("no", w::PC_NONE.to_string()), Some(i) if broken(i) => ("no bad", w::PC_BROKEN.to_string()), Some(_) if r.dpi.round() < chk2::LOW => ("low", format!("{:.0} dpi · {}", r.dpi, w::PC_LOW)), Some(_) => ("", format!("{:.0} dpi", r.dpi)) };
             if !cl.is_empty() { bad += 1; } else if only { continue; }
+            match cl { "no" => cnt[0] += 1, "low" => cnt[1] += 1, "no bad" => cnt[2] += 1, _ => {} }
+            if !kind.is_empty() && kind != cl { continue; }
             if last != r.p { last = r.p; h += &format!(r#"<div class="pch">{} <small>{}</small></div>"#, r.p + 1, esc(&sv(&a.plan["쪽"][r.p]["이름"]))); }
             let uses = rs.iter().filter(|x| x.src.is_some() && x.src == r.src).count();
             let nm = im.map(|i| if i.label.is_empty() { i.name.clone() } else { i.label.clone() }).unwrap_or_default();
-            h += &format!(r#"<div class="pcr {}" data-k="{}"><span class="pct">{}</span><span class="pcn">{}<small>{}</small></span><span class="pcs">{:.0}×{:.0}mm<small>{}</small></span><em>{}</em><button class="sm" data-pc="one">{}</button>{}</div>"#,
-                cl, esc(&r.k), im.map(|i| format!(r#"<img src="{}" loading="lazy">"#, i.url)).unwrap_or_default(), esc(&label(a, &r.k)), esc(&nm), r.mm[0], r.mm[1],
+            h += &format!(r#"<div class="pcr {}" data-k="{}"><span class="pct">{}</span><span class="pcn" title="{}">{}<small>{}</small></span><span class="pcs">{:.0}×{:.0}mm<small>{}</small></span><em>{}</em><button class="sm" data-pc="one">{}</button>{}</div>"#,
+                cl, esc(&r.k), im.map(|i| format!(r#"<img src="{}" loading="lazy">"#, i.url)).unwrap_or_default(), esc(&im.map(|i| sv(&i.spec["파일"])).filter(|f| !f.is_empty()).map(|f| format!("그림 파일: {}", f)).unwrap_or_default()), esc(&label(a, &r.k)), esc(&nm), r.mm[0], r.mm[1],
                 im.map(|i| format!("{:.0}×{:.0}px", i.w, i.h)).unwrap_or_default(), note, if im.is_some() { w::PC_SWAP } else { w::PC_PUT },
                 if uses > 1 { format!(r#"<button class="sm" data-pc="all">{} {}{}</button>"#, w::PC_ALL, uses, w::PC_ALL2) } else { String::new() });
         }
         (h, rs.len(), bad)
     }).unwrap_or_default();
-    d.set_inner_html(&format!(r#"<div class="bwin"><div class="bh"><b>{}</b><span class="mut">{}장 · 살필 것 {}장</span><span class="sp"></span><button class="sm{}" id="pcLow">{}</button><button class="sm" id="pcMany" title="{}">{}</button><button class="bclose">닫기</button></div><div class="pcl">{}</div></div>"#,
-        w::PC_TITLE, n, bad, if only { " on" } else { "" }, w::PC_ONLY, w::PC_MANY_TIP, w::PC_MANY, if h.is_empty() { format!(r#"<div class="mut">{}</div>"#, w::PC_OK) } else { h }));
+    // 종류마다 몇 장인지 — 누르면 그것만 (12: 링크 관리)
+    let chips: String = [("no", w::PC_NONE), ("low", w::PC_BLUR), ("no bad", w::PC_BROKEN)].iter().zip(cnt).filter(|(k, n)| *n > 0 || kind == k.0).map(|((k, t), n)| format!(r#"<button class="sm{}" data-pcf="{}" aria-pressed="{}">{} {}</button>"#, if kind == *k { " on" } else { "" }, k, kind == *k, t, n)).collect();
+    d.set_inner_html(&format!(r#"<div class="bwin"><div class="bh"><b>{}</b><span class="mut">{}장 · 살필 것 {}장</span>{}<span class="sp"></span><button class="sm{}" id="pcLow">{}</button><button class="sm" id="pcMany" title="{}">{}</button><button class="bclose">닫기</button></div><div class="pcl">{}</div></div>"#,
+        w::PC_TITLE, n, bad, chips, if only { " on" } else { "" }, w::PC_ONLY, w::PC_MANY_TIP, w::PC_MANY, if h.is_empty() { format!(r#"<div class="mut">{}</div>"#, w::PC_OK) } else { h }));
     if let Some(l) = d.query_selector(".pcl").ok().flatten() { l.set_scroll_top(top); }
 }
 pub fn open() { draw(); cls(&dlg(), "on", true); }

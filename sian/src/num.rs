@@ -48,7 +48,7 @@ pub fn hold() -> Option<Held> {
     let nth = same(&s).iter().position(|x| x.is_same_node(Some(&e))).unwrap_or(0);
     Some(Held { sig: s, nth, top: e.closest(".sd-pane").ok().flatten().map(|p| p.scroll_top()).unwrap_or(0) })
 }
-fn same(s: &str) -> Vec<Element> { qa(PANES).iter().flat_map(|p| qa_in(p, "input, select, button, summary")).filter(|e| sig(e) == s).collect() }
+fn same(s: &str) -> Vec<Element> { PANES.split(", ").filter_map(q).flat_map(|p| qa_in(&p, "input, select, button, summary, .sw[tabindex=\"0\"]")).filter(|e| sig(e) == s).collect() }
 /// 다시 그린 바로 뒤에서 부름
 pub fn back(h: Option<Held>) {
     let Some(h) = h else { return };
@@ -70,7 +70,7 @@ pub fn lost(e: &KeyboardEvent) -> bool { LOST.with(|l| l.get()) && !e.ctrl_key()
 /// 숫자 칸을 셈식도 적을 수 있는 칸으로 바꾸고, 여러 칸의 값이 다르면 「여러 값」
 pub fn enhance(a: &App) {
     let many = multi::targets(a).len() > 1;
-    for e in qa(PANES).iter().flat_map(|p| qa_in(p, "input[type=number]")) {
+    for e in PANES.split(", ").filter_map(q).flat_map(|p| qa_in(&p, "input[type=number]")) {
         let Ok(i) = e.clone().dyn_into::<HtmlInputElement>() else { continue };
         i.set_type("text"); e.set_attribute("inputmode", "decimal").ok(); e.set_attribute("autocomplete", "off").ok(); cls(&e, "nump", true);
         let Some(d) = vals::of(&e) else { continue };
@@ -205,7 +205,7 @@ fn fold_note(d: &Element) {
 fn commit(e: &Element) { let _ = he(e).blur(); }
 fn next_of(e: &Element, back: bool) -> Option<Element> {
     let p = e.closest(PANES).ok().flatten()?;
-    let v: Vec<Element> = qa_in(&p, "input, select, textarea, button, summary").into_iter().filter(|x| x.is_same_node(Some(e)) || (!x.has_attribute("disabled") && he(x).offset_parent().is_some())).collect();
+    let v: Vec<Element> = qa_in(&p, "input, select, textarea, button, summary, .sw[tabindex=\"0\"]").into_iter().filter(|x| x.is_same_node(Some(e)) || (!x.has_attribute("disabled") && he(x).offset_parent().is_some())).collect();
     let i = v.iter().position(|x| x.is_same_node(Some(e)))?;
     if back { i.checked_sub(1).and_then(|i| v.get(i).cloned()) } else { v.get(i + 1).cloned() }
 }
@@ -279,7 +279,7 @@ fn before(t: &Element) -> bool {
     let Ok(i) = t.clone().dyn_into::<HtmlInputElement>() else { return false };
     let d = vals::of(t);
     let now = if d.is_some() { with(|a| a.sel.clone().and_then(|k| d.and_then(|d| vals::get(a, &k, d.id)))).flatten().unwrap_or(0.0) } else { ORIG.with(|o| o.borrow().trim().parse().unwrap_or(0.0)) };
-    let Some(how) = vals::parse(&i.value(), now) else { toast(wdock::V_BAD); i.set_value(&ORIG.with(|o| o.borrow().clone())); return true };
+    let Some(how) = vals::parse_in(&i.value(), now, d.map(|d| d.unit).unwrap_or("")) else { toast(wdock::V_BAD); i.set_value(&ORIG.with(|o| o.borrow().clone())); return true };
     if matches!(how, vals::How::By(_)) && d.is_none() && ORIG.with(|o| o.borrow().trim().is_empty()) && t.get_attribute("placeholder").as_deref() == Some(wdock::V_MIX) { toast(wdock::V_REL); i.set_value(""); return true; }
     let (lo, hi) = d.map(|d| (Some(d.lo), Some(d.hi))).unwrap_or((lim(t, "min"), lim(t, "max")));
     let out = |v: f64| lo.map(|l| v < l).unwrap_or(false) || hi.map(|h| v > h).unwrap_or(false);

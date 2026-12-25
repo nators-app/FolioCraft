@@ -223,6 +223,7 @@ fn run(id: &str, v: &[String]) -> bool {
         "COPYCLIP" => edit::act("copy"), "CUTCLIP" => edit::act("cut"), "PASTE" => edit::act("paste"), "ERASE" => edit::act("del"),
         "PASTEINPLACE" => draw::paste_in_place(),
         "UNDO" => undo(), "REDO" => rec::redo(),
+        "FIT" if fit2::act(s(0)) => {}
         "FIT" => { with(|a| { kan::prop_change(a, |a, k| kan::sty_set(a, k, "fit", json!(s(0)))); kan::draw_prop(a); }); }
         "FITFRAME" => draw::fit_text(), "FITPAGE" => draw::fit_page(s(0)),
         "SNAP" | "GRIDFIT" => snapto::act(s(0)),
@@ -444,7 +445,8 @@ fn hint() {
     let f = if show { find(&cmds(), &t) } else { vec![] };
     cls(&b, "on", !f.is_empty());
     let i = PICK.with(|p| p.get()).min(f.len().min(9).saturating_sub(1));
-    b.set_inner_html(&f.iter().take(9).enumerate().map(|(n, k)| format!(r#"<button type="button" tabindex="-1" data-clc="{}" class="{}"><kbd>{}</kbd><b>{}</b><span>{}</span><em>{}</em></button>"#, k.id, if n == i { "on" } else { "" }, k.keys.join(" "), esc(&k.name), k.id, esc(&k.help))).collect::<String>());
+    if let Some(x) = inp() { for (n, v) in [("role", "combobox".to_string()), ("aria-expanded", (!f.is_empty()).to_string()), ("aria-activedescendant", if f.is_empty() { String::new() } else { format!("clo{}", i) })] { x.set_attribute(n, &v).ok(); } }
+    b.set_inner_html(&f.iter().take(9).enumerate().map(|(n, k)| format!(r#"<button type="button" tabindex="-1" role="option" id="clo{}" aria-selected="{}" data-clc="{}" class="{}"><kbd>{}</kbd><b>{}</b><span>{}</span><em>{}</em></button>"#, n, n == i, k.id, if n == i { "on" } else { "" }, k.keys.join(" "), esc(&k.name), k.id, esc(&k.help))).collect::<String>());
 }
 fn help(on: bool) {
     let d = q("#clHelp").unwrap_or_else(|| {
@@ -505,7 +507,7 @@ pub fn toggle_dock() {
 }
 
 // ───────────────────────── 늘 받을 준비 ─────────────────────────
-fn busy() -> bool { q("#dlg.on, #gdlg.on, #cfm.on, #bdlg.on, .bld.on, #outPop.on, #savePop.on, #loadPop.on, #ctx.on, #stampPop.on, .mn, #mbar.keys, #morePop.on").is_some() }
+fn busy() -> bool { opened(&["dlg", "gdlg", "cfm", "bdlg", "outPop", "savePop", "loadPop", "stampPop", "morePop"], &["bld"]) || !on_body("mn").is_empty() || q("#mbar").map(|b| has(&b, "keys")).unwrap_or(false) }
 fn shown() -> bool { q("#cl").map(|e| he(&e).offset_parent().is_some() || has(&e, "fl") && e.get_bounding_client_rect().width() > 0.0).unwrap_or(false) }
 pub fn focus() {
     if !shown() || busy() || note::on() && q("#clIn").is_none() { return; }
@@ -543,6 +545,12 @@ fn on_key(e: &KeyboardEvent) {
         "F2" => { e.prevent_default(); big(); return; }
         "Escape" => { e.prevent_default(); if running().is_some() { set_val(""); stop(true); } else if !empty { set_val(""); } else { pass(e, "keydown"); } return; }
         "Tab" if !empty && running().is_none() => { e.prevent_default(); if let Some(f) = find(&cmds(), &val()).get(PICK.with(|p| p.get())) { set_val(&f.name); } return; }
+        // 불러온 앞 명령에서 이어서 ↑↓ (맨 끝에서 ↓ = 빈 줄로)
+        "ArrowDown" | "ArrowUp" if !empty && running().is_none() && HIST.with(|h| { let h = h.borrow(); h.0.get(h.1).map(|x| *x == val()).unwrap_or(false) }) => {
+            e.prevent_default();
+            let t = HIST.with(|h| { let mut h = h.borrow_mut(); h.1 = if k == "ArrowUp" { h.1.saturating_sub(1) } else { h.1 + 1 }; h.0.get(h.1).cloned().unwrap_or_default() });
+            set_val(&t); return;
+        }
         "ArrowDown" | "ArrowUp" if !empty && q("#cl .clh.on").is_some() => { e.prevent_default(); let n = qa("#cl .clh button").len(); PICK.with(|p| p.set(if k == "ArrowDown" { (p.get() + 1) % n } else { (p.get() + n - 1) % n })); hint(); return; }
         _ => {}
     }

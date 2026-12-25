@@ -30,7 +30,7 @@ const KEYS: &[(&str, &[&str])] = &[
 ];
 thread_local! { static D: RefCell<Option<Value>> = const { RefCell::new(None) }; static G: Cell<&'static str> = const { Cell::new("없음") }; }
 
-fn fresh() -> Value { json!({"ws": w::WS[0], "w": W0, "float": null, "fold": {}, "pin": [], "order": {}, "more": false, "mine": {}}) }
+fn fresh() -> Value { json!({"ws": w::WS[0], "w": W0, "float": null, "fold": {}, "pin": [], "order": {}, "more": false, "low": true, "split": dsplit::SHARE, "mine": {}}) }
 /// 적어 둔 것 가운데 꼴이 맞는 것만 받음 (깨진 값은 처음 값으로)
 fn clean(v: &Value) -> Value {
     let mut d = fresh();
@@ -40,6 +40,8 @@ fn clean(v: &Value) -> Value {
     for k in ["fold", "order", "mine"] { if v[k].is_object() { d[k] = v[k].clone(); } }
     if v["pin"].is_array() { d["pin"] = v["pin"].clone(); }
     if let Some(b) = v["more"].as_bool() { d["more"] = json!(b); }
+    if let Some(b) = v["low"].as_bool() { d["low"] = json!(b); }
+    if let Some(x) = v["split"].as_f64().filter(|x| x.is_finite()) { d["split"] = json!(x.clamp(0.1, 0.9)); }
     d
 }
 fn st<R>(f: impl FnOnce(&mut Value) -> R) -> R {
@@ -54,6 +56,12 @@ pub fn ws_name() -> String { st(|d| sv(&d["ws"])) }
 pub fn width() -> f64 { st(|d| d["w"].as_f64().unwrap_or(W0)) * uiz() }
 /// 패널을 떼어 놓았는지
 pub fn is_float() -> bool { st(|d| d["float"].is_array()) }
+/// 아래 영역(레이어)을 펴 두었는지 · 차지하는 몫 (dsplit.rs)
+pub fn low() -> (bool, f64) { st(|d| (d["low"].as_bool().unwrap_or(true), d["split"].as_f64().unwrap_or(dsplit::SHARE))) }
+pub fn set_low(open: Option<bool>, share: Option<f64>, save: bool) {
+    st(|d| { if let Some(o) = open { d["low"] = json!(o); } if let Some(s) = share { d["split"] = json!((s * 1000.0).round() / 1000.0); } });
+    if save { keep(); }
+}
 /// 「내 것」 이름들
 pub fn mine_names() -> Vec<String> { st(|d| d["mine"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default()) }
 
@@ -321,6 +329,7 @@ fn lay_out() {
     }
     if let Some(t) = q("#dkbar [data-dkw] span") { t.set_text_content(Some(&name)); }
     if let Some(t) = q("#dkbar [data-dkf]") { let l = if fl.is_array() { w::DOCK } else { w::FLOAT }; t.remove_attribute("data-tip").ok(); t.set_attribute("title", l).ok(); t.set_attribute("aria-label", l).ok(); }
+    dsplit::lay_out();
     with(|a| edit::update_ftb(a));
 }
 enum Mv { Edge(f64, f64), Pane(f64, f64), Sec(String, bool) }
@@ -384,7 +393,6 @@ fn click(e: &MouseEvent) {
     if let Some(m) = q("#dkMenu") {
         if let Some(x) = closest(&t, "[data-dkx]") { let n = data(&x, "dkx"); st(|d| { if let Some(o) = d["mine"].as_object_mut() { o.remove(&n); } if sv(&d["ws"]) == n { d["ws"] = json!(w::WS[0]); } }); keep(); lay_out(); m.remove(); toast(&w::ws_gone(&n)); return; }
         if let Some(x) = closest(&t, "#dkMenu [data-dka]") { let n = data(&x, "dka"); m.remove(); act(&n); return; }
-        if closest(&t, "#dkbar [data-dkw]").is_none() { m.remove(); }
     }
     let Some(b) = closest(&t, "#side button") else { return };
     let at = |n: &str| b.get_attribute(n);
@@ -407,6 +415,7 @@ pub fn wire() {
     let _ = side.insert_before(&bar, side.first_child().as_ref());
     let e = create("div", ""); e.set_id("dkEdge"); e.set_attribute("title", w::EDGE).ok(); body.append_child(&e).ok();
     cls(&body, "dk", true);
+    dsplit::wire(&side);
     lay_out();
     hub::cap::<PointerEvent>("pointerdown", |e| down(&e));
     hub::cap::<PointerEvent>("pointermove", |e| moving(&e));
@@ -429,7 +438,7 @@ mod tests {
     }
     #[test] fn broken_settings() {
         let d = clean(&json!({"w": 9999, "float": "x", "fold": 3, "pin": {}, "mine": {"가": {}}}));
-        assert_eq!(d["w"], 480.0); assert!(d["float"].is_null()); assert!(d["fold"].is_object()); assert!(d["pin"].is_array()); assert!(d["mine"]["가"].is_object());
+        assert_eq!(d["w"], 480.0); assert!(d["float"].is_null()); assert!(d["fold"].is_object()); assert!(d["pin"].is_array()); assert_eq!(d["low"], true); assert!(d["mine"]["가"].is_object());
         assert_eq!(clean(&Value::Null), fresh());
     }
 }

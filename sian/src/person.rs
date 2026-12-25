@@ -76,7 +76,7 @@ fn walk(n: &web_sys::Node, kn: &BTreeMap<String, String>) {
                     sp.set_attribute("data-pk", &k).ok();
                     let v = kn.get(&k).cloned().unwrap_or_default();
                     if v.is_empty() { cls(&sp, "pv0", true); sp.set_text_content(Some(&format!("{{{}}}", k))); sp.set_attribute("title", &format!("인적사항 「{}」이 비어 있음 — 통합정보에서 채우면 여기 들어감 (출력에는 안 나옴)", k)).ok(); }
-                    else { sp.set_text_content(Some(&v)); sp.set_attribute("title", &format!("인적사항 {{{}}} — 통합정보에서 고치면 모든 쪽이 함께 바뀜", k)).ok(); }
+                    else { sp.set_text_content(Some(&v)); sp.set_attribute("title", &format!("인적사항 {{{}}} — 통합정보에서 고치면 모든 페이지가 함께 바뀜", k)).ok(); }
                     sp.into()
                 }
             };
@@ -86,6 +86,7 @@ fn walk(n: &web_sys::Node, kn: &BTreeMap<String, String>) {
         return;
     }
     if n.node_type() != 1 { return; }
+    if !n.text_content().map(|t| t.contains('{')).unwrap_or(false) { return; } // 자리표가 없는 곳은 들여다보지 않음
     if let Some(el) = n.dyn_ref::<Element>() { if skip(el) { return; } }
     let kids = n.child_nodes();
     let list: Vec<web_sys::Node> = (0..kids.length()).filter_map(|i| kids.item(i)).collect();
@@ -103,8 +104,13 @@ pub fn paint_all() {
         if sp.text_content().unwrap_or_default() != want { sp.set_text_content(Some(&want)); }
         if has(&sp, "pv0") != v.is_empty() { cls(&sp, "pv0", v.is_empty()); }
     }
-    if !kn.is_empty() { if let Some(p) = q("#pages") { walk(&p.into(), &kn); } }
+    if !kn.is_empty() { for e in lazy::seen() { walk(&e.into(), &kn); } }
     OBS.with(|o| { if let Some(o) = o.borrow().as_ref() { let _ = o.take_records(); } });
+}
+/// 방금 채운 페이지에 바로 (내보내기가 이어서 읽음)
+pub fn paint_in(l: &[Element]) {
+    let kn = known(&info::set_now());
+    if !kn.is_empty() { for e in l { walk(&e.clone().into(), &kn); } }
 }
 fn schedule() {
     if PENDING.with(|p| std::mem::replace(&mut *p.borrow_mut(), true)) { return; }
@@ -140,7 +146,7 @@ fn bar_html() -> String {
     let mut h = String::from(r#"<button class="pinsB" title="커서 자리에 {키}를 넣으면, 쪽에는 통합정보 인적사항 값이 보입니다">인적사항 넣기 ▾</button><div class="pinsL">"#);
     for (k, n, hid) in &its { if !hid { h += &row(k, n); } }
     if its.iter().any(|x| x.2) {
-        h += r#"<div class="pih">이 판에서 안 씀</div>"#;
+        h += r#"<div class="pih">이 문서에서 안 씀</div>"#;
         for (k, n, hid) in &its { if *hid { h += &row(k, n); } }
     }
     if its.is_empty() { h += r#"<div class="pih">통합정보 「인적사항」에 항목이 없습니다</div>"#; }

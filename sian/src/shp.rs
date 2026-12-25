@@ -61,7 +61,7 @@ pub fn mutate(a: &mut App, k: &str, f: impl FnOnce(&Document, &Element) -> bool)
     if let Some(d) = a.s.dat.get_mut(k) { d["svg"] = json!(s); pool::pack(d); }
     true
 }
-pub(super) fn commit(a: &mut App) { a.render_all(); a.save(); kan::draw_prop(a); }
+pub(super) fn commit(a: &mut App) { a.commit(); kan::draw_prop(a); }
 pub(super) fn locked(a: &App, k: &str, text: bool) -> bool {
     let l = hub::lock_of(&a.s, k, a.page_of(k));
     if l == "자유" || (text && l == "글만") { return false; }
@@ -88,7 +88,7 @@ fn set_text(k: &str, i: usize, t: &str) {
         let cur = nth(k, i).and_then(|e| e.text_content()).unwrap_or_default();
         if cur == t { return; }
         a.snap();
-        if mutate(a, k, |_, r| all(r).get(i).map(|e| { e.set_text_content(Some(t)); true }).unwrap_or(false)) { a.render_all(); a.save(); } else { a.undo.pop(); }
+        if mutate(a, k, |_, r| all(r).get(i).map(|e| { e.set_text_content(Some(t)); true }).unwrap_or(false)) { a.commit(); } else { a.undo.pop(); }
     });
 }
 
@@ -181,10 +181,10 @@ fn put_verts(e: &Element, p: &[[f64; 2]], vi: usize) {
 
 // ───── 화면 표시 (고른 것 테두리 · 꼭짓점 · 그리는 중) ─────
 pub fn after(a: &App) {
-    for o in qa(".shpov") { o.remove(); }
+    for o in by_class("shpov") { o.remove(); }
     let Some(e) = ED.with(|e| e.borrow().clone()) else { return };
     if !a.live(&e.k) || !a.s.dat.get(&e.k).map(v2614::is_shape).unwrap_or(false) || a.mode == Mode::View { stop(); return; }
-    for b in qa(".blk.shped") { if data(&b, "k") != e.k { cls(&b, "shped", false); } }
+    for b in by_class("shped") { if data(&b, "k") != e.k { cls(&b, "shped", false); } }
     let (Some(b), Some(root)) = (blk(&e.k), root_of(&e.k)) else { return };
     cls(&b, "shped", true);
     let Some(rm) = ctm(&root) else { return };
@@ -223,8 +223,8 @@ pub fn start(k: &str) {
 pub fn stop() {
     ED.with(|e| *e.borrow_mut() = None); DR.with(|d| *d.borrow_mut() = None);
     if let Some(b) = doc().body() { cls(&b, "shping", false); cls(&b, "shpdraw", false); }
-    for b in qa(".blk.shped") { cls(&b, "shped", false); }
-    for o in qa(".shpov") { o.remove(); }
+    for b in by_class("shped") { cls(&b, "shped", false); }
+    for o in by_class("shpov") { o.remove(); }
 }
 pub fn set_tool(t: &str) {
     ed(|e| { e.tool = if e.tool == t { String::new() } else { t.into() }; e.pts.clear(); });
@@ -481,7 +481,7 @@ pub fn wire() {
         if closest(&t, "#shpIn").is_some() { return; }
         close_input(true);
         let Some(k) = on() else { return };
-        if closest(&t, "header, #side, #ftb, #ctx, .pop, #dlg").is_some() || e.button() != 0 { return; }
+        if closest(&t, "header, #side, #ftb, .pop, #dlg").is_some() || e.button() != 0 { return; }
         let (x, y) = (e.client_x() as f64, e.client_y() as f64);
         let Some(root) = root_of(&k) else { return };
         let tool = ed(|d| d.tool.clone()).unwrap_or_default();

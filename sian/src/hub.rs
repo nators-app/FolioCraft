@@ -22,10 +22,10 @@ pub fn cap<E: JsCast + wasm_bindgen::convert::FromWasmAbi + 'static>(ev: &str, f
 /// 배치표(P-002가 다시 만든 것)에 남은 서식 있는 글 · 머리 칸 · 잠금 → 처음 값
 pub fn init(plan: &Value) {
     let (mut rt, mut hd, mut lock) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
-    for (pi, pg) in plan["쪽"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+    for (pi, pg) in plan["쪽"].as_array().into_iter().flatten().enumerate() {
         if pg["머리"].is_object() { hd.insert(pi.to_string(), pg["머리"].clone()); }
         if let Some(l) = pg["잠금"].as_str().filter(|l| LOCKS[1..].contains(l)) { lock.insert(format!("p{}", pi), l.to_string()); }
-        for (bi, b) in pg["블록"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+        for (bi, b) in pg["블록"].as_array().into_iter().flatten().enumerate() {
             let k = format!("{}_{}", pi, bi);
             if b["서식글"].is_array() { rt.insert(k.clone(), b["서식글"].clone()); }
             if let Some(l) = b["잠금"].as_str().filter(|l| LOCKS[1..].contains(l)) { lock.insert(k, l.to_string()); }
@@ -34,6 +34,7 @@ pub fn init(plan: &Value) {
     ORIG.with(|o| *o.borrow_mut() = (rt, hd, lock));
     style::init(plan);
 }
+pub fn orig_hd() -> BTreeMap<String, Value> { ORIG.with(|o| o.borrow().1.clone()) }
 pub fn orig() -> Orig { ORIG.with(|o| o.borrow().clone()) }
 /// 서식 있는 글 · 잠금이 처음과 다르면 손본 칸
 pub fn edited(a: &App, k: &str) -> bool {
@@ -62,12 +63,13 @@ pub fn set_lock(a: &mut App, target: &str, lv: &str) {
 
 /// 다 그린 뒤 한 번에 (render_all 끝)
 pub fn after_render(a: &App) {
-    rule::remember(a); bundle::renumber(); // v2.6.4 쪽번호 (머리 틀의 번호 칸이 씀)
-    if doc().active_element().map(|e| e.closest("#ruleEd").ok().flatten().is_none()).unwrap_or(true) { rule::draw_with(a); }
+    rule::remember(a); let doc_wide = !lazy::filling() && !super::only_some(); // 칸만 바뀌었으면 번호 · 규칙 · 색은 그대로
+    if doc_wide { bundle::renumber(); } // v2.6.4 쪽번호 (머리 틀의 번호 칸이 씀)
+    if doc_wide && doc().active_element().map(|e| e.closest("#ruleEd").ok().flatten().is_none()).unwrap_or(true) { rule::draw_with(a); }
     hd::apply(a);
-    pal::apply_at(a.cur); // v2.6.13 색 프리셋
+    if doc_wide || !lazy::filling() && pal::moved(a.cur) { pal::apply_at(a.cur); } // v2.6.13 색 프리셋
     rt::apply(a);
-    for el in qa(".blk[data-k]") {
+    for el in lazy::passed().iter().flat_map(|s| qa_in(s, ".blk[data-k]")) {
         let k = data(&el, "k");
         let lv = lock_of(&a.s, &k, a.page_of(&k));
         let ic = el.query_selector(":scope > .lkic").ok().flatten();
@@ -108,7 +110,7 @@ fn add_buttons() {
     }
     if let Some(o) = q("#bOut") {
         if q("#bChk").is_none() {
-            let b = create("button", ""); b.set_id("bChk"); b.set_text_content(Some("검사")); b.set_attribute("title", "글 넘침 · 판 밖 · 겹침 · 작은 글자 · 빈 칸을 찾아 목록으로").ok();
+            let b = create("button", ""); b.set_id("bChk"); b.set_text_content(Some("검사")); b.set_attribute("title", "글 넘침 · 페이지 밖 · 겹침 · 작은 글자 · 빈 칸을 찾아 목록으로").ok();
             if let Some(p) = o.parent_node() { p.insert_before(&b, Some(&o)).ok(); }
             listen::<MouseEvent>(&b, "click", None, |_| chk::toggle());
         }
@@ -192,7 +194,7 @@ pub fn lock_rows(a: &App, k: &str) -> String {
     let p = a.page_of(k);
     let mut h = String::from(r#"<div class="kp-sec">잠금 <small>잠김 = 못 고침 · 글만 = 글만 고침</small></div>"#);
     h += &lock_html(&a.s, k, "이 칸");
-    if p != usize::MAX { h += &lock_html(&a.s, &format!("p{}", p), &format!("{}쪽 전체", p + 1)); }
+    if p != usize::MAX { h += &lock_html(&a.s, &format!("p{}", p), &format!("{}페이지 전체", p + 1)); }
     h
 }
 fn wire_panel() {

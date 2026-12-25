@@ -42,6 +42,11 @@ pub fn enter(a: &mut App, k: &str) -> bool {
     toast(w::GP_IN);
     true
 }
+/// 레이어 창에서 그룹 안의 칸 하나를 고를 때: 알림 없이 그룹 안으로 (화면에서 끌어도 그 칸만 움직이게)
+pub fn step_in(a: &mut App, k: &str) {
+    if members(a, k).is_empty() { out(); } else if !inside(a, k) { let g = name_of(a, k).unwrap_or_default(); IN.with(|i| *i.borrow_mut() = Some((a.page_of(k), g))); }
+    multi::clear(); a.select(k); multi::marks(a);
+}
 /// Esc: 그룹 밖으로 — 그룹 전체가 골라진 채로
 pub fn leave() -> bool {
     with(|a| {
@@ -51,14 +56,15 @@ pub fn leave() -> bool {
         true
     }).unwrap_or(false)
 }
-/// 들어가 있는 그룹 칸 표시
+// 들어가 있는 그룹 칸 표시
+thread_local! { /** 그룹 표시를 붙인 요소 */ static MARKED: RefCell<Vec<Element>> = const { RefCell::new(Vec::new()) }; }
 pub fn marks(a: &App) {
-    for e in qa(".blk.gin, .blk.gpd") { cls(&e, "gin", false); cls(&e, "gpd", false); }
+    for e in MARKED.with(|x| std::mem::take(&mut *x.borrow_mut())) { cls(&e, "gin", false); cls(&e, "gpd", false); }
     let mut m: BTreeMap<(usize, String), Vec<&String>> = BTreeMap::new();
     for (k, s) in &a.s.sty { if let Some(g) = s["gp"].as_str().filter(|g| !g.is_empty() && a.live(k)) { m.entry((a.page_of(k), g.to_string())).or_default().push(k); } }
     for (key, ks) in m.iter().filter(|(_, v)| v.len() > 1) {
         let on = IN.with(|i| i.borrow().as_ref() == Some(key));
-        for k in ks { if let Some(e) = blk(k) { cls(&e, if on { "gin" } else { "gpd" }, true); } }
+        for k in ks { if let Some(e) = blk(k) { cls(&e, if on { "gin" } else { "gpd" }, true); MARKED.with(|x| x.borrow_mut().push(e)); } }
     }
 }
 
@@ -91,7 +97,7 @@ pub fn group() {
         let g = fresh_name(a);
         for k in &ks { set_name(a, k, Some(&g)); }
         out();
-        a.render_all(); a.save(); pick(a, &ks[ks.len() - 1]);
+        a.commit(); pick(a, &ks[ks.len() - 1]);
         toast(&w::gp_done(ks.len()));
     });
 }
@@ -107,7 +113,7 @@ pub fn ungroup() {
         for k in &all { set_name(a, k, None); }
         out();
         let last = a.sel.clone().unwrap_or_else(|| all[0].clone());
-        a.render_all(); a.save(); multi::set_in(a, all.clone(), &last);
+        a.commit(); multi::set_in(a, all.clone(), &last);
         toast(&w::gp_off(all.len()));
     });
 }
@@ -147,7 +153,7 @@ fn save() {
             let g = fresh_name(a);
             for k in &ks { set_name(a, k, Some(&g)); }
             out();
-            a.render_all(); a.save(); pick(a, &ks[ks.len() - 1]);
+            a.commit(); pick(a, &ks[ks.len() - 1]);
         }
         kan::show_mine(a);
         toast(&w::reg_done(&name, again));

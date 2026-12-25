@@ -24,6 +24,8 @@ pub fn maybe() {
         let p: usize = w.query_selector(".sheet[data-p]").ok().flatten().map(|s| data(&s, "p")).and_then(|s| s.parse().ok()).unwrap_or(usize::MAX);
         cls(&w, "prtoff", !keep.contains(&p));
     }
+    let sheets: Vec<Element> = qa(".pwrap:not(.prtoff) .sheet[data-p]");
+    if let Some(m) = with(|a| pdfx::plan(a, &sheets)) { for s in &sheets { pdfx::dress(s, data(s, "p").parse().unwrap_or(usize::MAX), &m); } }
     let st = q("#prtPage").unwrap_or_else(|| { let s = create("style", ""); s.set_id("prtPage"); q("head").unwrap().append_child(&s).ok(); s });
     let (w, hh) = (if w > 0.0 { w } else { 297.0 }, if hh > 0.0 { hh } else { 210.0 });
     st.set_text_content(Some(&format!("@page{{size:{}mm {}mm;margin:0}}\nbody.prt .sheet{{width:{}mm!important;height:{}mm!important}}", w, hh, w, hh)));

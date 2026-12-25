@@ -35,7 +35,7 @@ body.v2610 header.top #morePop>.tg+.tg{border-top:1px solid var(--line)}
 .mn{position:fixed;z-index:160;zoom:var(--uiz,1);box-sizing:border-box;min-width:208px;max-width:calc(100vw/var(--uiz,1) - 12px);background:var(--sf);border:1px solid var(--line2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:4px 0;overflow-y:auto;overscroll-behavior:contain;user-select:none;scrollbar-width:thin}
 .mi{display:flex;align-items:center;min-height:27px;padding:0 12px 0 8px;font-size:12.5px;color:var(--t1);cursor:default;white-space:nowrap}
 .mi .mk{flex:none;width:22px;display:flex;align-items:center;color:var(--t3)}.mi .mk svg.ic{width:15px;height:15px}
-.mi .ck{color:var(--acc);display:flex}.mi .ck svg.ic{stroke-width:2.4}.mi .dot{display:block;width:6px;height:6px;margin-left:4px;border-radius:50%;background:var(--acc)}
+.mi .ck{color:var(--acc);display:flex}.mi .ck svg.ic{stroke-width:2.4}.mi .dot{display:block;min-width:0;width:6px;height:6px;margin:0 0 0 4px;padding:0;border-radius:50%;background:var(--acc)}
 .mi .nm{flex:1 1 auto;padding-right:28px;overflow:hidden;text-overflow:ellipsis}
 .mi kbd{flex:none;font:11px ui-monospace,Consolas,monospace;color:var(--t3);background:none;border:0;box-shadow:none;padding:0}
 .mi .ar{flex:none;margin-right:-4px;color:var(--t3)}.mi .ar svg.ic{width:13px;height:13px;stroke-width:2}
@@ -58,3 +58,51 @@ body.v2610 header.top #morePop>.tg+.tg{border-top:1px solid var(--line)}
 @media (max-width:760px){#howDlg .howb:has(.hown){display:block}#howDlg .hown{display:none}}
 @media print{.mn,#mbar,#howDlg{display:none!important}}
 body.prt .mn,body.prt #howDlg{display:none!important}
+/* v2.6.28 데이터 지도 · 기억 창 */
+.bld .dmw{width:min(960px,95vw);background:var(--sf);color:var(--t1);line-height:1.55}
+.dmw #dmQ{font:inherit;border:1px solid var(--line2);background:var(--sf);color:var(--t1);border-radius:6px;padding:5px 9px;width:240px}
+.dmw textarea,.dmw .brow input,.dmw .brow select{background:var(--sf);color:var(--t1)}.dmw textarea{flex:1;font:inherit;border:1px solid var(--line2);border-radius:5px;padding:4px 6px}
+.dmw .dmsum{font-weight:600;margin:4px 0}.dmw summary{font-weight:600;cursor:pointer;padding:6px 0}.dmw details{border-top:1px solid var(--line)}
+.dmw .dml{max-height:38vh;overflow:auto}.dmw .dmr{border-bottom:1px solid var(--line);padding:4px 2px;overflow-wrap:anywhere}.dmw [data-go]{cursor:pointer}.dmw .dmr[data-go]:hover{background:var(--sf2)}
+.dmw .chip{font:inherit;font-size:11.5px;border:1px solid var(--line);background:var(--sf2);color:var(--t1);border-radius:12px;padding:1px 8px}.dmw button.chip{cursor:pointer}.dmw .chip.cur{border-color:var(--acc);background:var(--acc-s)}
+.dmw .sm{background:var(--sf);color:var(--t1)}.dmw .met{white-space:pre-wrap}
+@media print{#dmapDlg,#memoDlg{display:none!important}}
+body.prt #dmapDlg,body.prt #memoDlg{display:none!important}
+/* 오른쪽 클릭 메뉴: 누른 영역의 이름 · 색, 열려 있는 동안 그 영역의 테두리 (색은 PAS_메뉴표.txt) */
+.cx0,.cxz{--zc:var(--zl)}body.dark .cx0{--zc:var(--zd)}
+.cx0{border-top:3px solid var(--zc)}
+.mh{display:flex;align-items:center;gap:7px;padding:4px 14px 6px 12px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:12px;color:var(--t1);white-space:nowrap}
+.mh i{flex:none;width:9px;height:9px;border-radius:3px;background:var(--zc)}.mh b{color:var(--zc);font-weight:700}.mh small{color:var(--t3);font-size:11.5px}
+.cxz{position:absolute;z-index:70;box-sizing:border-box;pointer-events:none;border:.5mm solid var(--zc);border-radius:.6mm;background:color-mix(in srgb,var(--zc) 7%,transparent)}
+/* 알림 글은 (사라진 뒤에도 그 자리에 남아) 밑의 메뉴 · 페이지를 못 누르게 하던 것 */
+.toast:not(.on){pointer-events:none}
+/* 꼬리말 편집: 머리말 편집과 같은 모습 */
+@media screen{
+body.ftedit:not(.prt) .sheet>:not(.ft14):not(.foot):not(.ftmark):not(.cxz){opacity:.22;pointer-events:none}
+body.ftedit .ft14,body.ftedit .foot{outline:.25mm dashed #2463D6;outline-offset:1mm;cursor:pointer}
+.hdmark.ftmark{top:auto;bottom:2mm;right:2mm;background:#2463D6}
+.ft14 .ftin{outline:.3mm solid #2463D6;background:rgba(255,255,255,.9);cursor:text;min-width:20mm;display:inline-block}
+}
+body.handon,body.handon *{cursor:grabbing!important;user-select:none!important}
+@media print{.cxz,.ftmark{display:none!important}}
+body.prt .cxz,body.prt .ftmark{display:none!important}
+/* 키보드로 다닐 때 지금 자리 */
+:where(button,summary,a,select,input,[tabindex="0"],[data-kb]):focus-visible{outline:2px solid var(--acc,#2E6E79);outline-offset:1px}
+.bld :is(.ld,.pcr,.pr,.fdi,[data-clc],[data-go],[data-how]):focus-visible,.pop :is(.ld,li):focus-visible,#side .sw:focus-visible{outline:2px solid var(--acc,#2E6E79)!important;outline-offset:-2px}#side .sw:focus-visible{outline-offset:1px}
+#kbLive{position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+.howk kbd{order:2}.kset{order:1;flex:none;border:1px solid var(--line2);background:none;color:var(--t2);border-radius:4px;font-size:11px;padding:0 6px;cursor:pointer;opacity:0}.howk>div:hover .kset,.kset:focus-visible,.kset.my,.kset.rec,.kset[data-ks0]{opacity:1}.kset.rec{background:var(--acc,#2E6E79);color:#fff}.pec:focus-visible,.pegh:focus-visible,#peEd tr:focus-visible{outline:2px solid var(--acc,#2E6E79);outline-offset:-2px}#unDlg .bwin{width:min(520px,92vw)}#unDlg .unr{display:flex;gap:10px;padding:6px 10px;border-bottom:1px solid var(--line);cursor:pointer}#unDlg .unr:hover{background:var(--sf2)}#unDlg .unr b{min-width:52px;color:var(--t3);font-weight:400}#unDlg .unr:focus-visible{outline:2px solid var(--acc,#2E6E79);outline-offset:-2px}
+#howDlg #howK,#howDlg #howF{width:240px}
+@media print{#kbLive{display:none!important}}
+/* 어둡게에서도 보이게 · 꾸밈 없던 기본 입력칸과 단추 (:where라 따로 정한 꼴이 늘 먼저) */
+:where(.bld,.pop,.card0,#palEd,#side) :where(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file])){font:inherit;background:var(--sf);color:var(--t1);border:1px solid var(--line2);border-radius:5px;padding:3px 6px}
+@media screen{body.dark .pcap>span[style]:not(.sheet *){-webkit-text-stroke:1px rgba(255,255,255,.6)}}
+.pmrow.turnr .sdbtn{flex:0 0 34px!important;width:34px!important;min-width:34px!important}
+#side .pcopen{font:inherit;font-size:11.5px;border:1px solid var(--line2);background:var(--sf);color:var(--t1);border-radius:6px;padding:4px 10px;cursor:pointer}#side .pcopen:hover{border-color:var(--acc)}
+#outPop select{background:var(--sf);color:var(--t1)}
+table.setT tr>*:nth-child(6){width:58px}table.setT tr>*:nth-child(7){width:62px}
+table.setT.pinfoT tr>*:nth-child(1){width:52px}table.setT.pinfoT tr>*:nth-child(2){width:84px}table.setT.pinfoT tr>*:nth-child(3){width:34%}table.setT.pinfoT tr>*:nth-child(4){width:auto}table.setT.pinfoT tr>*:nth-child(5){width:20%}
+table.setT.pinfoT .pI{width:100%!important;min-width:0!important;box-sizing:border-box}
+
+/* 인쇄 · PDF: 고정 자리 알림이 있으면 빈 페이지가 한 장 더 나옴 (Ctrl+P) */
+@media print{.toast{display:none!important}}

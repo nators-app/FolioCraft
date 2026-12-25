@@ -33,6 +33,7 @@ pub fn view_html(a: &App, k: &str) -> String {
         let pc = |b: f64, i: f64, o: f64| if (b - i).abs() < 0.05 { None } else { Some((b / 2.0 - o * i) / (b - i) * 100.0) };
         let f = |lab: &str, id: &str, x: Option<f64>| format!(r#"<label class="pf2">{}<input type="number" step="1" data-vw="{}" value="{}"{}><i>%</i></label>"#, lab, id, x.map(|v| format!("{:.0}", v.round() + 0.0)).unwrap_or_default(), if x.is_none() { r#" disabled placeholder="꽉 참""# } else { "" });
         h += &turn::btns(v.r);
+        h += &fit2::btns();
         h += &format!(r#"<div class="pg2 vw3" title="{}">{}{}{}</div>"#, w::VW_TIP, f(w::VW_Z, "z", Some(v.z * 100.0)), f(w::VW_X, "x", pc(bw, iw, v.ox)), f(w::VW_Y, "y", pc(bh, ih, v.oy)));
     }
     if a.s.img.get(k) != a.orig_img.get(k) && a.orig_img.get(k).map(|x| x.is_some()).unwrap_or(false) { h += &format!(r#"<div class="pg2"><button class="sdbtn" data-vwo title="{}">{}{}</button></div>"#, w::VW_ORIG_TIP, look::svg("undo"), w::VW_ORIG); }

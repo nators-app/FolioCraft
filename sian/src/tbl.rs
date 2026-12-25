@@ -308,18 +308,55 @@ pub fn leave_raw() {
     with(|a| redraw(a, &k));
 }
 
-fn close_menu() { if let Some(m) = q("#tctx") { cls(&m, "on", false); } }
-pub fn open_menu(x: f64, y: f64, items: &[(&str, &str)], k: &str, r: usize, c: usize) {
-    let m = q("#tctx").unwrap_or_else(|| { let e = create("div", ""); e.set_id("tctx"); doc().body().unwrap().append_child(&e).ok(); e });
-    let mut h = String::from(r#"<div class="ch">표</div>"#);
-    for (op, lab) in items { if op.is_empty() { h += r#"<div class="cs"></div>"#; } else { h += &format!(r#"<div class="ci" data-top="{}"><span>{}</span></div>"#, op, lab); } }
-    m.set_inner_html(&h);
-    for (a, v) in [("k", k.to_string()), ("r", r.to_string()), ("c", c.to_string())] { m.set_attribute(&format!("data-{}", a), &v).ok(); }
-    cls(&m, "on", true);
-    let (w, hh) = (win().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1200.0), win().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0));
-    let rc = m.get_bounding_client_rect();
-    css(&m, "left", &format!("{}px", x.min(w - rc.width() - 6.0).max(4.0)));
-    css(&m, "top", &format!("{}px", y.min(hh - rc.height() - 6.0).max(4.0)));
+/// 오른쪽으로 누른 셀과 거기서 할 수 있는 일 (할 일, 이름, 줄 · 열을 바꾸는 일인지)
+#[derive(Clone)]
+pub struct Hit { pub k: String, pub r: usize, pub c: usize, pub ops: Vec<(&'static str, &'static str, bool)> }
+const LINES: [(&str, &str, bool); 3] = [("r^", "위에 줄 넣기", true), ("rv", "아래에 줄 넣기", true), ("r-", "이 줄 빼기", true)];
+const PAINT: (&str, &str, bool) = ("paint", "이 셀 색 칠하기 (Shift+누르기 · 끌기로 여러 셀)", false);
+const RAWT: (&str, &str, bool) = ("raw", "원래 표 고치기 (줄 · 열 · 칸)", false);
+pub fn hit(t: &Option<web_sys::EventTarget>) -> Option<Hit> {
+    let el = closest(t, ".blk[data-k]")?;
+    let k = data(&el, "k");
+    let inside_tbl = closest(t, ".dat td, .dat th, .mx, .toc, .dl").is_some();
+    if !inside_tbl || closest(t, "[contenteditable=\"true\"]").is_some() { return None; }
+    let gridish = with(|a| a.s.dat.get(&k).map(|d| { let kd = sv(&d["종류"]); if is_flat(&kd) || raw_on(&k) { 2 } else if RAWK.contains(&kd.as_str()) { 1 } else { 0 } }).unwrap_or(if has(&el, "hasdat") { 0 } else { 3 })).unwrap_or(0);
+    let (r, c, ops) = match gridish {
+        0 => return None,
+        2 => {
+            let td = closest(t, "[data-r][data-c]");
+            let (r, c) = td.map(|d| (data(&d, "r").parse().unwrap_or(0), data(&d, "c").parse().unwrap_or(0))).unwrap_or((0, 0));
+            let mut v = vec![("edit", "이 칸 고치기", false), PAINT]; v.extend(LINES);
+            v.extend([("c<", "왼쪽에 열 넣기", true), ("c>", "오른쪽에 열 넣기", true), ("c-", "이 열 빼기", true)]);
+            (r, c, v)
+        }
+        1 => {
+            // 개요 표(항목 · 내용)는 머리 줄을 그리지 않으므로 그린 줄 번호 + 1 = 표의 줄
+            let ovw = with(|a| a.s.dat.get(&k).map(|d| sv(&d["종류"]) == "개요").unwrap_or(false)).unwrap_or(false);
+            // v2.6.13: 칸에 원래 표 줄 번호(data-sr)가 있으면 그것 — 빈 줄이 있어도 맞음
+            let sr = closest(t, "[data-sr]").and_then(|x| data(&x, "sr").parse::<usize>().ok());
+            let r = sr.or_else(|| closest(t, "tr").map(|tr| { let mut i = 1usize; let mut p = tr.previous_element_sibling(); while let Some(x) = p { i += 1; p = x.previous_element_sibling(); } i }));
+            match (ovw, r) {
+                (true, Some(r)) => { let c = closest(t, "[data-sc]").and_then(|x| data(&x, "sc").parse::<usize>().ok()).unwrap_or(1); let mut v = vec![PAINT, RAWT]; v.extend(LINES); (r, c, v) }
+                _ => (0, 0, vec![RAWT]),
+            }
+        }
+        _ => (0, 0, vec![("conv", "표로 바꿔 칸마다 고치기", false)]),
+    };
+    Some(Hit { k, r, c, ops })
+}
+/// 셀에 할 일 하나 (오른쪽 클릭 메뉴 · 메뉴바 「표」)
+pub fn do_op(op: &str, k: &str, r: usize, c: usize) {
+    if is_locked(k) { toast("잠긴 칸이라 고칠 수 없습니다"); return; }
+    match op {
+        "edit" => begin(k, r, c),
+        "raw" | "conv" => start_edit(k),
+        "paint" => { let ovw = with(|a| a.s.dat.get(k).map(|d| sv(&d["종류"]) == "개요").unwrap_or(false)).unwrap_or(false); super::cell::pick(k, ovw, r, c); }
+        _ => {
+            with(|a| rowcol(a, k, op, r, c));
+            // 새 줄은 비어 있어 안 보일 수 있으니 바로 그 줄 「항목」 칸을 고치게
+            if op == "r^" || op == "rv" { let at = if op == "r^" { r } else { r + 1 }; let k2 = k.to_string(); spawn_local(async move { begin_new_row(&k2, at); }); }
+        }
+    }
 }
 fn begin_new_row(k: &str, r: usize) {
     with(|a| { if let Some(d) = a.s.dat.get(k).cloned() { if RAWK.contains(&sv(&d["종류"]).as_str()) && !raw_on(k) { RAW.with(|x| *x.borrow_mut() = Some(k.to_string())); redraw(a, k); } } });
@@ -364,7 +401,9 @@ pub fn wire() {
         }
         if super::edfix::ime_wait(&e, &t) { return; } // 03-13
         let key = e.key();
-        if !(key == "Tab" || key == "Enter" || key == "Escape") || (key == "Enter" && e.shift_key()) { return; }
+        // 한 줄짜리 셀에서는 위 · 아래 화살표로 위아래 셀
+        let arrow = matches!(key.as_str(), "ArrowUp" | "ArrowDown") && !e.shift_key() && !e.ctrl_key() && !e.alt_key() && !he(&t).inner_text().trim_end_matches('\n').contains('\n');
+        if !(arrow || key == "Tab" || key == "Enter" || key == "Escape") || (key == "Enter" && e.shift_key()) { return; }
         e.prevent_default(); e.stop_propagation();
         let Some(el) = t.closest(".blk[data-k]").ok().flatten() else { return };
         let k = data(&el, "k");
@@ -372,7 +411,10 @@ pub fn wire() {
         let (nr, nc) = with(|a| a.s.dat.get(&k).and_then(grid_of).map(|g| { let g = pad(g); (g.len(), g[0].len()) })).flatten().unwrap_or((1, 1));
         let next = match key.as_str() {
             "Tab" if e.shift_key() => if c > 0 { Some((r, c - 1)) } else if r > 0 { Some((r - 1, nc - 1)) } else { None },
-            "Tab" => if c + 1 < nc { Some((r, c + 1)) } else if r + 1 < nr { Some((r + 1, 0)) } else { None },
+            // 마지막 셀에서 Tab = 새 줄 (그대로 그리는 표만)
+            "Tab" => if c + 1 < nc { Some((r, c + 1)) } else if r + 1 < nr || with(|a| a.s.dat.get(&k).map(|d| is_flat(&sv(&d["종류"]))).unwrap_or(false)).unwrap_or(false) { Some((r + 1, 0)) } else { None },
+            "ArrowUp" => if r > 0 { Some((r - 1, c)) } else { None },
+            "ArrowDown" => if r + 1 < nr { Some((r + 1, c)) } else { None },
             "Enter" => if r + 1 < nr { Some((r + 1, c)) } else { None },
             _ => None,
         };
@@ -400,68 +442,17 @@ pub fn wire() {
                 if ch { a.save(); }
                 rd
             }).unwrap_or(false);
-            if let Some((k2, r2, c2)) = PENDING.with(|p| p.borrow_mut().take()) { begin(&k2, r2, c2); }
+            if let Some((k2, r2, c2)) = PENDING.with(|p| p.borrow_mut().take()) {
+                with(|a| { if a.s.dat.get(&k2).and_then(grid_of).map(|g| r2 >= g.len()).unwrap_or(false) { rowcol(a, &k2, "rv", r2.saturating_sub(1), 0); } });
+                begin(&k2, r2, c2);
+            }
             else if let (true, Some((k2, r2, c2))) = (redrawn, other) { begin(&k2, r2, c2); }
         });
     });
     // 원래 표 고치기 중 바깥을 누르면 끝
     hub::cap::<PointerEvent>("pointerdown", |e| {
-        if closest(&e.target(), "#tctx").is_none() { close_menu(); }
         let Some(k) = RAW.with(|r| r.borrow().clone()) else { return };
         let inside = blk(&k).map(|b| closest(&e.target(), ".blk[data-k]").map(|x| x.is_same_node(Some(&b))).unwrap_or(false)).unwrap_or(false);
-        if !inside && closest(&e.target(), "#side, #tctx, header.top").is_none() { leave_raw(); }
-    });
-    // 오른쪽 클릭 = 줄 · 열
-    hub::cap::<MouseEvent>("contextmenu", |e| {
-        let t = e.target();
-        let Some(el) = closest(&t, ".blk[data-k]") else { return };
-        let k = data(&el, "k");
-        let inside_tbl = closest(&t, ".dat td, .dat th, .mx, .toc, .dl").is_some();
-        if !inside_tbl || closest(&t, "[contenteditable=\"true\"]").is_some() { return; }
-        let gridish = with(|a| a.s.dat.get(&k).map(|d| { let kd = sv(&d["종류"]); if is_flat(&kd) || raw_on(&k) { 2 } else if RAWK.contains(&kd.as_str()) { 1 } else { 0 } }).unwrap_or(if has(&el, "hasdat") { 0 } else { 3 })).unwrap_or(0);
-        if gridish == 0 { return; }
-        e.prevent_default(); e.stop_propagation();
-        let (x, y) = (e.client_x() as f64, e.client_y() as f64);
-        with(|a| { if a.sel.as_deref() != Some(k.as_str()) { if a.mode == Mode::View { a.set_mode(Mode::Blk); } a.select(&k); } });
-        match gridish {
-            2 => {
-                let td = closest(&t, "[data-r][data-c]");
-                let (r, c) = td.map(|d| (data(&d, "r").parse().unwrap_or(0), data(&d, "c").parse().unwrap_or(0))).unwrap_or((0, 0));
-                open_menu(x, y, &[("edit", "이 칸 고치기"), ("paint", "이 셀 색 칠하기 (Shift+누르기 · 끌기로 여러 셀)"), ("", ""), ("r^", "위에 줄 넣기"), ("rv", "아래에 줄 넣기"), ("r-", "이 줄 빼기"), ("", ""), ("c<", "왼쪽에 열 넣기"), ("c>", "오른쪽에 열 넣기"), ("c-", "이 열 빼기")], &k, r, c);
-            }
-            1 => {
-                // 개요 표(항목 · 내용)는 머리 줄을 그리지 않으므로 그린 줄 번호 + 1 = 표의 줄
-                let ovw = with(|a| a.s.dat.get(&k).map(|d| sv(&d["종류"]) == "개요").unwrap_or(false)).unwrap_or(false);
-                let tr = closest(&t, "tr");
-                // v2.6.13: 칸에 원래 표 줄 번호(data-sr)가 있으면 그것 — 빈 줄이 있어도 맞음
-                let sr = closest(&t, "[data-sr]").and_then(|x| data(&x, "sr").parse::<usize>().ok());
-                let r = sr.or_else(|| tr.map(|tr| { let mut i = 1usize; let mut p = tr.previous_element_sibling(); while let Some(x) = p { i += 1; p = x.previous_element_sibling(); } i }));
-                match (ovw, r) {
-                    (true, Some(r)) => { let c = closest(&t, "[data-sc]").and_then(|x| data(&x, "sc").parse::<usize>().ok()).unwrap_or(1); open_menu(x, y, &[("r^", "위에 줄 넣기"), ("rv", "아래에 줄 넣기"), ("r-", "이 줄 빼기"), ("", ""), ("paint", "이 셀 색 칠하기 (Shift+누르기 · 끌기로 여러 셀)"), ("raw", "원래 표 고치기 (줄 · 열 · 칸)")], &k, r, c) }
-                    _ => open_menu(x, y, &[("raw", "원래 표 고치기 (줄 · 열 · 칸)")], &k, 0, 0),
-                }
-            }
-            _ => open_menu(x, y, &[("conv", "표로 바꿔 칸마다 고치기")], &k, 0, 0),
-        }
-    });
-    let body = doc().body().unwrap();
-    let m = create("div", ""); m.set_id("tctx"); body.append_child(&m).ok();
-    listen::<MouseEvent>(&m, "click", None, |e| {
-        let Some(it) = closest(&e.target(), "[data-top]") else { return };
-        let op = data(&it, "top");
-        let Some(m) = q("#tctx") else { return };
-        let (k, r, c) = (data(&m, "k"), data(&m, "r").parse::<usize>().unwrap_or(0), data(&m, "c").parse::<usize>().unwrap_or(0));
-        close_menu();
-        if is_locked(&k) { toast("잠긴 칸이라 고칠 수 없습니다"); return; }
-        match op.as_str() {
-            "edit" => begin(&k, r, c),
-            "raw" | "conv" => start_edit(&k),
-            "paint" => { let ovw = with(|a| a.s.dat.get(&k).map(|d| sv(&d["종류"]) == "개요").unwrap_or(false)).unwrap_or(false); super::cell::pick(&k, ovw, r, c); }
-            _ => {
-                with(|a| rowcol(a, &k, &op, r, c));
-                // 새 줄은 비어 있어 안 보일 수 있으니 바로 그 줄 「항목」 칸을 고치게
-                if op == "r^" || op == "rv" { let at = if op == "r^" { r } else { r + 1 }; let k2 = k.clone(); spawn_local(async move { begin_new_row(&k2, at); }); }
-            }
-        }
+        if !inside && closest(&e.target(), "#side, header.top").is_none() { leave_raw(); }
     });
 }

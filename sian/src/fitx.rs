@@ -120,13 +120,14 @@ fn look_of(a: &App, x: &str, base: &Value) -> Value {
     st
 }
 pub fn copy_look() {
-    let r = with(|a| { let k = a.sel.clone().filter(|k| a.live(k))?; let mut v = look_of(a, &k, &json!({})); if let Some(l) = shp::shape_look(a, &k) { v["도형선"] = l; } LOOK.with(|l| *l.borrow_mut() = Some(v)); Some(()) }).flatten();
+    let r = with(|a| { let k = a.sel.clone().filter(|k| a.live(k))?; let mut v = look_of(a, &k, &json!({})); if let Some(l) = shp::shape_look(a, &k) { v["도형선"] = l; } if let Some(l) = a.s.rt.get(&k).map(pas_core::tfit::main_look) { v["글모양"] = l; } LOOK.with(|l| *l.borrow_mut() = Some(v)); Some(()) }).flatten();
     toast(if r.is_some() { w::LOOK_COPIED } else { w::LOOK_PICK });
 }
 pub fn has_look() -> bool { LOOK.with(|l| l.borrow().is_some()) }
 pub fn paste_look() {
     let Some(mut v) = LOOK.with(|l| l.borrow().clone()) else { toast(w::LOOK_NONE); return };
     let line = v.as_object_mut().and_then(|o| o.remove("도형선")); // 칸 꾸밈이 아니라 도형 안의 선 · 면
+    let runs = v.as_object_mut().and_then(|o| o.remove("글모양")).unwrap_or(json!({})); // 서식 든 글의 가장 많이 쓴 모양 (12-10)
     with(|a| {
         let ks: Vec<String> = multi::targets(a).into_iter().filter(|k| hub::lock_of(&a.s, k, a.page_of(k)) == "자유").collect();
         if ks.is_empty() { toast(w::LOOK_PICK); return; }
@@ -138,6 +139,7 @@ pub fn paste_look() {
             // 안쪽 여백은 칸 크기에 딸린 것이라 위 여백만 받는 칸 것을 지킴
             if st["va"] != "가운데" { if let (Some(p), Some(q)) = (st["pdl"].as_array().cloned(), base["pdl"].as_array()) { let mut p = p; p[0] = q[0].clone(); st["pdl"] = Value::Array(p); } }
             a.s.sty.insert(k.clone(), st);
+            if !a.s.dat.contains_key(k) { if let Some(r) = pas_core::tfit::paint(a.s.rt.get(k), &kan::text_of(a, k), &runs) { a.s.rt.insert(k.clone(), r); } }
         }
         a.render_all();
         if let Some(l) = &line { for k in &ks { shp::put_shape_look(a, k, l); } }
@@ -146,7 +148,7 @@ pub fn paste_look() {
             if st["ov"] != true || !a.s.mm.contains_key(k) { continue; }
             if let Some(t) = blk(k).and_then(|e| tx_of(&e)).filter(|t| !t.text_content().unwrap_or_default().trim().is_empty()) { let vc = st["va"] == "가운데"; settle(a, k, &t, st, vc, None); }
         }
-        a.render_all(); a.save(); kan::draw_prop(a);
+        a.commit(); kan::draw_prop(a);
         toast(&format!("{} ({})", w::LOOK_DONE, ks.len()));
     });
 }

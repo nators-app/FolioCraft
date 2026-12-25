@@ -34,6 +34,8 @@ async fn fetch(ask: bool) -> Option<Vec<(String, Value)>> {
     SEEN.with(|s| *s.borrow_mut() = keep);
     Some(out)
 }
+/// 새 제안이 왔다고 본체가 알려 줄 때 바로 다시 읽음
+pub fn poke() { spawn_local(refresh(false)); }
 fn badge(n: usize) {
     if let Some(b) = q("#bProp .pbdg") { b.set_text_content(Some(&n.to_string())); cls(&b, "zero", n == 0); }
 }
@@ -113,7 +115,7 @@ fn look(list: &[(String, Value)]) -> Vec<(Vec<Value>, State)> {
     if list.is_empty() { return vec![]; }
     with(|a| {
         v269::fill_tags(a);
-        let d = take::doc_now(a, true);
+        let d = take::doc_now(a, &list.iter().map(|x| &x.1).collect::<Vec<_>>());
         list.iter().map(|(_, v)| {
             let cmds = take::cmds_of(v);
             if cmds.is_empty() { return (cmds, State::Bad("바꿀 것이 없거나 읽을 수 없는 제안 파일입니다".into())); }
@@ -197,7 +199,7 @@ fn run(items: Vec<(String, Value)>, take: bool) {
 /// 페이지 차례 제안 받기 (v2.6.21): 화면에서 바로 바꿈 (되돌리기 한 번) → 제안 파일을 옮김. 여럿이면 첫 하나만 (뒤의 것은 옛 차례로 만든 것)
 async fn turn(l: Vec<(String, Value)>) {
     let Some((name, v)) = l.first().cloned() else { BUSY.with(|b| b.set(false)); return };
-    let plan = with(|a| pg::fit(a, &take::doc_now(a, true), &v, &take::cmds_of(&v))).unwrap_or(Err("화면이 준비되지 않았습니다".into()));
+    let plan = with(|a| pg::fit(a, &take::doc_now(a, &[&v]), &v, &take::cmds_of(&v))).unwrap_or(Err("화면이 준비되지 않았습니다".into()));
     match plan.and_then(|p| pg::reorder(p.list, p.go)) {
         Ok(m) => {
             let moved = call("moveFile", &[format!("{}/{}", DIR, name).into(), format!("{}/받음", DIR).into()]).await.ok().map(|v| v.is_truthy()).unwrap_or(false);
@@ -217,6 +219,7 @@ async fn turn(l: Vec<(String, Value)>) {
     draw().await;
     BUSY.with(|b| b.set(false));
 }
+pub fn close() { open(false); }
 fn open(on: bool) {
     let Some(p) = q("#propPop") else { return };
     cls(&p, "on", on);
@@ -247,7 +250,6 @@ pub fn wire() {
         else if let Some(x) = closest(&t, ".prNo") { act(data(&x, "i").parse().unwrap_or(0), false); }
         else if let Some(x) = closest(&t, ".prpg b[data-p]") { if let Ok(p) = data(&x, "p").parse::<usize>() { if let Some(sh) = sheet_of(p) { if he(&sh).offset_parent().is_none() { info::show_tab("all"); } sh.scroll_into_view(); with(|a| a.set_cur(p)); } } }
     });
-    listen::<PointerEvent>(&doc().into(), "pointerdown", None, |e| { if closest(&e.target(), "#propPop, #bProp").is_none() && q("#propPop.on").is_some() { open(false); } });
     // 닫혀 있어도 허락된 폴더면 가끔 수만 셈 (묻지 않음)
     spawn_local(refresh(false));
     let c = Closure::<dyn FnMut()>::new(|| { if q("#propPop.on").is_none() { spawn_local(refresh(false)); } });

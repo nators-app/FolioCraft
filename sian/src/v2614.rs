@@ -72,6 +72,7 @@ pub fn apply(el: &Element, st: &Value) {
     set("cp", &h, "clip-path", clip(st));
     set("rot", &h, "transform", st["rot"].as_f64().filter(|r| *r != 0.0).map(|r| format!("rotate({}deg)", r)));
     set("cop", &h, "opacity", st["cop"].as_f64().filter(|o| *o < 100.0).map(|o| format!("{}", (o / 100.0).max(0.0))));
+    cls(el, "lyoff", lyr::is_off(st)); // 다 비치는 칸 = 숨긴 칸 (화면에서 눌리지 않음)
     // 비운 바탕을 풀면 정한 바탕색이 다시 보이게
     if st["nobg"] != true && touched("nobg") { put(&h, "background", st["bg"].as_str().filter(|c| !c.is_empty()).map(pal::css)); }
     else { set("nobg", &h, "background", (st["nobg"] == true).then(|| "transparent".into())); }
@@ -106,7 +107,7 @@ pub fn apply(el: &Element, st: &Value) {
 }
 
 // ───────────────────────── 도형 (SVG) ─────────────────────────
-const TAGS: [&str; 24] = ["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "defs", "marker", "clippath", "lineargradient", "radialgradient", "stop", "pattern", "mask", "symbol", "use", "image", "title", "desc"];
+use pas_core::shapes::{attr_ok, TAGS};
 /// 위험한 것(스크립트 · 바깥 주소 · on…) 걸러 내고, 칸마다 안 겹치게 id를 바꿈
 pub fn clean(svg: &str, pre: &str) -> String {
     let src = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">{}</svg>"#, svg);
@@ -120,11 +121,9 @@ pub fn clean(svg: &str, pre: &str) -> String {
         for n in e.get_attribute_names().iter().filter_map(|n| n.as_string()) {
             let l = n.to_lowercase();
             let v = e.get_attribute(&n).unwrap_or_default();
-            let vl: String = v.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
-            if l.starts_with("on") || vl.contains("javascript:") || vl.contains("@import") || (vl.contains("url(") && !vl.contains("url(#")) { let _ = e.remove_attribute(&n); continue; }
+            if !attr_ok(&n, &v) { let _ = e.remove_attribute(&n); continue; }
             if l == "href" || l == "xlink:href" {
                 if let Some(i) = v.strip_prefix('#') { if ids.contains(i) { let _ = e.set_attribute(&n, &format!("#{}{}", pre, i)); } }
-                else if !vl.starts_with("data:image/") { let _ = e.remove_attribute(&n); }
                 continue;
             }
             if l == "id" { e.set_id(&format!("{}{}", pre, v)); continue; }
@@ -167,20 +166,25 @@ pub fn set_foot(m: BTreeMap<String, Value>) { FOOT.with(|f| *f.borrow_mut() = m)
 pub fn foot(order: &[(usize, bool)]) -> bool {
     let pe = rule::pan_now();
     let b = pe["바닥글"].clone();
-    for f in qa(".sheet .ft14") { f.remove(); }
-    if !b.is_object() { cls(&doc().body().unwrap().into(), "ft14on", false); return false; }
+    if !b.is_object() { for f in qa(".sheet .ft14") { f.remove(); } cls(&doc().body().unwrap().into(), "ft14on", false); return false; }
     cls(&doc().body().unwrap().into(), "ft14on", true);
     let mut n = 0;
     for (p, out) in order {
         let p = *p;
-        if *out { continue; }
+        // 글이 그대로면 다시 만들지 않음 (페이지가 많을 때)
+        let old = sheet_of(p).and_then(|s| s.query_selector(":scope > .ft14").ok().flatten());
+        if *out { if let Some(o) = old { o.remove(); } continue; }
         n += 1;
         let Some(sh) = sheet_of(p) else { continue };
         let pv = FOOT.with(|f| f.borrow().get(&p.to_string()).cloned()).unwrap_or(Value::Null);
-        if pv["숨김"] == true { continue; }
+        if pv["숨김"] == true { if let Some(o) = old { o.remove(); } continue; }
         let f = create("div", "ft14");
         f.set_attribute("style", &format!("left:{}mm;right:{}mm;bottom:{}mm;font-size:{}pt;color:{}", pv["x"].as_f64().unwrap_or(fv(&pe["ml"])), fv(&pe["mr"]), b["아래"].as_f64().unwrap_or(8.5), b["pt"].as_f64().unwrap_or(7.5), b["색"].as_str().filter(|c| pas_core::pal::ok(c)).map(pal::css).unwrap_or("#8C979B".into()))).ok();
         f.set_inner_html(&format!(r#"<span>{}</span><b style="font-size:{}pt;color:{}">{:02}</b>"#, esc(&sv(&b["글"])), b["번호pt"].as_f64().unwrap_or(9.0), b["번호색"].as_str().filter(|c| pas_core::pal::ok(c)).map(pal::css).unwrap_or("#1B272B".into()), n));
+        let sig = f.outer_html();
+        if old.as_ref().map(|o| data(o, "g") == sig).unwrap_or(false) { continue; }
+        if let Some(o) = old { o.remove(); }
+        f.set_attribute("data-g", &sig).ok();
         sh.append_child(&f).ok();
     }
     true

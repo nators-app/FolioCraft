@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 const PROTO: &str = "2025-11-25";
 const PDF_NOTE: &str = " PDF를 다루는 MCP 서버(예: PdfCraft)가 함께 연결돼 있으면, 뽑은 PDF를 그 서버로 열어 쪽 · 글꼴 · 그림을 확인하고 그 점검 결과를 우선하세요.";
 
-pub(crate) struct Server { root: Option<PathBuf>, cache: HashMap<String, PathBuf>, who: String }
+pub(crate) struct Server { root: Option<PathBuf>, cache: HashMap<String, PathBuf>, pub(crate) who: String }
 
 /// 연결한 AI 앱 이름(initialize 의 clientInfo.name) → 제안에 적을 「누가」
 fn who_of(client: &str) -> String {
@@ -34,6 +34,10 @@ pub fn tools() -> Value {
         tool("list_presets", "칸 프리셋 목록 — 작가님이 준 참고 레이아웃 PDF에서 뽑은 칸 나누기 틀(비교표 · 지표 · 단계 · 공정표 · 키워드 …). PDF별 묶음 · 분류 · 크기[열수,줄수] · 조절 값(키 · 기본 · 최소 · 최대)을 돌려줍니다. 칸에 넣을 때는 apply_commands로 {\"명령\":\"칸.프리셋\",\"칸\":\"3_2\",\"id\":\"…\",\"값\":{…}} (새 칸이면 칸 대신 쪽 · 자리). 값만 다시 주면 같은 칸을 다시 나누고 그림 · 손본 글은 그대로 둡니다.",
             json!({"path": {"type": "string", "description": "PAS 문서 경로 (그 둘레에서 칸프리셋 폴더를 찾음, 없어도 됨)"}, "folder": {"type": "string", "description": "06 작업소스 또는 칸프리셋 폴더 (없으면 지난번 작업소스)"},
                 "find": {"type": "string", "description": "이름 · 분류 · 묶음에 든 말로 거르기"}, "only_kan": {"type": "boolean", "description": "칸 나누기 프리셋만 (기본 true; false면 기본 칸묶음 · 쪽 레이아웃 · 머리 틀(종류 머리)도). 머리 틀은 판.설정 {\"값\":{\"머리띠\":{\"틀\":id}}} 또는 쪽.머리 {\"쪽\":n,\"값\":{\"틀\":id}}로 씀"}}), &[]),
+        tool("read_layout", "레이아웃 그림(JPG · PNG)을 칸으로 나눕니다(AI 없이 PAS가 계산) → 격자와 칸 목록(번호 · 종류 · 자리[열,열수,줄,줄수] · 확신). path와 page도 주면 그 쪽에 넣을 「부탁」 글(답 꼴 · 칸 · 그림 목록)을 함께 줍니다. 그 답을 answer로 다시 주면 칸마다 검사해 틀린 칸만 다시 묻고(맞은답은 kept로 돌려주세요), 다 맞으면 「명령」을 줍니다 — 그 명령을 apply_commands에 넣으면 제안이 됩니다. 이 도구는 문서를 고치지 않습니다.",
+            json!({"image": {"type": "string", "description": "그림 파일 경로 (cells를 주면 없어도 됨)"}, "cells": {"type": "object", "description": "앞에서 받은 칸 목록(격자 · 칸). 종류나 자리를 고쳐서 줘도 됨"}, "cols": {"type": "integer", "description": "열 수 (기본 문서 격자 또는 12)"}, "rows": {"type": "integer", "description": "줄 수 (기본 문서 격자 또는 24)"},
+                "path": p_path(), "page": {"type": "integer", "description": "칸을 넣을 쪽 (0부터, 빈 페이지가 좋음)"}, "topic": {"type": "string", "description": "넣을 내용 설명"}, "pic_pages": {"type": "array", "items": {"type": "integer"}, "description": "이 쪽들에 있는 그림만 목록에 (기본 모두)"},
+                "answer": {"description": "부탁에 대한 답: {\"1\":{\"그림\":\"3_2\"},\"2\":{\"글\":\"…\"}}", "anyOf": [{"type": "object"}, {"type": "string"}]}, "kept": {"type": "object", "description": "앞 검사에서 받은 맞은답"}}), &[]),
         tool("summary", "PAS 문서 요약 (open_doc과 같은 모양, 바꾸기 없음).", json!({"path": p_path()}), &["path"]),
         tool("get_page", "쪽 하나를 자세히: 칸마다 이름표(명령의 「칸」에 칸 이름 대신 줘도 됨) · 이름 · 종류 · 자리 · mm 크기(mm고정 = 격자 밖 밀리미터 자리) · 칸스타일 · 글 전체 · 글자 크기(pt) · 꾸밈 · 그림 · 표 크기 · 잠금, 쪽 머리, 판 크기.", json!({"path": p_path(), "page": {"type": "integer", "description": "쪽 (0부터, 칸 이름 앞 숫자와 같음)"}}), &["path", "page"]),
         tool("preview_page", "쪽 하나를 그림(PNG)으로 보여 줍니다 — 시안을 만들어 Edge/Chrome 화면 없이 인쇄 모드로 찍은 것. 자료소스 · 작업소스를 알아야 합니다(open_doc에서 한 번 주면 기억).", json!({"path": p_path(), "page": {"type": "integer", "description": "쪽 (0부터)"}}), &["path", "page"]),
@@ -49,8 +53,12 @@ pub fn tools() -> Value {
         tool("open_screen", "작가님 PC에서 편집 화면(웹)을 켭니다: PC 안 뒤쪽 처리(127.0.0.1)를 켜고 가장 최근 문서로 화면을 띄웁니다. 이미 켜져 있으면 그 화면만 다시 띄웁니다. apply_commands로 낸 제안은 이 화면의 「AI 제안」(우편함 단추)에 5초 안에 나타납니다.", json!({"folder": {"type": "string", "description": "포트폴리오 폴더 (없으면 작업 폴더나 지난번 폴더)"}}), &[]),
         tool("list_stamps", "작가님이 화면에서 찍은 검수 도장 목록 — 도장마다 번호 · 쪽(0부터) · 칸 · 이름표 · 쪽 위 자리(mm) · 메모(작가님이 부탁한 일) · 칸 글 앞부분 · 칸 그림, 그 자리를 잘라 낸 그림, 작가님이 도장에 붙인 참고 그림(붙인그림 — 부탁의 일부이니 꼭 보고 고침). 부탁을 고친 명령은 apply_commands(제안)로 내고, 같은 제안에 {\"명령\":\"도장.답\",\"번호\":n,\"답\":\"무엇을 어떻게 고쳤는지 한두 문장\"} 과 {\"명령\":\"도장.지움\",\"번호\":n} 을 차례로 넣으세요 (답은 지난 도장 기록에 남음) — 작가님이 제안을 받으면 도장이 화면에서 사라집니다. 글로만 답할 것은 도장.답.", json!({"path": p_path(), "pictures": {"type": "boolean", "description": "도장 자리 그림과 붙인 참고 그림을 함께 (기본 true)"}, "stamp": {"type": "integer", "description": "이 번호의 도장 그림만 (붙인 참고 그림을 모두 보여 줌, 20장까지)"}}), &["path"]),
         tool("stamp_history", "지난 도장 기록 — 작가님이 부탁한 메모, AI의 답, 그때 바꾼 것, 붙인 참고 그림 이름. 작가님의 취향과 고치는 방식을 배울 때 먼저 읽습니다.", json!({"path": p_path(), "find": {"type": "string", "description": "이 말이 든 기록만"}, "limit": {"type": "integer", "description": "새것부터 몇 건 (기본 40)"}}), &["path"]),
+        tool("data_map", "데이터 지도 — 어느 그림이 어느 쪽 칸에 쓰였나 · 안 쓴 자료 · 빠진 그림 · 같은/비슷한 그림 · 흐릴 수 있는 그림 (읽기만).", json!({"path": p_path(), "project": {"type": "string", "description": "이 프로젝트만 (01 · 02 … 또는 공통)"}}), &["path"]),
+        tool("find", "낱말 찾기 — 칸 글 · 표 · 그림 이름 · 도장 메모와 답 · 기억에서 (읽기만).", json!({"path": p_path(), "query": {"type": "string"}, "project": {"type": "string"}}), &["path", "query"]),
+        tool("recall", "프로젝트 기억 읽기 — 작가 결정 · 도장 답 · 사실 값과 출처. 문서를 고치기 전에 먼저 읽습니다.", json!({"path": p_path(), "project": {"type": "string", "description": "01 · 02 … 또는 공통"}, "query": {"type": "string", "description": "이 말이 든 것만"}}), &["path"]),
+        tool("remember", "기억을 「제안」합니다 — 바로 기억되지 않고 작가님이 화면에서 받아야 함. 작가님이 말한 결정이나 출처가 있는 사실만. 개인 정보는 넣지 마세요.", json!({"path": p_path(), "text": {"type": "string", "description": "500자까지"}, "title": {"type": "string"}, "project": {"type": "string", "description": "01 · 02 … 또는 공통"}, "kind": {"type": "string", "enum": ["작가 결정", "도장 답", "사실"]}, "source": {"type": "string", "description": "어디서 나온 값인지"}}), &["path", "text"]),
         tool("list_commands", "모든 명령의 이름 · 필드 · 설명 (칸.자리 · 칸.넣기 · 칸.글 · 칸.꾸밈 · 표.셀 · 쪽.머리 · 쪽.차례(페이지 옮기기 · 새 페이지 · 복제 · 빼기) · 묶음.빼기 · 잠금 …).", json!({}), &[]),
-    ])
+    ]).as_array().into_iter().flatten().cloned().chain(pas_tools::aitools::tools()).collect() // 화면 · 계산 · 바깥 프로그램 도구
 }
 
 fn text_result(v: &Value) -> Value { json!({"content": [{"type": "text", "text": if let Some(s) = v.as_str() { s.to_string() } else { serde_json::to_string_pretty(v).unwrap() }}], "isError": false}) }
@@ -62,7 +70,7 @@ impl Server {
         let p = PathBuf::from(p);
         Ok(if p.is_absolute() { p } else { self.root.clone().unwrap_or_default().join(p) })
     }
-    fn doc(&self, a: &Value) -> Result<(PathBuf, PasDoc), String> { let p = self.path(a)?; let d = crate::read_doc(&p)?; Ok((p, d)) }
+    pub(crate) fn doc(&self, a: &Value) -> Result<(PathBuf, PasDoc), String> { let p = self.path(a)?; let d = match crate::live::doc(&p, &self.who)? { Some(d) => d, None => crate::read_doc(&p)? }; Ok((p, d)) }
 
     /// 문서의 지금 판 시안 (판번호 · 고친때가 같으면 다시 안 만듦)
     fn sian(&mut self, p: &Path, d: &PasDoc) -> Result<PathBuf, String> {
@@ -116,6 +124,20 @@ impl Server {
                 let dir = self.presets(a, doc.as_deref()).ok_or("칸프리셋 폴더를 찾지 못했습니다 — folder에 06 작업소스(또는 칸프리셋 폴더)를 주세요")?;
                 crate::preset_io::summary(&dir, a["only_kan"].as_bool().unwrap_or(true), a["find"].as_str().unwrap_or(""))
             }
+            "read_layout" => {
+                let d = a["path"].as_str().map(|_| self.doc(a)).transpose()?.map(|x| x.1);
+                let g = d.as_ref().map(|d| d.grid());
+                let cells = if a["cells"].is_object() { a["cells"].clone() } else {
+                    let f = a["image"].as_str().filter(|s| !s.is_empty()).ok_or("image(그림 파일 경로)나 cells(칸 목록)가 필요합니다")?;
+                    pas_tools::imgcut::cut(Path::new(f), a["cols"].as_i64().unwrap_or(g.as_ref().map(|g| g.cols).unwrap_or(12)), a["rows"].as_i64().unwrap_or(g.as_ref().map(|g| g.rows).unwrap_or(24)), None)?
+                };
+                let mut out = json!({"칸목록": cells});
+                if let (Some(d), Some(page)) = (&d, a["page"].as_u64()) {
+                    let only: Vec<usize> = a["pic_pages"].as_array().into_iter().flatten().filter_map(|v| v.as_u64()).map(|v| v as usize).collect();
+                    out["채우기"] = pas_tools::imgcut::fill(&cells, d, page as usize, &only, a["topic"].as_str().unwrap_or(""), Some(&a["answer"]).filter(|v| !v.is_null()), &a["kept"])?;
+                }
+                Ok(out)
+            }
             "list_fonts" => Ok(json!({"글꼴": crate::fonts::list()})),
             "open_screen" => {
                 let me = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -143,7 +165,7 @@ impl Server {
                 let who = who.as_str();
                 let said = |done: &[cmd::Applied]| -> Vec<Value> { done.iter().map(|x| json!({"말": x.said, "값": x.result})).collect() };
                 // 화면이 열려 있으면 바로 저장해도 화면의 다음 저장본에서 빠지므로 제안으로 (v2.6.22)
-                let held = a["apply"].as_bool() == Some(true) && pas_tools::openmark::open(&p);
+                let held = a["apply"].as_bool() == Some(true) && (pas_tools::openmark::open(&p) || crate::live::may_save(&p).is_err());
                 if a["apply"].as_bool() == Some(true) && !held {
                     let (now, backup, done) = crate::gate::edit(&p, |d| cmd::apply_all(d, &cmds, who, &crate::stamp()))?;
                     return Ok(json!({"적용": true, "판번호": now.version_no(), "앞판": backup, "결과": said(&done), "검사": check::check(&now, None), "되돌리려면": "작가님이 앞판 파일을 열면 됩니다"}));
@@ -239,8 +261,8 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
             let want = m["params"]["protocolVersion"].as_str().unwrap_or(PROTO);
             let ver = if crate::gate::OLDS.contains(&want) { want } else { PROTO };
             Ok(json!({"protocolVersion": ver, "capabilities": {"tools": {"listChanged": false}},
-                "serverInfo": {"name": "pas", "title": "PAS 포트폴리오", "version": "2.6.21"},
-                "instructions": format!("PAS 포트폴리오 문서(.pas.json)를 읽고 고치는 도구입니다. 작가님이 「도장 봐 줘」 「검수해 줘」 하면 list_stamps 로 도장(부탁)을 먼저 읽습니다. 순서: open_doc(요약) → get_page / preview_page(그림) → apply_commands(기본은 제안: 문서를 바꾸지 않고 제안 파일만, 작가님이 받기) → check → export_pdf. 칸 이름 「3_2」의 3은 0부터 센 쪽. 작가님은 개발자가 아니므로 설명은 쉬운 한국어로.{}", PDF_NOTE)}))
+                "serverInfo": {"name": "pas", "title": "PAS 포트폴리오", "version": "2.6.24"},
+                "instructions": format!("PAS 포트폴리오 문서(.pas.json)를 읽고 고치는 도구입니다. 작가님이 「도장 봐 줘」 「검수해 줘」 하면 list_stamps 로 도장(부탁)을 먼저 읽습니다. 고치기 전에 recall 로 작가님이 남긴 기억(결정 · 사실)을 먼저 봅니다. 순서: open_doc(요약) → get_page / preview_page(그림) → apply_commands(기본은 제안: 문서를 바꾸지 않고 제안 파일만, 작가님이 받기) → check → export_pdf. 칸 이름 「3_2」의 3은 0부터 센 쪽. 작가님은 개발자가 아니므로 설명은 쉬운 한국어로.{}", PDF_NOTE)}))
         }
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({"tools": tools()})),
@@ -251,6 +273,7 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
             let allowed = crate::gate::args(s.root.as_deref(), &mut args);
             if !tools().as_array().unwrap().iter().any(|t| t["name"] == name.as_str()) { Err((-32602, format!("모르는 도구: {}", name))) }
             else if let Err(e) = allowed { Ok(err_result(&e)) }
+            else if name.starts_with("screen_") { Ok(crate::live::call(&name, &args, &s.who).unwrap_or_else(|e| err_result(&e))) }
             else if name == "list_stamps" {
                 Ok(match (|| -> Result<Value, String> {
                     let (p, d) = s.doc(&args)?;
@@ -321,6 +344,7 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
                     Ok(json!({"content": content, "isError": false}))
                 })() { Ok(v) => v, Err(e) => err_result(&e) })
             }
+            else if crate::mcp_mem::NAMES.contains(&name.as_str()) { Ok(match crate::mcp_mem::call(s, &name, &args) { Ok(v) => text_result(&v), Err(e) => err_result(&e) }) }
             else if name == "stamp_history" {
                 Ok(match (|| -> Result<Value, String> {
                     let (p, _) = s.doc(&args)?;
@@ -338,6 +362,7 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
                     Ok(json!({"모두": n, "기록": l, "그림폴더": p.parent().map(|d| d.join(pas_core::stamp::PIC_DIR).display().to_string())}))
                 })() { Ok(v) => text_result(&v), Err(e) => err_result(&e) })
             }
+            else if let Some(r) = pas_tools::aitools::handle(&name, &args, s.root.as_deref()) { Ok(r) }
             else if name == "preview_page" {
                 Ok(match (|| -> Result<Value, String> {
                     let (p, d) = s.doc(&args)?;
@@ -363,7 +388,7 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
 
 pub fn serve(root: Option<PathBuf>) {
     if let Some(r) = &root { let _ = crate::MCP_ROOT.set(r.clone()); }
-    crate::gate::fix_roots();
+    crate::gate::fix_roots(); pas_tools::tmpclean::start(None);
     let mut s = Server { root, cache: HashMap::new(), who: "AI".into() };
     eprintln!("[{}] MCP 서버 시작 (표준 입출력)", crate::VERSION);
     crate::mcp_run::serve(&mut s);

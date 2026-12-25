@@ -48,7 +48,7 @@ pub fn pop(b: &Element, kind: &str) {
     let ph = p.get_bounding_client_rect().height();
     css(&p, "left", &format!("{}px", r.right() + 8.0)); css(&p, "top", &format!("{}px", (r.top() - 20.0).min(view::size().1 - ph - 8.0).max(4.0)));
 }
-fn shut() { if let Some(p) = q("#ltPop") { cls(&p, "on", false); } }
+pub fn shut() { if let Some(p) = q("#ltPop") { cls(&p, "on", false); } }
 fn apply(kind: &str, col: &str) {
     if with(|a| multi::targets(a).is_empty()).unwrap_or(true) { toast(c::PICK); return; }
     match kind { "bg" => draw::fill(col), "fg" => draw::text_color(col), _ => draw::stroke(if col.is_empty() { Some(0.0) } else { None }, Some(col)) }
@@ -83,8 +83,6 @@ pub fn wire() {
             _ => {}
         }
     });
-    hub::cap::<PointerEvent>("pointerdown", |e| { if closest(&e.target(), "#ltPop, .ltb [data-col]").is_none() { shut(); } });
-    hub::cap::<KeyboardEvent>("keydown", |e| { if e.key() == "Escape" && q("#ltPop.on").is_some() { shut(); } });
     snapto::draw(); sync("");
     cls(&body, "noltb", view::get("pas-ltb", "1") == "0");
 }

@@ -52,6 +52,8 @@ pub fn rec_snap(a: &mut App) {
 pub fn snap_all() { with(|a| rec_snap(a)); }
 /// 되돌리기 자리를 모두 비움 (이어서 열기 바로 뒤 — 빈 처음 화면으로 되돌아가지 않게)
 pub fn clear_undo() { SUNDO.with(|u| u.borrow_mut().clear()); SREDO.with(|u| u.borrow_mut().clear()); rec::redo_take(); with(|a| a.undo.clear()); }
+/// v2.6.23 맨 뒤 되돌리기 자리 하나를 버림 (통합정보 짝이 있으면 함께) — AI가 이어서 한 일을 앞 자리 하나로 모을 때
+pub fn drop_last() { let Some((n, t)) = with(|a| a.undo.pop().map(|t| (a.undo.len(), t))).flatten() else { return }; SUNDO.with(|u| { let mut u = u.borrow_mut(); if u.last().map(|r| r.0 == n && r.1 == t).unwrap_or(false) { u.pop(); } }); }
 /// 바뀐 것이 없을 때 방금 만든 되돌리기 자리를 버림
 pub fn drop_snap() { with(|a| drop_snap_in(a)); }
 /// App을 빌린 안에서
@@ -137,6 +139,7 @@ pub fn show_tab(t: &str) {
     if let Some(ls) = win().local_storage().ok().flatten() { let _ = ls.set_item("pas-tab", t); }
     win().scroll_to_with_x_and_y(0.0, 0.0);
     view::home();
+    if t == "info" { aiset::shown(); }
     pal::apply(); pal::draw_editor(); // 묶음 목록이 준비된 뒤 다시 그림
 }
 /// 지금 탭을 다시 적용 (묶음 상태가 바뀐 뒤) — 지운 묶음 탭에 있었으면 전체로
@@ -226,7 +229,7 @@ fn draw_set(plan: &Rc<Value>) {
         if !out { fixed += n.unwrap_or(1); }
         let key = bundle::skey(b);
         let on_screen = on_screen_of.get(i).copied().flatten();
-        let scr = on_screen.map(|j| format!("{}쪽", pbs[j].pages.len())).unwrap_or_else(|| r#"<span class="mut" title="이 시안에는 아직 페이지가 없는 묶음">—</span>"#.into());
+        let scr = on_screen.map(|j| format!("{}페이지", pbs[j].pages.len())).unwrap_or_else(|| r#"<span class="mut" title="이 시안에는 아직 페이지가 없는 묶음">—</span>"#.into());
         let mut ko = String::new();
         for k in KINDS { ko += &format!(r#"<option{}>{}</option>"#, if k == kind { " selected" } else { "" }, k); }
         let (who, reason) = if kind == "프로젝트" {
@@ -243,30 +246,33 @@ fn draw_set(plan: &Rc<Value>) {
             if !out { tabs.push(if sv(&b["이름"]).is_empty() { kind.clone() } else { sv(&b["이름"]) }); }
             (format!(r#"<input class="sNm" data-i="{}" value="{}" placeholder="{}">"#, i, esc(&sv(&b["이름"])), esc(&kind)), r#"<span class="mut">—</span>"#.to_string())
         };
-        rows += &format!(r#"<tr data-i="{i}" data-key="{key}" class="{rc}"><td class="mv"><span class="sGrip" title="끌어서 순서 바꾸기 (둘째 탭줄 · 쪽 차례도 같이)">⠿</span><button class="sUp" data-i="{i}" title="위로">↑</button><button class="sDn" data-i="{i}" title="아래로">↓</button></td>
+        rows += &format!(r#"<tr data-i="{i}" data-key="{key}" class="{rc}"><td class="mv"><span class="sGrip" title="끌어서 순서 바꾸기 (둘째 탭줄 · 페이지 차례도 같이)">⠿</span><button class="sUp" data-i="{i}" title="위로">↑</button><button class="sDn" data-i="{i}" title="아래로">↓</button></td>
 <td><select class="sKind" data-i="{i}">{ko}</select></td><td>{who}</td>
 <td><input class="sN" data-i="{i}" type="number" min="1" max="30" value="{n}" placeholder="{ph}"></td><td>{reason}</td><td class="scr">{scr}</td>
 <td class="sst"><button class="sOut{oc}" data-i="{i}" title="{ot}">{ol}</button></td>
 <td><button class="sDel" data-i="{i}" title="이 묶음과 그 쪽들을 문서에서 지우기 (묻고 나서 · 되돌리기 가능)">삭제</button></td></tr>"#,
             i = i, key = esc(&key), rc = if out { "bout" } else { "" }, ko = ko, who = who, n = n.map(|x| x.to_string()).unwrap_or_default(), ph = if kind == "프로젝트" { "자동" } else { "1" }, reason = reason, scr = scr,
-            oc = if out { " on" } else { "" }, ot = if out { "뺀 묶음 — 누르면 다시 이 판에 넣음" } else { "이 판에서 빼기 — 탭은 흐리게 남고, 둘째 탭줄 끝 「빼기」 탭에 모임. 전체 출력 · 쪽 번호에서 빠짐" }, ol = if out { "되살리기" } else { "빼기" });
+            oc = if out { " on" } else { "" }, ot = if out { "뺀 묶음 — 누르면 다시 이번 출력에 넣음" } else { "이번 출력에서 빼기 — 탭은 흐리게 남고, 둘째 탭줄 끝 「빼기」 탭에 모임. 전체 출력 · 페이지 번호에서 빠짐" }, ol = if out { "되살리기" } else { "빼기" });
     }
     // 총쪽수를 적지 않았으면 화면에 실제로 있는 페이지 합
-    let total = s["총쪽수"].as_i64().unwrap_or_else(|| bundle::order().iter().filter(|x| x.1 == bundle::S::On).map(|x| x.0.pages.len() as i64).sum());
+    let actual: i64 = bundle::order().iter().filter(|x| x.1 == bundle::S::On).map(|x| x.0.pages.len() as i64).sum();
+    let total = s["총쪽수"].as_i64().unwrap_or(actual);
     host.set_inner_html(&format!(r#"<div class="setbar">
-<label>총쪽수 <input id="sTot" type="number" min="5" max="60" value="{total}"></label>
+<label>전체 페이지 수 <input id="sTot" type="number" min="5" max="60" value="{total}"></label>
 <label>나누는 법 <select id="sMode"><option{m1}>점수순</option><option{m2}>돌아가며</option></select></label>
 <label>최소점수 <input id="sMin" type="number" min="0" max="200" value="{min}"></label>
-<span class="mut">장수를 적은 묶음 {fixed}장 · 남는 {spare}장은 장수를 비운 프로젝트에 점수대로</span></div>
-<table class="setT"><tr><th></th><th>묶음</th><th>무엇 / 이름</th><th>장수</th><th>선정이유 (비우면 폴더 이름)</th><th>화면</th><th>이 판</th><th></th></tr>{rows}</table>
-<div class="setnote">⠿를 끌거나 ↑↓로 묶음 순서를 바꾸면 <b>화면의 쪽 차례 · 둘째 탭줄 · 쪽 번호가 바로</b> 바뀝니다. <b>장수 · 총쪽수를 바꿔도 지금 화면의 페이지는 늘거나 줄지 않습니다</b>(시안을 새로 만들 때 쓰는 값).</div>
-<div class="setbar"><button id="sAdd">묶음 추가</button><button id="sPages" title="묶음 안 페이지의 차례 · 새 페이지 · 복제 · 빼기">페이지 차례 바꾸기…</button>
-<span class="seg"><button id="sExp" class="pri">쪽배분 · 인적사항 설정 내보내기</button></span>
+<span class="mut">{now}장수를 적은 묶음 {fixed}장 · {spare}</span></div>
+<table class="setT"><tr><th></th><th>묶음</th><th>무엇 / 이름</th><th>장수</th><th>선정이유 (비우면 폴더 이름)</th><th>화면</th><th>이번 출력</th><th></th></tr>{rows}</table>
+<div class="setnote">⠿를 끌거나 ↑↓로 묶음 순서를 바꾸면 <b>화면의 페이지 차례 · 둘째 탭줄 · 페이지 번호가 바로</b> 바뀝니다. 페이지를 넣고 빼면 그 묶음의 장수가 따라 바뀝니다(적어 둔 장수가 화면과 같던 묶음). <b>여기 장수 · 전체 페이지 수만 고치면 화면의 페이지는 늘거나 줄지 않습니다</b> — 페이지는 「페이지 구성」에서 넣고 뺍니다.</div>
+<div class="setbar"><button id="sAdd">묶음 추가</button><button id="sProj" title="마지막 프로젝트 뒤에 새 프로젝트와 새 페이지 한 장 (되돌리기 가능)">새 프로젝트 추가</button><button id="sPages" title="묶음 안 페이지의 차례 · 새 페이지 · 복제 · 빼기">페이지 차례 바꾸기…</button>
+<span class="seg"><button id="sExp" class="pri">페이지 배분 · 인적사항 설정 내보내기</button></span>
 <button id="sReset" title="묶음 차례 · 장수 · 프로젝트 정보 · 인적사항 값을 처음으로 (색 · 스타일 · 글꼴은 그대로)">설정 처음으로</button></div>
 <div class="tabprev"><b>둘째 탭줄 미리보기</b> {tabs}</div>
-<div class="mut" style="margin-top:6px">「설정 내보내기」는 지금 쪽배분 · 인적사항을 <code>설정_쪽배분_….json</code> 파일로 남깁니다. 지금 화면의 페이지는 바뀌지 않습니다.</div>"#,
+<div class="mut" style="margin-top:6px">「설정 내보내기」는 지금 페이지 배분 · 인적사항을 <code>설정_쪽배분_….json</code> 파일로 남깁니다. 지금 화면의 페이지는 바뀌지 않습니다.</div>"#,
         total = total, m1 = if sv(&s["배분"]) != "돌아가며" { " selected" } else { "" }, m2 = if sv(&s["배분"]) == "돌아가며" { " selected" } else { "" },
-        min = s["최소점수"].as_i64().unwrap_or(50), fixed = fixed, spare = (total - fixed).max(0), rows = rows,
+        min = s["최소점수"].as_i64().unwrap_or(50), fixed = fixed, rows = rows,
+        spare = if fixed > total { format!("전체 페이지 수보다 {}장 많음", fixed - total) } else { format!("남는 {}장은 장수를 비운 프로젝트에 점수대로", total - fixed) },
+        now = if actual != total { format!("<b>지금 화면은 {}장</b> · ", actual) } else { String::new() },
         tabs = tabs.iter().map(|t| format!("<span>{}</span>", esc(t))).collect::<Vec<_>>().join(" / ")));
     if q("#pinfoEd").is_none() { draw_pinfo(plan); }
     let plan2 = plan.clone();
@@ -335,6 +341,7 @@ fn draw_set(plan: &Rc<Value>) {
         });
     }
     if let Some(b) = q("#sPages") { listen::<MouseEvent>(&b, "click", None, |_| pg::open()); }
+    if let Some(b) = q("#sProj") { listen::<MouseEvent>(&b, "click", None, |_| super::pedit::new_project()); }
     if let Some(b) = q("#sAdd") {
         let r = redraw_set.clone();
         listen::<MouseEvent>(&b, "click", None, move |_| { snap_all(); upd(|s| { if let Some(a) = s["묶음"].as_array_mut() { let at = a.len().saturating_sub(1); a.insert(at, json!({"종류": "개념정리", "장수": 1, "상태": "쓰기"})); } }); log::push(json!({"명령": "묶음.추가", "종류": "개념정리"})); r(); toast("묶음을 더했습니다 — 지금 화면에는 페이지가 없습니다"); });
@@ -358,7 +365,7 @@ fn draw_set(plan: &Rc<Value>) {
             let d = js_sys::Date::new_0();
             let stamp = format!("{}{:02}{:02}-{:02}{:02}{:02}", d.get_full_year(), d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes(), d.get_seconds());
             let mut s = get(|s| s.clone());
-            s["설명"] = json!("P-004 배치생성 설정 — 시안 통합정보 탭에서 내보냄. 묶음 차례 = 쪽 차례 = 둘째 탭줄. 장수 null = 자동. 상태 빼기 = 이 판에서 뺀 묶음.");
+            s["설명"] = json!("P-004 배치생성 설정 — 시안 통합정보 탭에서 내보냄. 묶음 차례 = 페이지 차례 = 둘째 탭줄. 장수 null = 자동. 상태 빼기 = 이 문서에서 뺀 묶음.");
             s["내보낸때"] = json!(stamp);
             let name = format!("설정_쪽배분_{}.json", stamp);
             let text = serde_json::to_string_pretty(&s).unwrap();
@@ -405,7 +412,7 @@ fn draw_pinfo(plan: &Value) {
         let ph = |alt: &[&str]| -> String { alt.iter().map(|x| sv(&pr[*x])).find(|x| !x.is_empty()).unwrap_or_default() };
         let cell = |f: &str, p: String, w: &str| format!(r#"<td><input class="pI" data-no="{}" data-f="{}" value="{}" placeholder="{}" style="width:{}"></td>"#, pno, f, esc(&{ let v = sv(&si[f]); if v == p { String::new() } else { v } }), esc(&p), w);
         prow += &format!(r#"<tr><td><span class="dot" style="background:{}">{}</span></td>{}{}{}{}</tr>"#, sv(&pr["색"]), esc(pno),
-            cell("번호", ph(&["번호", "연번"]), "4em"), cell("짧은이름", ph(&["짧은이름", "이름"]), "16em"), cell("설명", ph(&["설명", "선정이유"]), "20em"), cell("결과", ph(&["결과"]), "6em"));
+            cell("번호", ph(&["번호", "연번"]), "4.5em"), cell("짧은이름", ph(&["짧은이름", "이름"]), "16em"), cell("설명", ph(&["설명", "선정이유"]), "100%;min-width:18em"), cell("결과", ph(&["결과"]), "9em"));
     }
     let h = format!(r#"<div class="pinfo"><span class="mut">그림 설명 띠(번호 · 제목 · 설명 · 결과)에 들어가는 값. 비우면 회색 글(폴더 이름에서 읽은 값)을 씀. 그림 칸에서 직접 고친 글이 있으면 그 칸만 그 글이 먼저입니다.</span>
 <table class="setT pinfoT"><tr><th>연번</th><th>번호</th><th>제목 (짧은 이름)</th><th>설명</th><th>결과</th></tr>{}</table></div>"#, prow);
@@ -453,13 +460,13 @@ fn draw_person(plan: &Value) {
             if !k.is_empty() { used.entry(k).or_default().push(format!("{}_{}", pi, bi)); }
         }
     }
-    let mut h = String::from(r#"<div class="mut" style="margin-bottom:8px">여기 적은 것은 표지 · 프로필 · 수행 범위 · 마무리 쪽의 해당 칸에 바로 들어가고(쪽 시안에서 확인), 「설정 내보내기」를 누르면 설정 파일에 함께 저장되어 다음 생성에도 남습니다. 공개할 범위는 작가님이 정해 주세요.</div><div class="pgrid">"#);
+    let mut h = String::from(r#"<div class="mut" style="margin-bottom:8px">여기 적은 것은 표지 · 프로필 · 수행 범위 · 마무리 페이지의 해당 칸에 바로 들어가고(페이지 시안에서 확인), 「설정 내보내기」를 누르면 설정 파일에 함께 저장되어 다음 생성에도 남습니다. 공개할 범위는 작가님이 정해 주세요.</div><div class="pgrid">"#);
     for (k, label) in &fields {
         let v = sv(&s["인적사항"][k]);
         let n = used.get(k).map(|v| v.len()).unwrap_or(0);
         let tall = v.lines().count() > 1 || matches!(k.as_str(), "프로필" | "그밖업무" | "도구" | "기타현상" | "기타실무" | "맺음말");
         h += &format!(r#"<label class="pf{}"><span>{}<small>{}</small></span><textarea class="pIn" data-k="{}" rows="{}">{}</textarea></label>"#,
-            if tall { " tall" } else { "" }, esc(label), if n > 0 { format!(" · 칸 {}개", n) } else { " · 이 판에 쓰는 칸 없음".into() }, esc(k), if tall { 5 } else { 1 }, esc(&v));
+            if tall { " tall" } else { "" }, esc(label), if n > 0 { format!(" · 칸 {}개", n) } else { " · 이 문서에 쓰는 칸 없음".into() }, esc(k), if tall { 5 } else { 1 }, esc(&v));
     }
     h += "</div>";
     host.set_inner_html(&h);

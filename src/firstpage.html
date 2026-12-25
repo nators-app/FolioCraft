@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><head><meta name="pas-nonce" content="__NONCE__"><meta charset="utf-8"><title>Portfolio Agent Service</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#ECEFEF;color:#1B272B;font:15px/1.6 "Pretendard","Malgun Gothic",sans-serif}
+main{background:#fff;border:1px solid #C9D0D2;border-radius:12px;padding:32px 36px;max-width:460px}h1{font-size:20px;margin:0 0 6px}p{margin:0 0 20px;color:#56646A}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid #1B272B;background:#fff;color:#1B272B;cursor:pointer;margin-right:8px}
+#firstNew{background:#1B272B;color:#fff}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid #2E6E79;outline-offset:2px}#firstSay{margin:18px 0 0;white-space:pre-wrap;color:#1B272B}#firstSay:empty{display:none}
+@media(prefers-color-scheme:dark){body{background:#1B2225;color:#E6EBEC}main{background:#262F33;border-color:#3D494E}p{color:#A9B5B9}button{background:#262F33;color:#E6EBEC;border-color:#8C979B}#firstNew{background:#E6EBEC;color:#1B272B}#firstSay{color:#E6EBEC}}</style></head>
+<body><main><h1>아직 문서가 없습니다</h1><p>새 문서를 만들거나, 가지고 있는 PAS 문서를 열어 주세요.</p>
+<button id="firstNew">새 문서 만들기</button><button id="firstOpen">문서 열기</button><input id="firstFile" type="file" accept=".json" hidden><div id="firstSay" role="status"></div></main>
+<script nonce="__NONCE__">(function(){
+var g=function(i){return document.getElementById(i)},N=g('firstNew'),O=g('firstOpen'),F=g('firstFile'),busy=false,told='';
+var say=function(t){g('firstSay').textContent=t};
+var api=function(p,o){o=o||{};o.headers={'X-PAS-Token':window.__pasToken};return fetch('/api/'+p,o)};
+var go=async function(msg,f){if(busy)return;busy=N.disabled=O.disabled=true;say(msg);
+  try{var r=await f();if(!r.ok)throw new Error(await r.text());location.reload();return}
+  catch(e){say(e instanceof TypeError?'PAS 본체가 대답하지 않습니다. PAS를 다시 켜 주세요.':e.message)}
+  busy=N.disabled=O.disabled=false};
+var open=function(f){if(/\.html?$/i.test(f.name)){say('HTML은 새 문서를 만든 뒤 「불러오기」로 들여와 주세요.');return}
+  go('여는 중…',function(){return api('first?name='+encodeURIComponent(f.name),{method:'POST',body:f})})};
+N.addEventListener('click',function(){go('만드는 중…',function(){return api('first',{method:'POST'})})});
+O.addEventListener('click',function(){F.click()});
+F.addEventListener('change',function(){var f=F.files[0];F.value='';if(f)open(f)});
+document.addEventListener('dragover',function(e){e.preventDefault()});
+document.addEventListener('drop',function(e){e.preventDefault();var l=e.dataTransfer.files;if(l.length>1)say('문서는 하나씩 끌어다 놓아 주세요');else if(l[0])open(l[0])});
+// 탐색기에서 누른 문서
+setInterval(async function(){if(busy)return;try{var l=await(await api('shell')).json(),d=l.find(function(x){return !x.html});
+  if(d){go('여는 중…',async function(){var r=await api('shell/take?id='+encodeURIComponent(d['번호']),{method:'POST'});if(!r.ok){await api('shell/drop?id='+encodeURIComponent(d['번호']),{method:'POST'});return r}return api('open?path='+encodeURIComponent((await r.json())['이름']),{method:'POST'})})}
+  else if(l.length&&told!==l[0]['번호']){told=l[0]['번호'];say('「'+l[0]['이름']+'」은 HTML입니다. 새 문서를 만들면 이어서 열 수 있습니다.')}}catch(e){}},1500);
+})();</script></body></html>

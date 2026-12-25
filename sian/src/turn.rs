@@ -65,7 +65,7 @@ pub fn turn(by: i64) {
             toast(match locked { Some(l) => w::lock_move_toast(l), None if many => w::TURN_PICK_PART, None => w::TURN_NONE });
             return;
         }
-        a.render_all(); a.save(); kan::draw_prop(a); edit::update_ftb(a);
+        a.commit(); kan::draw_prop(a); edit::update_ftb(a);
         toast(&w::turn_toast(n, by));
     });
 }

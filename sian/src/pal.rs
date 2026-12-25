@@ -42,6 +42,8 @@ fn put_vars(el: &Element, p: &Value) {
     let _ = h.style().set_property("--cbar", &format!("var(--c{})", txt));
 }
 /// 그린 뒤 (App을 빌린 안에서)
+/// 지금 페이지가 바뀌었나 (화면 색은 지금 묶음 것)
+pub fn moved(cur: usize) -> bool { CUR.with(|c| *c.borrow() != cur) }
 pub fn apply_at(cur: usize) { CUR.with(|c| *c.borrow_mut() = cur); apply(); }
 /// 쪽마다 그 묶음 프리셋의 열 색 깔기 + 화면 전체(패널 · 도구줄)는 지금 묶음 것
 pub fn apply() {
@@ -152,13 +154,14 @@ pub fn top_draw() {
 
 // ───────────────────────── 색 고르는 칸 옆 열 색 줄 ─────────────────────────
 /// 패널의 모든 <input type=color> 옆에 지금 프리셋의 열 색 줄을 붙임. 누르면 그 칸에 "$n" 이 들어감.
+fn color_inputs() -> Vec<Element> { let l = doc().get_elements_by_tag_name("input"); (0..l.length()).filter_map(|i| l.item(i)).filter(|e| e.get_attribute("type").as_deref() == Some("color")).collect() }
 pub fn deco_all() {
     if BUSY.with(|b| *b.borrow()) { return; }
     BUSY.with(|b| *b.borrow_mut() = true);
     let p = preset_for(&cur_bundle());
     let cols = cp::colors(&p);
     let u = cp::usable(&p);
-    for inp in qa("input[type=color]") {
+    for inp in color_inputs() {
         if inp.closest(".palx, #palEd").ok().flatten().is_some() { continue; }
         let raw = inp.get_attribute("value").unwrap_or_default();
         let slot = cp::slot(&raw);

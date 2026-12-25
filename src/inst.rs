@@ -5,7 +5,9 @@
 //! - 파일은 지우고 바꾸지 않고 「임시에 다 쓰고 → 이름 바꾸기」로
 use serde_json::{json, Value};
 use std::fs::{self, File};
-use std::io::{Read, Write};
+#[cfg(not(windows))]
+use std::io::Read;
+use std::io::Write;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -42,6 +44,17 @@ pub fn acquire_later(home: PathBuf, fp: String) {
 
 fn ports(home: &Path) -> serde_json::Map<String, Value> {
     fs::read_to_string(home.join("자리.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+}
+/// 폴더 이름을 바꾸거나 옮긴 뒤 처음 켤 때: 예전 폴더가 쓰던 화면 자리를 물려받음 (자리가 바뀌면 브라우저에 보관한 작업 · 설정이 안 보임)
+/// 예전 폴더가 아직 있거나(복사한 것) 이름도 자리도 다르면(다른 폴더) 물려받지 않음
+pub fn moved(home: &Path, fp: &str, root: &Path, was: Option<PathBuf>) {
+    let Some(was) = was.filter(|w| !w.exists() && (w.file_name() == root.file_name() || w.parent() == root.parent())) else { return };
+    let mut m = ports(home);
+    if m.contains_key(fp) { return; }
+    // 있던 때의 지문은 윈도우에서 \\?\ 가 붙은 길로 셈함
+    let Some(p) = [was.clone(), PathBuf::from(format!(r"\\?\{}", was.display()))].iter().find_map(|w| m.shift_remove(&fingerprint(w))) else { return };
+    m.insert(fp.to_string(), p);
+    let _ = write_atomic(&home.join("자리.json"), Value::Object(m).to_string().as_bytes());
 }
 /// 지난번 자리 → 비어 있으면 다른 폴더가 쓰지 않는 자리 → 아무 빈 자리
 pub fn bind(home: &Path, fp: &str, first: u16) -> Option<(TcpListener, u16)> {
@@ -117,6 +130,17 @@ mod tests {
     use super::*;
     fn tmp(n: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("pas_inst_{}_{}", n, std::process::id())); let _ = fs::create_dir_all(&d); d }
     #[test]
+    fn renamed_folder_keeps_its_port() {
+        let d = tmp("옮김"); let (a, b, c) = (d.join("가"), d.join("나"), d.join("다"));
+        fs::create_dir_all(&a).unwrap(); let old = fingerprint(&a); remember(&d, &old, 47999);
+        fs::create_dir_all(&c).unwrap(); moved(&d, &fingerprint(&c), &c, Some(a.clone())); assert!(ports(&d).contains_key(&old), "예전 폴더가 있으면 그대로");
+        // 윈도우에서는 지문이 \\?\\ 길로 셈해지므로, 없어진 뒤의 지문과 같은 경우만 봄
+        if fingerprint(&a) == format!("{:016x}", fnv(a.to_string_lossy().as_bytes())) {
+            fs::rename(&a, &b).unwrap(); let new = fingerprint(&b); moved(&d, &new, &b, Some(a)); assert_eq!(ports(&d).get(&new), Some(&json!(47999))); assert!(!ports(&d).contains_key(&old));
+        }
+        let _ = fs::remove_dir_all(d);
+    }
+    #[test]
     fn one_holder_per_folder() {
         let d = tmp("lock");
         let a = acquire(&d, "x");
@@ -124,7 +148,8 @@ mod tests {
         assert!(acquire(&d, "x").is_none(), "같은 폴더의 두 번째는 못 잡음");
         assert!(acquire(&d, "y").is_some(), "다른 폴더는 따로");
         drop(a);
-        assert!(acquire(&d, "x").is_some());
+        // 함께 도는 다른 시험이 마침 자식 프로그램을 띄우는 순간이면 잠금이 잠깐 더 남음 (리눅스 fork)
+        assert!((0..50).any(|_| acquire(&d, "x").is_some() || { std::thread::sleep(std::time::Duration::from_millis(20)); false }));
     }
     #[test]
     fn keeps_port_per_folder() {
@@ -134,7 +159,9 @@ mod tests {
         drop(l1);
         let (_l2, p2) = bind(&d, "b", 39110).unwrap();
         assert_ne!(p1, p2, "다른 폴더의 자리는 비어 있어도 쓰지 않음");
-        assert_eq!(bind(&d, "a", 39110).unwrap().1, p1);
+        // 함께 도는 다른 시험이 자식 프로그램을 띄우거나 다른 프로그램이 그 번호를 잠깐 쥐면 닫은 자리가 바로 안 비어 있음 → 잠시 기다려 다시
+        assert!((0..100).any(|_| bind(&d, "a", 39110).unwrap().1 == p1 || { std::thread::sleep(std::time::Duration::from_millis(20)); false }), "그 폴더는 지난번 자리를 다시 씀");
+        let _ = fs::remove_dir_all(&d);
     }
     #[test]
     fn atomic_write_replaces() {

@@ -170,8 +170,13 @@ impl Cdp {
         std::thread::sleep(Duration::from_millis(300));
     }
     pub fn pdf(&mut self, w_mm: f64, h_mm: f64) -> Result<Vec<u8>, String> {
-        let r = self.call("Page.printToPDF", json!({"printBackground": true, "preferCSSPageSize": true, "displayHeaderFooter": false,
-            "paperWidth": w_mm / 25.4, "paperHeight": h_mm / 25.4, "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0}), true)?;
+        let mut o = json!({"printBackground": true, "preferCSSPageSize": true, "displayHeaderFooter": false,
+            "paperWidth": w_mm / 25.4, "paperHeight": h_mm / 25.4, "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0, "generateTaggedPDF": true, "generateDocumentOutline": true});
+        // v2.6.27 책갈피(12-11). 이 두 가지를 모르는 옛 브라우저면 빼고 다시
+        let r = match self.call("Page.printToPDF", o.clone(), true) {
+            Err(e) if e != STOPPED && !stopped() => { eprintln!("책갈피 없이 다시 뽑음: {}", e); if let Some(m) = o.as_object_mut() { m.remove("generateTaggedPDF"); m.remove("generateDocumentOutline"); } self.call("Page.printToPDF", o, true)? }
+            r => r?,
+        };
         pas_core::b64::decode(r["data"].as_str().ok_or("PDF 자료가 없음")?)
     }
     pub fn shot(&mut self, w: u32, h: u32) -> Result<Vec<u8>, String> {

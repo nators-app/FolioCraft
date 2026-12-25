@@ -15,16 +15,26 @@ pub fn cmds_of(v: &Value) -> Vec<Value> {
     match &v["명령"] { Value::Array(a) => a.clone(), x @ Value::Object(_) => vec![x.clone()], _ => vec![] }
 }
 
-/// 지금 화면 → 코어 문서. full = 도형 알맹이까지(글을 견줄 때), 아니면 「@지문」 그대로(가볍게)
-pub fn doc_now(a: &App, full: bool) -> PasDoc {
+/// 지금 화면 → 코어 문서. 도형은 「@지문」 그대로(가볍게) 두고, 제안(props)이 노린 칸과 견줄 도형만 알맹이로 (글을 견줌)
+/// 이 칸들의 도형 알맹이까지 넣음 (doc_now는 도형을 이름으로만 둠)
+pub fn fill_shapes(a: &App, d: &mut PasDoc, ks: impl IntoIterator<Item = String>) {
+    for k in ks { if let Some(x) = a.s.dat.get(&k).filter(|x| v2614::is_shape(x)) { d.v["편집"]["dat"][&k] = pool::full(x); } }
+}
+pub fn doc_now(a: &App, props: &[&Value]) -> PasDoc {
     let mut ed = serde_json::to_value(&a.s).unwrap_or(json!({}));
-    if full { ed = pool::expand(ed); }
     for k in pas_core::doc::ED_MAPS { if !ed[k].is_object() { ed[k] = json!({}); } }
     // 화면 서랍의 그림도 이름(번호)으로 찾을 수 있게
     for (id, i) in &a.imgs { if ed["그림목록"].get(id).is_none() { ed["그림목록"][id] = i.spec.clone(); } }
     let mut plan = a.plan.clone();
     for b in plan["쪽"].as_array_mut().into_iter().flatten().flat_map(|p| p["블록"].as_array_mut().into_iter().flatten()) { if let Some(d) = b["자료"].as_object_mut() { d.remove("svg"); } }
-    PasDoc { v: json!({"PAS문서": 1, "판번호": 1, "배치표": plan, "편집": ed, "통합정보": info::set_now(), "기록": []}) }
+    let mut d = PasDoc { v: json!({"PAS문서": 1, "판번호": 1, "배치표": plan, "편집": ed, "통합정보": info::set_now(), "기록": []}) };
+    // 이름표가 다른 칸은 어차피 견주지 않음 (find::locate) — 200~300장 문서의 모든 도형을 받지 않게
+    let want: HashSet<String> = props.iter().flat_map(|p| p["칸표"].as_object().into_iter().flatten()).map(|(_, m)| sv(&m["이름표"])).collect();
+    if !want.is_empty() {
+        let ks: Vec<String> = a.s.dat.iter().filter(|(k, x)| v2614::is_shape(x) && want.contains(&d.tag(k))).map(|x| x.0.clone()).collect();
+        for k in ks { let x = pool::full(&a.s.dat[&k]); d.v["편집"]["dat"][&k] = x; }
+    }
+    d
 }
 fn imgs(a: &App) -> Vec<(String, Value)> { a.imgs.iter().map(|(k, i)| (k.clone(), i.spec.clone())).collect() }
 /// 제안을 지금 문서에 맞춤 (칸 · 쪽 · 그림 번호). 다른 문서의 제안 · 하나로 정해지지 않는 칸이면 까닭
@@ -75,9 +85,9 @@ fn one(it: &Item) -> Result<Done, String> {
     if pas_core::pgcmd::only(&it.cmds)? { return Err("페이지 차례는 「AI 제안」 창에서 받습니다".into()); }
     with(|a| v269::fill_tags(a)); // 이름표로 찾을 수 있게
     let none = || "화면이 준비되지 않았습니다".to_string();
-    let (cmds, notes) = if it.prop.is_null() { (it.cmds.clone(), vec![]) } else { with(|a| fit(a, &doc_now(a, true), &it.prop, &it.cmds)).ok_or_else(none)?? };
+    let (cmds, notes) = if it.prop.is_null() { (it.cmds.clone(), vec![]) } else { with(|a| fit(a, &doc_now(a, &[&it.prop]), &it.prop, &it.cmds)).ok_or_else(none)?? };
     let (s0, set0) = (with(|a| a.s.clone()).ok_or_else(none)?, info::set_now());
-    let mut d = with(|a| doc_now(a, false)).ok_or_else(none)?;
+    let mut d = with(|a| doc_now(a, &[])).ok_or_else(none)?;
     let kept = serde_json::to_value(&s0).unwrap_or_default()["그림목록"].clone();
     let when = log::stamp();
     let (mut said, mut bio) = (vec![], vec![]);
@@ -95,8 +105,10 @@ fn one(it: &Item) -> Result<Done, String> {
                     _ => bundle::reorder_raw(&c["순서"].as_array().map(|a| a.iter().map(sv).collect::<Vec<_>>()).unwrap_or_default()),
                 };
                 d.v["통합정보"] = info::set_now();
-                return r;
+                let m = pas_core::toc::said(&tocx::fix(&mut d)); // 목차 번호도 화면 차례로 (12-07)
+                return r.map(|r| if m.is_empty() { r } else { format!("{} · {}", r, m) });
             }
+            "목차.맞추기" => { rules::check(&d, &c, &it.who)?; let m = pas_core::toc::said(&tocx::fix(&mut d)); return Ok(if m.is_empty() { "목차 번호가 이미 맞습니다".into() } else { m }); }
             "칸.프리셋" if !c["정의"].is_object() => if let Some(p) = c["id"].as_str().and_then(preset::find) { c["정의"] = p; } else if c["id"].is_string() { return Err(format!("칸 프리셋 「{}」이(가) 이 화면에 없습니다", sv(&c["id"]))); },
             "칸.그림" if c["그림"].is_object() => match with(|a| have(a, &c["그림"])).flatten() { Some(id) => c["그림"] = json!(id), None => return Err(format!("그림 「{}」을(를) 이 화면에서 찾지 못했습니다", sv(&c["그림"]["파일"]))) },
             "칸.그림" => if let Some(g) = c["그림"].as_str() { if d.img_spec(g).is_none() { // 그림 이름 · 파일 이름으로도

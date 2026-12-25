@@ -2,7 +2,7 @@
 use super::*;
 
 fn ls() -> Option<web_sys::Storage> { win().local_storage().ok().flatten() }
-fn hash(t: &str) -> String { let mut h: u64 = 0xcbf29ce484222325; for b in t.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); } format!("{:016x}", h) }
+pub fn hash(t: &str) -> String { let mut h: u64 = 0xcbf29ce484222325; for b in t.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); } format!("{:016x}", h) }
 
 // ───────────────────────── 못 찾은 그림: 파일이 없어도 문서에는 연결을 남김 ─────────────────────────
 thread_local! {
@@ -97,7 +97,8 @@ pub fn mark_start() {
     with(|a| a.count());
 }
 /// 통합정보가 처음과 다른가 (아직 켜는 중이면 아니오)
-pub fn set_changed() -> bool { SET0.with(|s| { let s = s.borrow(); !s.is_empty() && *s != set_sig() }) }
+pub fn set_changed() -> bool { set_differs(&set_sig()) }
+pub fn set_differs(now: &str) -> bool { SET0.with(|s| { let s = s.borrow(); !s.is_empty() && *s != now }) }
 /// 통합정보가 바뀐 뒤 「저장 안 함」 글을 다시 셈 (한꺼번에 한 번)
 pub fn recount() {
     if SET0.with(|s| s.borrow().is_empty()) || WAIT.with(|w| w.replace(true)) { return; }

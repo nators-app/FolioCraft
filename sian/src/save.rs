@@ -16,10 +16,25 @@ fn hm(t: f64) -> String { let d = js_sys::Date::new(&JsValue::from_f64(t)); form
 
 /// 바탕 배치표의 쪽 · 칸 모양 지문 — 같은 시안에서 저장한 것인지 알아봄
 pub fn base_sig(plan: &Value) -> String {
-    let s = serde_json::to_string(&plan["쪽"]).unwrap_or_default();
     let mut h: u64 = 0xcbf29ce484222325;
-    for b in s.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); }
+    let mut add = |s: &str| for b in s.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); };
+    // 이름만 있는 큰 도형은 알맹이를 넣어 셈 (한 페이지씩)
+    match plan["쪽"].as_array() {
+        Some(l) => { add("["); for (i, p) in l.iter().enumerate() { if i > 0 { add(","); } let mut one = json!({"쪽": [p]}); pool::full_plan(&mut one); add(&one["쪽"][0].to_string()); } add("]"); }
+        None => add(&plan["쪽"].to_string()),
+    }
     format!("{:016x}", h)
+}
+thread_local! { static SIGS: RefCell<(u32, String, String)> = const { RefCell::new((0, String::new(), String::new())) }; }
+/// 페이지 차례를 바꾼 배치표의 지문은 쓸 때 셈함 (긴 문서에서 옮길 때마다 모든 도형을 읽지 않게)
+pub fn sig_later() -> String { SIGS.with(|s| { let mut s = s.borrow_mut(); s.0 += 1; format!("~{}", s.0) }) }
+/// 지금 배치표의 지문
+pub fn base_of(a: &App) -> String {
+    if !a.base.starts_with('~') { return a.base.clone(); }
+    if let Some(x) = SIGS.with(|s| { let s = s.borrow(); (s.1 == a.base).then(|| s.2.clone()) }) { return x; }
+    let x = pool::ask_sig(&a.plan).unwrap_or_else(|| base_sig(&a.plan));
+    SIGS.with(|s| { let mut s = s.borrow_mut(); s.1 = a.base.clone(); s.2 = x.clone(); });
+    x
 }
 fn kv_key(a: &App, k: &str) -> String { format!("{}:{}", a.key, k) }
 fn kv_get(a: &App, k: &str) -> Option<String> { ls().and_then(|s| s.get_item(&kv_key(a, k)).ok().flatten()) }
@@ -35,11 +50,10 @@ pub fn pack_doc(a: &App, bump: bool) -> (Value, Vec<(String, String)>, usize) {
     if bump { kv_set(a, "판번호", &ver.to_string()); }
     let now = stamp_s();
     let made = kv_get(a, "만든때").unwrap_or_else(|| { kv_set(a, "만든때", &now); now.clone() });
-    let doc = json!({
-        "PAS문서": 1, "판번호": ver, "만든때": made, "고친때": now,
-        "바탕": {"지문": a.base, "이름": a.plan_name},
-        "배치표": plan, "편집": pool::expand({ let mut e = serde_json::to_value(&a.s).unwrap_or_default(); if let Some(o) = e.as_object_mut() { o.remove("쪽차례"); } e }), "통합정보": info::set_now(), "그림": pics, "기록": log::all(),
-    });
+    let mut doc = json!({"PAS문서": 1, "판번호": ver, "만든때": made, "고친때": now, "바탕": {"지문": base_of(a), "이름": a.plan_name}});
+    // 큰 것은 베끼지 않고 옮겨 담음 (200~300장이면 수십 MB)
+    let o = doc.as_object_mut().unwrap();
+    for (k, v) in [("배치표", plan), ("편집", pool::expand_lean({ let mut e = serde_json::to_value(&a.s).unwrap_or_default(); if let Some(o) = e.as_object_mut() { o.remove("쪽차례"); } e })), ("통합정보", info::set_now()), ("그림", Value::Object(pics)), ("기록", log::all())] { o.insert(k.into(), v); }
     (doc, fl, n)
 }
 pub fn one_file(name: &str, text: &str) -> Array {
@@ -100,15 +114,16 @@ pub async fn do_save(name: String) {
             // PAS 본체에 못 쓰고 다운로드 폴더로 간 것은 저장한 것으로 보지 않음 (본체 없이 연 화면은 내려받기가 저장)
             if how == "download" && pg::server() {
                 set_dir_label("→ 저장 안 됨 (다운로드 폴더에 내려받음)");
-                toast(&format!("포트폴리오 폴더에 저장하지 못해 「다운로드」 폴더에 내려받았습니다: {} — PAS 본체(검은 창)를 다시 켠 뒤 한 번 더 저장해 주세요", fname));
+                let why = Reflect::get(&bridge(), &"why".into()).ok().and_then(|v| v.as_string()).filter(|w| !w.is_empty()).unwrap_or_else(|| "PAS 본체(검은 창)를 다시 켠 뒤 한 번 더 저장해 주세요".into());
+                toast(&format!("포트폴리오 폴더에 저장하지 못해 「다운로드」 폴더에 내려받았습니다: {} — {}", fname, why));
                 return;
             }
             let late = !with(|a| a.mark_saved(sig)).unwrap_or(true);
             if let Some(s) = ls() { let _ = s.set_item("pas-last-save", &format!("{}|{}", fname, now_ms())); }
-            ui::set_doc_name(&format!("· 문서 {} (판 {})", fname, ver));
+            ui::set_doc_name(&format!("· 문서 {} (버전 {})", fname, ver));
             set_dir_label(&if how == "download" { "→ 내려받기".into() } else { format!("→ {}", how) });
             let extra = if n_pic == 0 { String::new() } else { format!(" + 그림 폴더에 {}장", n_pic) };
-            toast(&if how == "download" { format!("내려받기: {}{} · 판 {} · 손본 칸 {}개", fname, extra, ver, n) } else { format!("저장했습니다: {} / {}{} · 판 {} · 손본 칸 {}개", how, fname, extra, ver, n) });
+            toast(&if how == "download" { format!("내려받기: {}{} · 버전 {} · 손본 칸 {}개", fname, extra, ver, n) } else { format!("저장했습니다: {} / {}{} · 버전 {} · 손본 칸 {}개", how, fname, extra, ver, n) });
             if n_pic < files.len() { toast(&format!("문서는 저장했지만 새 그림 {}장을 읽지 못해 「그림」 폴더에 넣지 못했습니다", files.len() - n_pic)); }
             else if late { toast("저장했습니다 — 저장하는 동안 고친 것은 아직 저장되지 않았습니다. 한 번 더 저장해 주세요"); }
             Reflect::set(&win(), &"__savedName".into(), &fname.into()).ok();
@@ -144,6 +159,9 @@ pub async fn do_export() {
     }
 }
 
+thread_local! { static TOUCH: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) }; }
+fn touched() { TOUCH.with(|t| t.set(now_ms())); }
+async fn wait(ms: i32) { let _ = JsFuture::from(Promise::new(&mut |ok, _| { let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(&ok, ms); })).await; }
 /// 자동 저장 한 번 (force = 바뀐 것이 없어도)
 pub async fn auto_save(force: bool) -> Option<i64> {
     if !auto_on() && !force { return None; }
@@ -157,6 +175,8 @@ pub async fn auto_save(force: bool) -> Option<i64> {
     let wh = Reflect::get(&r, &"where".into()).ok().and_then(|v| v.as_string()).unwrap_or_default();
     LAST_AUTO.with(|l| *l.borrow_mut() = sig);
     if let Some(e) = q("#autoNote") { e.set_text_content(Some(&format!("자동 저장 {}번 · {}", slot, hm(now_ms())))); }
+    let why = Reflect::get(&r, &"why".into()).ok().and_then(|v| v.as_string()).unwrap_or_default();
+    if !why.is_empty() { toast(&format!("자동 저장 {}번은 이 브라우저에만 남겼습니다. 폴더에는 쓰지 못했습니다: {}", slot, why)); return Some(slot); }
     toast(&format!("자동 저장 {}번 칸{}", slot, if wh.is_empty() || wh == "idb" { String::new() } else { format!(" (+ {})", wh) }));
     Some(slot)
 }
@@ -219,7 +239,7 @@ async fn free_name(from: String, text: &str) -> String {
     let Ok(l) = call("listFiles", &["".into(), ".json".into()]).await else { return doc_name(&from) };
     let names: HashSet<String> = Array::from(&l).iter().filter_map(|x| Reflect::get(&x, &"name".into()).ok().and_then(|v| v.as_string())).map(|n| n.to_lowercase()).collect();
     if !names.contains(&from.to_lowercase()) { return from; }
-    let old = call("readFile", &[from.clone().into(), true.into()]).await.ok().and_then(|v| v.as_string());
+    let old = call(if pg::server() && text.contains("\"svg\":\"@") { "readDoc" } else { "readFile" }, &[from.clone().into(), true.into()]).await.ok().and_then(|v| v.as_string());
     if old.map(|o| o.trim_start_matches('\u{feff}') == text.trim_start_matches('\u{feff}')).unwrap_or(false) { return from; }
     let n = doc_name(&from);
     if !names.contains(&n.to_lowercase()) { return n; }
@@ -234,9 +254,9 @@ pub async fn load_text(text: String, from: String) {
     if !plan_v["쪽"].is_array() { toast("PAS 문서나 배치표 저장 파일이 아닙니다 (「쪽」이 없음)"); return; }
     let (file_map, pic_miss) = gather_images(&v).await;
     let (base, st) = if pas { (sv(&v["바탕"]["지문"]), v["편집"].clone()) } else { (sv(&v["편집상태"]["바탕"]), v["편집상태"]["st"].clone()) };
-    let same = with(|a| base == a.base).unwrap_or(false);
+    let same = with(|a| base == base_of(a)).unwrap_or(false);
     // v2.6.14 다른 바탕의 문서는 그 문서 그대로 다시 펼침 (예전엔 지금 칸에 맞춰 옮겨 담아 넘치는 페이지가 빠졌음)
-    if !same && base_sig(&plan_v) != with(|a| a.base.clone()).unwrap_or_default() && pg::server() && from.ends_with(".json") {
+    if !same && base_sig(&plan_v) != with(|a| base_of(a)).unwrap_or_default() && pg::server() && from.ends_with(".json") {
         auto_save(true).await;
         // 같은 이름의 다른 문서가 있으면 덮어쓰지 않고 새 시각 이름으로 (v2.6.20)
         let from = free_name(from.clone(), &text).await;
@@ -255,7 +275,7 @@ pub async fn load_text(text: String, from: String) {
             }
             // 저장본에는 차례가 없음: 배치표가 같으면 지금 차례가 그 차례
             match serde_json::from_value::<St>(st) { Ok(mut s) => { s.pp = a.s.pp.clone(); a.s = s; how = "손본 그대로".to_string(); } Err(e) => { info::drop_snap(); a.undo.pop(); return format!("편집 상태를 읽지 못했습니다: {}", e); } }
-        } else if base_sig(&plan_v) == a.base {
+        } else if base_sig(&plan_v) == base_of(a) {
             a.s = a.fresh();
             how = "이 시안이 바로 그 저장본으로 만든 것 — 처음 상태".into();
         } else {
@@ -290,7 +310,7 @@ pub async fn load_text(text: String, from: String) {
     let set = if pas { v["통합정보"].clone() } else if same { v["쪽배분설정"].clone() } else { Value::Null };
     if set.is_object() { info::set_replace(set); }
     pal::ensure(); pal::apply(); pal::draw_editor(); // v2.6.13
-    if pas { log::set_all(&v["기록"]); ui::set_doc_name(&format!("· 문서 {} (판 {})", from, v["판번호"].as_i64().unwrap_or(0))); }
+    if pas { log::set_all(&v["기록"]); ui::set_doc_name(&format!("· 문서 {} (버전 {})", from, v["판번호"].as_i64().unwrap_or(0))); }
     info::redraw();
     if clean { with(|a| a.mark_exported()); } // 통합정보까지 불러온 것이 저장본 (v2.6.20)
     close_pops();
@@ -357,7 +377,7 @@ impl App {
         }
         if v["판"].is_object() && v["판"] != self.plan["판"] { self.s.pan = v["판"].clone(); }
         format!("다른 시안의 저장본을 옮겨 담음 (그대로 {} · 새 칸 {}{}{} · 보이는 범위는 처음대로)", n_keep, n_new,
-            if n_lost > 0 { format!(" · 이 시안에 없는 쪽의 칸 {}개 못 넣음", n_lost) } else { String::new() },
+            if n_lost > 0 { format!(" · 이 시안에 없는 페이지의 칸 {}개 못 넣음", n_lost) } else { String::new() },
             if n_img_miss > 0 { format!(" · 그림 {}장 못 찾음", n_img_miss) } else { String::new() })
     }
 }
@@ -427,7 +447,7 @@ pub fn wire() {
 <div class="row"><span>문서 이름</span><input id="svName" placeholder="포트폴리오"></div>
 <div class="mut" id="svPrev"></div>
 <div class="row"><span>폴더</span><b id="svDir">· 처음 저장할 때 고름</b><button id="svPick" class="sm">폴더 바꾸기</button></div>
-<div class="mut">PAS 문서(<b>.pas.json</b>) 하나에 손본 것 · 통합정보(쪽배분 · 인적사항 · 묶음 빼기) · 내 견본 · 기록이 들어가고, 추가 그림은 같은 폴더 <b>그림</b> 폴더에 파일로 저장됩니다. 다른 시안 · 다른 PC에서 「불러오기」로 그대로 엽니다. 저장할 때마다 새 이름(덮어쓰지 않음).</div>
+<div class="mut">PAS 문서(<b>.pas.json</b>) 하나에 손본 것 · 통합정보(페이지 배분 · 인적사항 · 묶음 빼기) · 내 견본 · 기록이 들어가고, 추가 그림은 같은 폴더 <b>그림</b> 폴더에 파일로 저장됩니다. 다른 시안 · 다른 PC에서 「불러오기」로 그대로 엽니다. 저장할 때마다 새 이름(덮어쓰지 않음).</div>
 <label class="ck"><input type="checkbox" id="svAuto"> 10분마다 자동 저장 <small>(1~5번 칸을 돌아가며 · 6번째는 1번을 덮어씀)</small></label>
 <div class="mut" id="svLast"></div><div class="mut" id="autoNote"></div>
 <button class="go" id="svGo">저장 (.pas.json)</button>
@@ -443,7 +463,8 @@ pub fn wire() {
 <div class="sk" style="margin-top:8px">자동 저장</div><div id="ldList"></div>
 <label class="go file">다른 파일 열기… (PAS 문서 .pas.json · 예전 배치표_저장 파일)<input type="file" id="ldFile" accept=".json" hidden></label>
 <label class="go file" id="ldHtmlL">HTML 문서 들여오기…<input type="file" id="ldHtml" accept=".html,.htm" hidden></label>
-<div class="mut">같은 시안에서 저장한 파일은 손본 그대로, 다른 시안 파일은 같은 쪽 · 같은 이름의 칸에 맞춰 옮겨 담습니다. 추가 그림은 고른 폴더의 「그림」 폴더에서 읽습니다.</div>"#);
+<label class="go file" id="ldWebL">웹 모드로 열기… (HTML 원본 모양 그대로)<input type="file" id="ldWeb" accept=".html,.htm" hidden></label>
+<div class="mut">같은 시안에서 저장한 파일은 손본 그대로, 다른 시안 파일은 같은 페이지 · 같은 이름의 칸에 맞춰 옮겨 담습니다. 추가 그림은 고른 폴더의 「그림」 폴더에서 읽습니다.</div>"#);
     body.append_child(&lp).ok();
     if let Some(b) = q("#bSave") { listen::<MouseEvent>(&b, "click", None, |_| open_save()); }
     if let Some(b) = q("#bLoad") { listen::<MouseEvent>(&b, "click", None, |_| open_load()); }
@@ -496,7 +517,7 @@ pub fn wire() {
             let Some(row) = closest(&e.target(), ".ld[data-f]") else { return };
             let f = data(&row, "f");
             spawn_local(async move {
-                match call("readFile", &[f.clone().into(), true.into(), true.into()]).await {
+                match call(if pg::server() { "readDoc" } else { "readFile" }, &[f.clone().into(), true.into(), true.into()]).await {
                     Ok(v) if v.as_string().is_some() => load_text(v.as_string().unwrap(), f).await,
                     _ => toast("파일을 읽지 못했습니다"),
                 }
@@ -512,6 +533,7 @@ pub fn wire() {
             spawn_local(pg::import_html(f.into()));
         });
     }
+    webm::wire();
     if let Some(i) = q("#ldFile") {
         listen::<web_sys::Event>(&i, "change", None, |e| {
             let Some(inp) = e.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) else { return };
@@ -523,11 +545,12 @@ pub fn wire() {
             });
         });
     }
-    listen::<PointerEvent>(&doc().into(), "pointerdown", None, |e| {
-        if closest(&e.target(), "#savePop, #loadPop, #bSave, #bLoad").is_none() { close_pops(); }
-    });
+    // 손을 움직이는 동안에는 자동 저장을 미룸 (긴 문서에서 끌기 · 글쓰기가 멈칫하지 않게)
+    hub::cap::<KeyboardEvent>("keydown", |_| touched());
+    for ev in ["pointerdown", "pointermove"] { hub::cap::<PointerEvent>(ev, |_| touched()); }
+    hub::cap::<WheelEvent>("wheel", |_| touched());
     // 자동 저장 시계
-    let c = Closure::<dyn FnMut()>::new(|| { spawn_local(async { let _ = auto_save(false).await; }); });
+    let c = Closure::<dyn FnMut()>::new(|| { spawn_local(async { for _ in 0..60 { if now_ms() - TOUCH.with(|t| t.get()) > 1500.0 { break; } wait(500).await; } let _ = auto_save(false).await; }); });
     let _ = win().set_interval_with_callback_and_timeout_and_arguments_0(c.as_ref().unchecked_ref(), AUTO_MIN * 60 * 1000);
     c.forget();
 }

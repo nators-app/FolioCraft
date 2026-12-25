@@ -24,7 +24,7 @@ pub fn confirm(title: &str, msg: &str, ok: &str, danger: bool, f: impl FnOnce() 
         esc(title), esc(msg).replace('\n', "<br>"), if danger { "warn" } else { "pri" }, esc(ok)));
     CFM.with(|c| *c.borrow_mut() = Some(Box::new(f)));
     cls(&w, "on", true);
-    if let Some(b) = q("#cfmNo") { let _ = he(&b).focus(); }
+    if let Some(b) = q(if danger { "#cfmNo" } else { "#cfmOk" }) { let _ = he(&b).focus(); }
 }
 fn close_cfm(ok: bool) {
     if let Some(w) = q("#cfm") { cls(&w, "on", false); }
@@ -42,7 +42,7 @@ fn set_btn(sel: &str, text: Option<&str>, title: &str) {
 }
 /// 위 줄: 버튼 이름 · 도움말 · 바탕 파일 · 「처음으로」 확인 · 「제안」 단추 자리
 pub fn wire_top(plan_name: &str) {
-    set_btn("#b2", Some("2쪽씩"), "쪽을 두 장씩 나란히 보기");
+    set_btn("#b2", Some("2페이지씩"), "페이지를 두 장씩 나란히 보기");
     set_btn("#bl", Some("이름표"), "칸 왼쪽 위 이름표를 화면에서 보이기 · 숨기기 (출력은 이 단추대로)");
     set_btn("#bs", Some("빈칸 상태"), "자료 있음 · 준비 필요 같은 빈칸 표시를 보이기 · 숨기기");
     set_btn("#mView", None, "보기만 — 고치지 않고 넘겨 보기");
@@ -51,7 +51,7 @@ pub fn wire_top(plan_name: &str) {
     set_btn("#bUndo", Some("되돌리기"), "방금 한 일 되돌리기 (Ctrl+Z)");
     set_btn("#bSave", Some("저장하기 ▾ "), "PAS 문서(.pas.json)로 저장 — 손본 것 · 통합정보 · 내 견본, 추가 그림은 옆 「그림」 폴더로 (Ctrl+S = 지금 폴더에 바로) · 배치표 내보내기도 여기");
     set_btn("#bLoad", Some("불러오기 ▾"), "PAS 문서(.pas.json) · 예전 저장 파일(배치표_저장_…) · 자동 저장 열기");
-    set_btn("#bOut", Some("출력 ▾"), "쪽을 PDF · PNG · JPG 그림으로 — 범위: 이 쪽 · 이 묶음 · 전체(뺀 묶음 제외)");
+    set_btn("#bOut", Some("출력 ▾"), "페이지를 PDF · PNG · JPG 그림으로 — 범위: 이 페이지 · 이 묶음 · 전체(뺀 묶음 제외)");
     // 「인쇄」 → 인쇄용 PDF (글자 살아 있음)
     for b in qa("header.top #bPrintPage, header.top button[onclick]") {
         b.remove_attribute("onclick").ok();
@@ -78,7 +78,7 @@ pub fn wire_top(plan_name: &str) {
             b.set_attribute("title", "손본 칸 · 그림 · 글을 모두 버리고 이 시안의 처음 배치로 (묻고 나서 함 · 되돌리기 가능)").ok();
             if let Some(p) = old.parent_node() { p.replace_child(&b, &old).ok(); }
             listen::<MouseEvent>(&b, "click", None, |_| {
-                confirm("처음 배치로 돌릴까요?", "이 시안에서 손본 칸 · 그림 · 글 · 판 설정을 모두 버리고 처음 배치로 돌립니다.\n서랍의 내 그림과 통합정보는 그대로 남고, 되돌리기(Ctrl+Z)로 다시 살릴 수 있습니다.", "처음으로 돌리기", true, || {
+                confirm("처음 배치로 돌릴까요?", "이 시안에서 손본 칸 · 그림 · 글 · 페이지 설정을 모두 버리고 처음 배치로 돌립니다.\n서랍의 내 그림과 통합정보는 그대로 남고, 되돌리기(Ctrl+Z)로 다시 살릴 수 있습니다.", "처음으로 돌리기", true, || {
                     with(|a| { a.snap(); a.s = a.fresh(); a.g = G::new(&a.pan_eff()); kan::apply_pan_dom(a); a.render_all(); a.save(); kan::draw_prop(a); kan::draw_pan(a); });
                     log::push(json!({"명령": "처음으로"}));
                     toast("처음 배치로 돌렸습니다 (서랍의 내 그림 · 통합정보는 남음 · 되돌리기로 취소 가능)");
@@ -129,8 +129,8 @@ pub fn arrange_info() {
     let pal_c = create("div", "card0"); pal_c.set_inner_html(r#"<div id="palEd"></div>"#);
     let pal_n: Vec<web_sys::Node> = vec![pal_h.into(), pal_c.into()];
     let parts: Vec<(&str, &str, Vec<web_sys::Node>)> = vec![
-        ("i-set", "쪽배분", rest_set), ("i-person", "인적사항", person), ("i-proj", "프로젝트 정보", proj),
-        ("i-edit", "쪽 시안 손보기", edit), ("i-why", "생성 근거 · 점검", why), ("i-arch", "아키텍처", arch), ("i-read", "칸 읽는 법", read), ("i-pal", "색상 프리셋", pal_n), ("i-view", super::words::VIEW_TITLE, view::info_nodes())];
+        ("i-set", "페이지 배분", rest_set), ("i-pages", "페이지 구성", super::pedit::info_nodes()), ("i-person", "인적사항", person), ("i-proj", "프로젝트 정보", proj),
+        ("i-edit", "페이지 시안 손보기", edit), ("i-why", "생성 근거 · 점검", why), ("i-arch", "아키텍처", arch), ("i-read", "칸 읽는 법", read), ("i-pal", "색상 프리셋", pal_n), ("i-view", super::words::VIEW_TITLE, view::info_nodes().into_iter().chain(aiset::nodes()).collect())];
     let nav = nav.unwrap_or_else(|| create("div", "infonav"));
     nav.set_class_name("infonav itabs");
     let mut nh = String::new();
@@ -194,6 +194,7 @@ pub fn show_sec(id: &str, scroll: bool) {
         }
     }
     if let Some(s) = web_sys::window().and_then(|w| w.session_storage().ok().flatten()) { s.set_item("pas.infoSec", id).ok(); }
+    if id == "i-view" { aiset::shown(); }
     sticky_h();
     if scroll {
         if let Some(n) = q(".intro .itabs") {

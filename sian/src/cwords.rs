@@ -83,7 +83,7 @@ pub fn why_dup(k: &str, id: &str) -> String { format!("글쇠 {}를 *{}가 먼�
 pub type Opt = (&'static str, &'static str, &'static str);
 pub const O_ROT: &[Opt] = &[("R", "오른쪽 90°", "90"), ("L", "왼쪽 90°", "-90"), ("B", "180°", "180")];
 pub const O_MIR: &[Opt] = &[("H", "좌우", "h"), ("V", "위아래", "v")];
-pub const O_FIT: &[Opt] = &[("F", "꽉 채우기", "cover"), ("A", "다 보이기", "contain")];
+pub const O_FIT: &[Opt] = &[("F", "꽉 채우기", "cover"), ("A", "다 보이기", "contain"), ("C", "그림을 가운데로", "center"), ("R", "칸을 그림 비율로", "frame")];
 pub const O_FP: &[Opt] = &[("P", "페이지 전체", "p"), ("M", "여백 안쪽", "m")];
 pub const O_SNAP: &[Opt] = &[("T", "켜기/끄기", "t"), ("1", "약하게", "lv0"), ("2", "보통", "lv1"), ("3", "강하게", "lv2"), ("4", "딱 맞춤", "lv3"), ("O", "옆 객체에 붙기", "ob")];
 pub const O_GF: &[Opt] = &[("S", "고른 칸", "fit"), ("P", "이 페이지 모두", "fitp")];

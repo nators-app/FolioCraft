@@ -158,7 +158,7 @@ pub fn store(a: &mut App, k: &str, tx: &Element) {
 pub fn apply(a: &App) {
     let active = doc().active_element();
     for (k, v) in &a.s.rt {
-        if !want(k) { continue; }
+        if !a.wanted(k) { continue; }
         let Some(tx) = blk(k).and_then(|e| e.query_selector(":scope > .tx").ok().flatten()) else { continue };
         if active.as_ref() == Some(&tx) { continue; }
         let h = html(&from_runs(v));

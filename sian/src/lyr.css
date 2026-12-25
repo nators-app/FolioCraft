@@ -1,0 +1,45 @@
+/* 오른쪽 패널의 위아래 두 영역 (dsplit.rs) · 레이어 창 (lyr.rs) */
+body.dk.m-img #side,body.dk.m-blk #side{display:flex;flex-direction:column;overflow:hidden;padding:0}
+#side>#dkbar{flex:none;margin:0}body.v2610 #side>.sd-tabs{flex:none;margin:0}
+#sdUp,#sdLow{flex:1 1 0;min-height:0;box-sizing:border-box}
+#sdUp{overflow:auto;overscroll-behavior:contain;padding:0 12px;scrollbar-width:none}#sdUp::before,#sdUp::after{content:"";display:block;height:10px}#sdUp::after{height:30px}#sdUp::-webkit-scrollbar,#lyBody::-webkit-scrollbar{display:none}
+body.dk.dkfl.dklow #side{height:var(--dkh)}body.dk.dkfl:not(.dklow) #sdUp{flex-basis:auto}
+#dkSplit{flex:none;position:relative;height:7px;background:var(--bg0);border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);cursor:ns-resize;touch-action:none}
+#dkSplit::before{content:"";position:absolute;left:50%;top:2px;width:34px;height:3px;margin-left:-17px;border-radius:2px;background:var(--t3);opacity:.55}
+#dkSplit:hover,#dkSplit.on{background:var(--acc)}#dkSplit:hover::before,#dkSplit.on::before{background:#fff;opacity:.9}#dkSplit:focus-visible{outline:2px solid var(--acc);outline-offset:-1px}
+body:not(.dklow) #dkSplit{height:0;border-bottom:0;cursor:default}body:not(.dklow) #dkSplit::before{display:none}
+#sdLow{display:flex;flex-direction:column;overflow:hidden;background:var(--sf);color:var(--t1);font-size:12px}
+body:not(.dklow) #sdLow{flex:none!important}body:not(.dklow) :is(#lyTop,#lyBody,#lyNote,#lyFoot){display:none!important}
+#lyHead button{display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 12px;border:0;background:none;color:var(--t1);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}#lyHead button:hover{background:var(--sf2)}
+#lyHead svg.ic{flex:none;width:12px;height:12px;color:var(--t3)}body.dklow #lyHead svg.ic{transform:rotate(90deg)}#lyHead b{font-weight:600}#lyHead small{margin-left:auto;font-size:11px;color:var(--t3)}
+#lyTop{flex:none;display:flex;align-items:center;gap:7px;padding:2px 12px 8px;border-bottom:1px solid var(--line)}#lyTop.no{color:var(--t3)}#lyTop label{flex:none;font-size:11.5px}
+#side #lyOp{flex:1 1 40px;min-width:40px;padding:0;border:0;background:none;accent-color:var(--acc)}
+.lypc{flex:none;display:flex;align-items:center;gap:2px}.lypc i{font-style:normal;font-size:11px;color:var(--t3)}#side #lyOpN{width:44px;height:24px;padding:0 4px;text-align:right}#side #lyBl{flex:none;width:86px;height:24px;padding:0 2px}
+#side :is(#lyOpN,.lyo){appearance:textfield;-moz-appearance:textfield;font-variant-numeric:tabular-nums}#side :is(#lyOpN,.lyo)::-webkit-inner-spin-button{display:none}
+#lyBody{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:2px 0 14px;user-select:none}
+.lyno{margin:18px 12px;color:var(--t3);text-align:center}
+.lyrow{position:relative;display:flex;align-items:center;height:30px;padding:0 10px 0 6px;border-bottom:1px solid var(--line);cursor:default}
+.lyrow:hover{background:var(--sf2)}.lyrow.on{background:var(--acc-s);box-shadow:inset 3px 0 0 var(--acc)}
+.lyrow button{flex:none;width:24px;height:26px;padding:0;border:0;border-radius:5px;background:none;color:var(--t2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.lyrow button:hover{background:var(--line);color:var(--t1)}
+.lyrow button svg.ic{width:15px;height:15px}.lye.off{color:var(--t3)!important;opacity:.75}.lye.part{opacity:.5}
+.lyl{position:relative;opacity:.28}.lyrow:hover .lyl,.lyl:focus-visible{opacity:.6}.lyl.on{opacity:1!important;color:var(--acc-t)!important}.lyl i{position:absolute;right:0;bottom:0;font:700 8px/10px Pretendard,sans-serif;font-style:normal;background:var(--sf);border-radius:2px}
+.lyg{width:18px!important}.lyg svg.ic{width:11px!important;height:11px!important}.lyg.open svg.ic{transform:rotate(90deg)}
+.lyt{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:22px;margin:0 7px 0 2px;border-radius:3px;overflow:hidden;color:var(--t2);background:var(--sf2)}.lyt img{width:100%;height:100%;object-fit:cover;pointer-events:none}.lyt svg.ic{width:14px;height:14px}
+.lyrow.in .lyt{margin-left:20px}.lyrow.grp .lyt{background:none;width:18px;margin-right:5px}
+.lyn{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;overflow:hidden;white-space:nowrap}.lyn b{flex:0 0 auto;max-width:100%;font-weight:500;overflow:hidden;text-overflow:ellipsis}.lyrow.grp .lyn b{font-weight:600}.lyn small{flex:1 1 0;min-width:0;font-size:11px;color:var(--t3);overflow:hidden;text-overflow:ellipsis}
+.lyrow.hid .lyt,.lyrow.hid .lyn{opacity:.45}
+#side .lyn .lyin{flex:1;width:100%;height:22px;padding:0 5px;border-color:var(--acc)!important;user-select:text}
+#side #sdLow .lyrow .lyo{flex:none;width:34px;height:22px;margin-left:6px;padding:0 3px;border-color:transparent!important;background:none;color:var(--t3);font-size:11.5px;text-align:right}#side #sdLow .lyrow:hover .lyo,#side #sdLow .lyrow .lyo:focus{border-color:var(--line2)!important;color:var(--t1)}
+.lyrow.lydt::after,.lyrow.lydb::after{content:"";position:absolute;left:6px;right:6px;height:2px;border-radius:1px;background:var(--acc);pointer-events:none}.lyrow.lydt::after{top:-1px}.lyrow.lydb::after{bottom:-1px}.lyrow.in.lydt::after,.lyrow.in.lydb::after{left:66px}.lyrow.lydi{box-shadow:inset 0 0 0 2px var(--acc)}
+#lyBody.drag,#lyBody.drag *{cursor:grabbing!important}
+#lyNote{display:none;flex:none;align-items:center;gap:8px;padding:5px 12px;border-top:1px solid var(--line);background:var(--sf2);color:var(--t2);font-size:11.5px;line-height:1.4}#lyNote.on{display:flex}#lyNote span{flex:1}
+#lyNote button,#lyOnly button{flex:none;height:24px;padding:0 8px;border:1px solid var(--line2);border-radius:var(--rad);background:var(--sf);color:var(--t1);font:inherit;font-size:11.5px;cursor:pointer}
+#lyFoot{flex:none;display:flex;align-items:center;gap:1px;height:34px;padding:0 8px;border-top:1px solid var(--line)}#lyFoot i{flex:1}
+.lyb{width:28px;height:28px;padding:0;border:0;border-radius:5px;background:none;color:var(--t2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.lyb svg.ic{width:16px;height:16px}.lyb:hover:not(:disabled){background:var(--sf2);color:var(--t1)}.lyb:disabled{opacity:.35;cursor:default}
+:is(#lyHead,#lyFoot,#lyNote,.lyrow,#lyOnly) button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+/* 숨긴 칸은 화면에서 눌리지 않음 (고르려면 레이어 줄에서) */
+body:not(.prt) .blk.lyoff{pointer-events:none}
+/* 이것만 보기 — 화면에서만 */
+@media screen{body.dk:not(.prt):not(.xp):not(.xpw) .sheet.lyiso .blk:not(.lysee){visibility:hidden!important}}
+#lyOnly{display:none;position:fixed;z-index:66;left:50%;top:calc(var(--hh,86px) + 10px);transform:translateX(-50%);align-items:center;gap:12px;padding:6px 8px 6px 14px;border:1px solid var(--line2);border-radius:8px;background:var(--sf);color:var(--t1);font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.18)}#lyOnly.on{display:flex}
+@media print{#lyOnly{display:none!important}}body.prt #lyOnly{display:none!important}

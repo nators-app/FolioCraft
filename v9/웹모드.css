@@ -1,0 +1,40 @@
+/* === 웹 모드 (작가 2026-12-25) === */
+body.webm-on{overflow:hidden}
+#webm{position:fixed;inset:0;z-index:380;display:flex;flex-direction:column;background:var(--sf2);color:var(--t1);font-size:13px;overflow:hidden}
+#webm button,#webm input,#webm textarea,#webm select{font:inherit;color:inherit}
+#webm button{border:1px solid var(--line2);border-radius:6px;background:var(--sf);padding:4px 10px;cursor:pointer;white-space:nowrap}
+#webm button:hover:not(:disabled){background:var(--sf2)}#webm button:disabled{opacity:.42;cursor:default}
+#webm button.on{background:var(--acc-s);border-color:var(--acc);color:var(--acc-t);font-weight:700}
+#webm button.pri{background:#2E6E79;border-color:#2E6E79;color:#fff}
+#webm :focus-visible{outline:2px solid var(--acc);outline-offset:1px}#webm .wm-over:focus-visible{outline:none}
+#webm .wm-bar{flex:none;display:flex;align-items:center;gap:10px;height:46px;padding:0 12px;background:var(--sf);border-bottom:1px solid var(--line2);overflow:hidden}
+#webm .wm-bar>*{flex:none}#webm .wm-bar>b{font-size:14px}
+#webm .wm-name{flex:0 1 auto!important;min-width:40px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
+#webm .wm-ws,#webm .wm-tools{display:flex;gap:4px;align-items:center}#webm .wm-ws small{margin-left:5px;font-size:11px;color:var(--t3);font-weight:400}
+#webm .wm-zoom{color:var(--t3);font-size:12px;min-width:92px}#webm .wm-sp{flex:1 1 0!important;min-width:0}
+#webm .wm-main{flex:1;min-height:0;display:flex}
+#webm .wm-stage{flex:1;min-width:0;display:flex;justify-content:center;align-items:flex-start;padding:12px;overflow:hidden}
+#webm .wm-box{position:relative;flex:none;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--line2),0 6px 24px rgba(0,0,0,.14)}
+#webm iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff}
+#webm .wm-over{position:absolute;inset:0;overflow:hidden;touch-action:none}#webm .wm-over.pan{cursor:grabbing}
+#webm .wm-side{flex:none;width:300px;border-left:1px solid var(--line2);background:var(--sf);overflow-y:auto;overflow-x:hidden}#webm .wm-side:empty{display:none}
+#webm .wm-foot{flex:none;padding:4px 12px;font-size:12px;color:var(--t3);background:var(--sf);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#webm .wm-foot.bad{color:#C23B33;font-weight:700}
+#webm .wm-sel,#webm .wm-hov{position:absolute;left:0;top:0;pointer-events:none;box-sizing:border-box}#webm .wm-sel{outline:2px solid #2F8FE0;outline-offset:0;box-shadow:0 0 0 3px rgba(255,255,255,.75)}#webm .wm-hov{outline:1px dashed #2F8FE0}
+#webm .wm-panel{padding:12px;display:flex;flex-direction:column;gap:7px}#webm .wm-panel p{margin:0;line-height:1.5}
+#webm .wm-tip{font-weight:700}#webm .wm-mut{color:var(--t3);font-size:12px;overflow-wrap:anywhere}
+#webm .wm-h{display:flex;flex-direction:column;gap:2px}#webm .wm-h b{font-size:14px}#webm .wm-btns{display:flex;gap:5px;flex-wrap:wrap}
+#webm .wm-sec{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-weight:700;font-size:12.5px}
+#webm .wm-row{display:flex;align-items:center;gap:6px;min-height:30px}#webm .wm-lab{flex:1;min-width:0;color:var(--t2)}
+#webm .wm-panel input,#webm .wm-panel textarea{border:1px solid var(--line2);border-radius:5px;background:var(--sf);padding:4px 6px;box-sizing:border-box}
+#webm .wm-panel textarea{width:100%;resize:vertical;line-height:1.45}#webm .wm-panel textarea:disabled{opacity:.5}
+#webm .wm-num{width:72px;text-align:right}#webm .wm-hex{width:82px}#webm input.wm-col{width:34px;height:28px;padding:2px!important}
+#webm .wm-four{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}#webm .wm-four label{display:flex;flex-direction:column;gap:2px}#webm .wm-four small{color:var(--t3)}#webm .wm-four .wm-num{width:100%;padding:4px 3px}
+#webm .wm-back{margin-top:8px}
+#webm .wm-kinds{display:flex;gap:3px;margin-right:8px;padding-right:11px;border-right:1px solid var(--line2)}
+#webm .wm-over.draw{cursor:crosshair}#webm .wm-marks{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+#webm .wm-mk{pointer-events:all;cursor:move}#webm .wm-mk rect[fill="none"]{pointer-events:stroke}#webm .draw .wm-mk{pointer-events:none}#webm .wm-mk.on{filter:drop-shadow(0 0 4px #2F8FE0) drop-shadow(0 0 1px #2F8FE0)}#webm .wm-mk text{user-select:none}
+#webm button.wm-dot{width:26px;height:26px;padding:0;border-radius:50%}#webm button.wm-dot.on{box-shadow:0 0 0 2px var(--sf),0 0 0 4px var(--acc)}
+#webm button.wm-item{display:flex;flex-direction:column;gap:2px;align-items:stretch;text-align:left;white-space:normal;overflow-wrap:anywhere}#webm .wm-item small{color:var(--t3)}
+#webm .wm-card{display:flex;flex-direction:column;gap:5px;padding:9px;border:1px solid var(--acc);border-radius:8px;background:var(--acc-s);overflow-wrap:anywhere}
+@media(max-width:1060px){#webm .wm-zoom,#webm .wm-bar>b,#webm .wm-ws small{display:none}#webm .wm-bar{gap:6px}}

@@ -23,8 +23,9 @@ pub fn targets(a: &App) -> Vec<String> {
 pub fn marks(a: &App) {
     let m = list();
     let on = m.len() > 1;
-    grp::marks(a);
-    for e in qa(".blk[data-k]") { let k = data(&e, "k"); cls(&e, "msel", on && m.contains(&k) && a.live(&k)); }
+    grp::marks(a); lyr::soon();
+    for e in qa(".blk.msel") { let k = data(&e, "k"); if !(on && m.contains(&k) && a.live(&k)) { cls(&e, "msel", false); } }
+    if on { for k in m.iter().filter(|k| a.live(k)) { if let Some(e) = blk(k) { cls(&e, "msel", true); } } }
 }
 fn select_keep(a: &mut App, k: &str) {
     ADDING.with(|x| x.set(true));
@@ -124,7 +125,7 @@ pub fn arrange(a: &mut App, op: &str) {
     let mut n = 0;
     for (k, g) in ks.iter().zip(out) { if a.s.geo.get(k) != Some(&g) { a.s.geo.insert(k.clone(), g); n += 1; } }
     if n == 0 { a.undo.pop(); toast("이미 맞춰져 있습니다"); return; }
-    a.render_all(); a.save(); kan::draw_prop(a);
+    a.commit(); kan::draw_prop(a);
     toast(&format!("칸 {}개를 맞췄습니다 (Ctrl+Z로 되돌리기)", n));
 }
 
@@ -151,7 +152,7 @@ fn arrange_mm(a: &mut App, op: &str, ks: &[String], refk: &str) {
     let was = if size { inner::hold(a, ks) } else { vec![] };
     for ((k, m), b) in ks.iter().zip(o).zip(old) { let r = v269::seen(a, k); let m = if size { m } else { [r[0] + m[0] - b[0], r[1] + m[1] - b[1], r[2], r[3]] }; put_mm(a, k, m.map(|v| (v * 1000.0).round() / 1000.0)); }
     inner::all(a, &was);
-    a.render_all(); a.save(); kan::draw_prop(a);
+    a.commit(); kan::draw_prop(a);
     toast(&format!("칸 {}개를 맞췄습니다 (Ctrl+Z로 되돌리기)", ks.len()));
     inner::tell(a, &was);
 }
@@ -198,11 +199,14 @@ fn backdrop(el: &Element) -> bool {
     let (a, b) = (el.get_bounding_client_rect(), sh.get_bounding_client_rect());
     a.width() * a.height() >= b.width() * b.height() * 0.85 && with(|a| !targets(a).contains(&data(el, "k"))).unwrap_or(false)
 }
+/// 긁어 고르는 중에 화면이 (dx, dy)만큼 굴러감 — 처음 누른 자리도 종이를 따라감
+pub fn scrolled(dx: f64, dy: f64) { MQ.with(|m| { if let Some(m) = m.borrow_mut().as_mut() { m.x -= dx; m.y -= dy; } }); }
 fn wire_marquee() {
+    hub::cap::<KeyboardEvent>("keydown", |e| if e.key() == "Escape" { if let Some(m) = MQ.with(|m| m.borrow_mut().take()) { if let Some(d) = m.el { d.remove(); } e.prevent_default(); e.stop_immediate_propagation(); } });
     hub::cap::<PointerEvent>("pointerdown", |e| {
         if e.button() != 0 || note::on() || shp::on().is_some() || cline::pointing() { return; }
         let t = e.target();
-        if closest(&t, "[contenteditable=\"true\"], #side, header, #ctx, #ftb, #dlg, .pop, .shdr, .stp").is_some() || doc().body().map(|b| has(&b, "stamping")).unwrap_or(false) { return; }
+        if closest(&t, "[contenteditable=\"true\"], #side, header, #ftb, #dlg, .pop, .shdr, .stp").is_some() || doc().body().map(|b| has(&b, "stamping")).unwrap_or(false) { return; }
         if closest(&t, "#board").is_none() { return; }
         // 스크롤 막대를 누른 것은 아님
         if let Some(b) = q("#board") { let r = b.get_bounding_client_rect(); if e.client_x() as f64 > r.left() + b.client_width() as f64 || e.client_y() as f64 > r.top() + b.client_height() as f64 { return; } }
@@ -250,7 +254,7 @@ fn wire_marquee() {
             let s = sh.get_bounding_client_rect();
             if s.width() < 1.0 || s.left() > b[2] || s.right() < b[0] || s.top() > b[3] || s.bottom() < b[1] { continue; }
             let mut ks = vec![];
-            for el in qa_in(&sh, ".blk[data-k]:not(.gone)") {
+            for el in qa_in(&sh, ".blk[data-k]:not(.gone):not(.lyoff)") {
                 let q = el.get_bounding_client_rect();
                 if (q.width() > 0.0 || q.height() > 0.0) && boxed(b, [q.left(), q.top(), q.right(), q.bottom()], cross) { ks.push(data(&el, "k")); }
             }
@@ -287,7 +291,7 @@ pub fn wire() {
     hub::cap::<PointerEvent>("pointerdown", |e| {
         if e.button() != 0 { return; }
         let t = e.target();
-        if closest(&t, "[contenteditable=\"true\"], #side, #ctx, #tctx, #rtb, #bdlg, #chkPop").is_some() || cline::pointing() { return; }
+        if closest(&t, "[contenteditable=\"true\"], #side, #rtb, #bdlg, #chkPop").is_some() || cline::pointing() { return; }
         let Some(el) = closest(&t, ".blk[data-k]") else { return };
         let k = data(&el, "k");
         let tel = t.as_ref().and_then(|t| t.dyn_ref::<Element>()).cloned();

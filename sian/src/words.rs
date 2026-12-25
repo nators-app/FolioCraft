@@ -30,14 +30,14 @@ pub const SUB_BG: &str = "띠 · 선 색";
 pub const SUB_FG: &str = "글씨 색";
 
 /// 머리 넣기 · 머리줄 선
-pub const HEAD_ADD_BTN: &str = "이 쪽에 머리 넣기";
-pub const HEAD_ADD_TIP: &str = "머리 칸이 없는 쪽(표지 등)에 머리 자리를 만들고 머리 틀을 고를 수 있게 합니다";
+pub const HEAD_ADD_BTN: &str = "이 페이지에 머리 넣기";
+pub const HEAD_ADD_TIP: &str = "머리 칸이 없는 페이지(표지 등)에 머리 자리를 만들고 머리 틀을 고를 수 있게 합니다";
 pub const HEAD_DEL_BTN: &str = "넣은 머리 빼기";
-pub const HEAD_ADD_TOAST: &str = "이 쪽에 머리를 넣었습니다 — 머리를 눌러 글 · 틀 · 선을 고르세요";
+pub const HEAD_ADD_TOAST: &str = "이 페이지에 머리를 넣었습니다 — 머리를 눌러 글 · 틀 · 선을 고르세요";
 pub const HEAD_DEL_TOAST: &str = "넣은 머리를 뺐습니다";
 pub const LINE_TITLE: &str = "머리줄 선";
 /// 선 자리: (안쪽 값, 보이는 글)
-pub const LINE_POS: [(&str, &str); 5] = [("", "판 규칙대로"), ("아래", "아래"), ("위", "위"), ("위아래", "위아래"), ("없음", "없음")];
+pub const LINE_POS: [(&str, &str); 5] = [("", "페이지 규칙대로"), ("아래", "아래"), ("위", "위"), ("위아래", "위아래"), ("없음", "없음")];
 pub const LINE_W: &str = "굵기";
 pub const LINE_C: &str = "선 색";
 
@@ -128,7 +128,7 @@ pub const BTN_LOOK: &[(&str, &str, &str, &str)] = &[
     ("#zOut", "zoomout", "i", "작게 보기"),
     ("#zIn", "zoomin", "i", "크게 보기"),
     // 위 도구줄 — 살피기
-    ("#bChk", "check", "i", "검사 — 글 넘침 · 판 밖 · 겹침 · 작은 글자 · 빈 칸을 찾아 목록으로 (한 번 더 누르면 닫힘)"),
+    ("#bChk", "check", "i", "검사 — 글 넘침 · 페이지 밖 · 겹침 · 작은 글자 · 빈 칸을 찾아 목록으로 (한 번 더 누르면 닫힘)"),
     ("#bStamp", "stamp", "i", "검수 도장 — 쪽에 도장을 찍고 메모를 달아 AI에게 「여기를 봐 줘」 (출력에는 안 나옴 · Esc = 끝)"),
     ("#bFind", "find", "i", "찾아 바꾸기 — 모든 페이지의 글 · 머리 · 도형 글 · 표에서 (Ctrl+H)"),
     ("#bPages", "pages", "i", "페이지 차례 — 새 페이지 · 복제 · 빼기 · 순서 · 이름과 묶음 바꾸기"),
@@ -162,19 +162,19 @@ pub const BTN_LOOK: &[(&str, &str, &str, &str)] = &[
     ("=그림", "image", "l", ""),
     ("=칸 넣기", "plusbox", "l", ""),
     ("=고른 칸", "pointer", "l", ""),
-    ("=판", "frame", "l", ""),
+    ("=페이지", "frame", "l", ""),
     // 통합정보 · 패널의 작은 단추
     ("=↑", "up", "i", "위로"),
     ("=↓", "down", "i", "아래로"),
-    ("=빼기", "eyeoff", "i", "이 묶음 빼기 — 전체 출력 · 쪽 번호에서 빠짐 (뺀 묶음 탭에서 다시 넣기)"),
+    ("=빼기", "eyeoff", "i", "이 묶음 빼기 — 전체 출력 · 페이지 번호에서 빠짐 (뺀 묶음 탭에서 다시 넣기)"),
     ("=삭제", "trash", "i", "지우기 (한 번 묻고, 되돌리기로 살릴 수 있음)"),
     ("=숨기기", "eyeoff", "i", "이 항목 숨기기"),
-    ("=묶음 추가", "plus", "l", "쪽배분 표에 묶음 한 줄 더하기"),
+    ("=묶음 추가", "plus", "l", "페이지 배분 표에 묶음 한 줄 더하기"),
     ("=항목 추가", "plus", "l", "인적사항에 항목 한 줄 더하기"),
-    ("=내 그림 추가", "plus", "l", "내 그림 넣기 — 탐색기에서 칸 · 쪽 · 서랍에 바로 끌어 놓아도 되고, 복사한 그림은 Ctrl+V"),
-    ("=쪽배분 · 인적사항 설정 내보내기", "export", "l", ""),
+    ("=내 그림 추가", "plus", "l", "내 그림 넣기 — 탐색기에서 칸 · 페이지 · 서랍에 바로 끌어 놓아도 되고, 복사한 그림은 Ctrl+V"),
+    ("=페이지 배분 · 인적사항 설정 내보내기", "export", "l", ""),
     ("=설정 처음으로", "reset", "l", ""),
-    ("=판 설정 처음대로", "reset", "l", ""),
+    ("=페이지 설정 처음대로", "reset", "l", ""),
     ("=왼쪽", "alignl", "i", "왼쪽"),
     ("=가운데", "alignc", "i", "가운데"),
     ("=오른쪽", "alignr", "i", "오른쪽"),
@@ -186,14 +186,14 @@ pub const BTN_LOOK: &[(&str, &str, &str, &str)] = &[
     ("=새 스타일", "plus", "l", ""),
     ("=칸 견본 만들기 (그려서)", "plus", "l", ""),
     ("=스타일 더하기", "plus", "l", ""),
-    ("=이 쪽에 머리 넣기", "plus", "l", ""),
+    ("=이 페이지에 머리 넣기", "plus", "l", ""),
     ("=저장", "save", "l", ""),
     ("=폴더 바꾸기", "open", "l", ""),
     ("=저장 (.pas.json)", "save", "l", ""),
     ("=출력", "export", "l", ""),
 ];
 /// 「?」 단추: 지금 보는 방식의 쓰는 법이 뜸. 보기 방식일 때 글
-pub const HELP_VIEW: &str = "<b>보기</b> — 쪽을 넘겨 봅니다. 고치려면 위의 <b>그림</b>이나 <b>칸</b>을 누르세요. 단추 위에 마우스를 올리면 하는 일이 뜹니다.";
+pub const HELP_VIEW: &str = "<b>보기</b> — 페이지를 넘겨 봅니다. 고치려면 위의 <b>그림</b>이나 <b>칸</b>을 누르세요. 단추 위에 마우스를 올리면 하는 일이 뜹니다.";
 /// 이름 자리 (위 왼쪽)
 pub const BRAND: &str = "PAS";
 pub const BRAND_TIP: &str = "Portfolio Agent Service — 포트폴리오 배치 시안 편집";
@@ -307,6 +307,13 @@ pub const PG_NOSAVE: &str = "문서를 저장하지 못해 멈췄습니다";
 pub const PG_NOSRV: &str = "페이지 넣기 · 순서 바꾸기는 PAS_포트폴리오.exe로 연 화면에서 됩니다";
 pub const HTML_BTN: &str = "HTML 문서 들여오기…";
 pub const HTML_MISS: &str = "HTML에서 옮기지 못한 것이 있습니다. 이 자리는 그림으로 넣어 주세요.";
+pub const HTML_FAIL: &str = "HTML을 들여오지 못했습니다";
+/// 시안틀.html 의 put()이 내는 말의 앞부분
+pub const WRITE_FAIL: &str = "쓰기 실패";
+pub const WEB_ASK: &str = "웹 모드로 열까요?";
+pub const WEB_WHY: &str = "이 HTML은 PAS 칸으로 바꾸지 못했습니다. 페이지로 나뉘지 않은 웹 페이지일 수 있습니다.\n웹 모드는 HTML을 바꾸지 않고 원본 모양 그대로 엽니다.";
+pub const WEB_OK: &str = "웹 모드로 열기";
+pub const WEB_FAIL: &str = "웹 모드로 열지 못했습니다";
 pub const HTML_BUSY: &str = "HTML을 PAS 칸으로 바꾸는 중입니다…";
 
 
@@ -314,6 +321,8 @@ pub const HTML_BUSY: &str = "HTML을 PAS 칸으로 바꾸는 중입니다…";
 pub const PC_TITLE: &str = "그림 목록";
 pub const PC_TIP: &str = "페이지마다 들어간 그림의 크기와 선명도를 보고 바꿔 넣기";
 pub const PC_NONE: &str = "그림 없음";
+pub const PC_BLUR: &str = "흐림";
+pub const PC_BROKEN: &str = "파일을 읽지 못함";
 pub const PC_LOW: &str = "인쇄하면 흐릴 수 있음";
 pub const PC_SWAP: &str = "바꾸기…";
 pub const PC_PUT: &str = "넣기…";
@@ -328,8 +337,6 @@ pub const PC_CHANGE: &str = "그림 바꾸기…";
 
 // v2.6.14 글 칸 늘림 · 모양 복사
 pub const FIT_LIKE: &str = "옆 칸과 같은 모양을 입혔습니다 (Ctrl+Z로 되돌리기)";
-pub const LOOK_COPY: &str = "모양 복사";
-pub const LOOK_PASTE: &str = "모양 입히기";
 pub const LOOK_COPIED: &str = "모양을 복사했습니다. 다른 칸을 골라 Ctrl+Alt+V";
 pub const LOOK_PICK: &str = "먼저 칸을 한 번 눌러 고르세요";
 pub const LOOK_NONE: &str = "복사한 모양이 없습니다. 칸을 고르고 Ctrl+Alt+C";
@@ -501,3 +508,10 @@ pub const TG_ROW_TIP: &str = "모든 줄을 같은 높이로 (표 전체 높이�
 pub const TG_FIELDS: [(&str, &str); 4] = [("열", "모든 열 너비"), ("줄", "모든 줄 높이"), ("좌우", "셀 여백 좌우"), ("위아래", "셀 여백 위아래")];
 pub const TG_MIX: &str = "여러 값";
 pub const TG_AUTO: &str = "이 표의 열 · 줄은 칸 너비와 글에 맞춰 저절로 정해집니다";
+// ───── 꼬리말 편집 (foot.rs) ─────
+pub const FT_HELLO: &str = "꼬리말 편집 — 꼬리말을 두 번 눌러 글을 고칩니다. Esc로 나갑니다";
+pub const FT_ADD: &str = "꼬리말 글 넣기";
+pub const FT_NOTE: &str = "지금은 페이지 번호만 있습니다. 글을 넣으면 왼쪽에 글, 오른쪽에 번호가 놓이고, 페이지마다 숨길 수 있습니다.";
+pub const FT_NEW: &str = "꼬리말 글";
+pub const FT_OFF: &str = "꼬리말 글 빼기 (번호만)";
+pub const FT_BACK: &str = "꼬리말 처음대로";

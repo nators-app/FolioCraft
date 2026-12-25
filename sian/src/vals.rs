@@ -109,6 +109,25 @@ pub fn common(a: &App, id: &str) -> Option<f64> {
     v.first().copied().filter(|x| v.iter().all(|y| (x - y).abs() < 0.005))
 }
 /// 적은 글 → 바꿀 일: 「90」 「90/2」 「+=2」 「*=1.5」 「」(처음 값)
+/// 숫자에 붙은 단위를 그 칸의 단위로 (「2cm」 → mm 칸이면 20, 「3mm」 → pt 칸이면 8.5). 단위가 없으면 그대로
+pub fn units(t: &str, to: &str) -> String {
+    const U: [(&str, f64); 9] = [("센티미터", 10.0), ("밀리미터", 1.0), ("센티", 10.0), ("밀리", 1.0), ("cm", 10.0), ("mm", 1.0), ("in", 25.4), ("pt", 25.4 / 72.0), ("px", 25.4 / 96.0)];
+    let Some(base) = U.iter().find(|u| u.0 == to).map(|u| u.1) else { return t.to_string() };
+    let (t, mut out, mut i) = (t.to_lowercase(), String::new(), 0);
+    while let Some(c) = t[i..].chars().next() {
+        if !c.is_ascii_digit() && c != '.' { out.push(c); i += c.len_utf8(); continue; }
+        let n = t[i..].find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | ','))).unwrap_or(t.len() - i);
+        let (num, rest) = (&t[i..i + n], &t[i + n..]);
+        let sp = rest.len() - rest.trim_start().len();
+        match (U.iter().find(|u| rest[sp..].starts_with(u.0)), num.replace(',', ".").parse::<f64>()) {
+            (Some(u), Ok(v)) => { out += &r2(v * u.1 / base).to_string(); i += n + sp + u.0.len(); }
+            _ => { out += num; i += n; }
+        }
+    }
+    out
+}
+/// 단위까지 읽음
+pub fn parse_in(t: &str, cur: f64, unit: &str) -> Option<How> { parse(&units(t, unit), cur) }
 pub fn parse(t: &str, cur: f64) -> Option<How> {
     let t: String = t.chars().filter(|c| !c.is_whitespace()).map(|c| match c { '×' | 'x' => '*', '÷' => '/', '−' => '-', ',' => '.', c => c }).collect();
     let t = t.trim_end_matches("mm").trim_end_matches("pt").trim_end_matches('%');
@@ -126,6 +145,9 @@ fn calc(t: &str) -> Option<f64> {
     let c: Vec<char> = t.chars().collect();
     let mut i = 0;
     fn num(c: &[char], i: &mut usize) -> Option<f64> {
+        // 괄호 먼저
+        let neg = matches!(c.get(*i..*i + 2), Some(['-', '(']));
+        if neg || c.get(*i) == Some(&'(') { *i += 1 + neg as usize; let v = sum(c, i)?; if c.get(*i) != Some(&')') { return None; } *i += 1; return Some(if neg { -v } else { v }); }
         let s = *i;
         if matches!(c.get(*i), Some('-' | '+')) { *i += 1; }
         while matches!(c.get(*i), Some(x) if x.is_ascii_digit() || *x == '.') { *i += 1; }
@@ -136,8 +158,12 @@ fn calc(t: &str) -> Option<f64> {
         while let Some(o @ ('*' | '/')) = c.get(*i).copied() { *i += 1; let r = num(c, i)?; if o == '*' { v *= r } else { if r == 0.0 { return None; } v /= r } }
         Some(v)
     }
-    let mut v = term(&c, &mut i)?;
-    while let Some(o @ ('+' | '-')) = c.get(i).copied() { i += 1; let r = term(&c, &mut i)?; if o == '+' { v += r } else { v -= r } }
+    fn sum(c: &[char], i: &mut usize) -> Option<f64> {
+        let mut v = term(c, i)?;
+        while let Some(o @ ('+' | '-')) = c.get(*i).copied() { *i += 1; let r = term(c, i)?; if o == '+' { v += r } else { v -= r } }
+        Some(v)
+    }
+    let v = sum(&c, &mut i)?;
     if i == c.len() && v.is_finite() { Some(v) } else { None }
 }
 #[cfg(test)]
@@ -146,6 +172,8 @@ mod tests {
     #[test] fn calc_order() {
         assert_eq!(calc("90/2"), Some(45.0)); assert_eq!(calc("2+3*4-1"), Some(13.0)); assert_eq!(calc("-5+2"), Some(-3.0));
         assert_eq!(calc("4/0"), None); assert_eq!(calc("4+"), None); assert_eq!(calc("abc"), None);
+        assert_eq!(calc("(210-10*2)/2"), Some(95.0)); assert_eq!(calc("-(2+3)*2"), Some(-10.0)); assert_eq!(calc("(1+2"), None);
+        assert_eq!(units("2cm+5", "mm"), "20+5"); assert_eq!(units("3 mm", "pt"), "8.5"); assert_eq!(units("+=1cm", "mm"), "+=10"); assert_eq!(units("1in", "mm"), "25.4"); assert_eq!(units("50", "%"), "50"); assert_eq!(units("2.5센티", "mm"), "25");
     }
     #[test] fn relative() {
         assert!(matches!(parse("+=2", 10.0), Some(How::By(v)) if v == 2.0)); assert!(matches!(parse("*=1.5", 10.0), Some(How::To(Some(v))) if v == 15.0));

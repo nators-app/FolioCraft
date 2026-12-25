@@ -69,7 +69,7 @@ fn unsaved() { with(|a| { a.exp_sig.clear(); a.count(); keep::mark(&a.key, !keep
 /// v2.6.20 「열기」 목록의 자동 저장: 지금 문서의 것이면 그 위에 얹고(되돌리기 됨), 다른 문서의 것이면 그 문서로 엶
 pub async fn open_auto(slot: f64, text: String) {
     let base = serde_json::from_str::<Value>(&text).map(|v| sv(&v["바탕"]["지문"])).unwrap_or_default();
-    if !pg::server() || base.is_empty() || with(|a| a.base == base).unwrap_or(true) {
+    if !pg::server() || base.is_empty() || with(|a| save::base_of(a) == base).unwrap_or(true) {
         save::load_text(text, format!("자동 저장 {}번", slot)).await;
         unsaved();
     } else if restore(slot).await { toast(w::RESUME_DONE2); }
@@ -78,7 +78,7 @@ pub async fn open_auto(slot: f64, text: String) {
 async fn restore(slot: f64) -> bool {
     let Some(text) = call("autoGet", &[JsValue::from_f64(slot)]).await.ok().and_then(|v| v.as_string()) else { return false };
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return false };
-    if with(|a| sv(&v["바탕"]["지문"]) == a.base).unwrap_or(false) {
+    if with(|a| sv(&v["바탕"]["지문"]) == save::base_of(a)).unwrap_or(false) {
         save::load_text(text, w::RESUME_FROM.into()).await;
         info::clear_undo();
         unsaved();

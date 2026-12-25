@@ -26,6 +26,8 @@ pub struct Mv {
     to: Option<(usize, [f64; 2], [i64; 2])>,
 }
 impl Mv {
+    /// 크기를 바꾸는 중 (손잡이 커서를 그대로 둠)
+    pub fn sizing(&self) -> bool { self.size }
     /// 다른 페이지 위에 있는지
     pub fn away(&self) -> bool { self.to.is_some() }
 }
@@ -152,8 +154,11 @@ fn step(a: &mut App, v: &mut Mv, x: f64, y: f64, alt: bool, shift: bool) {
         if v.to.take().is_some() { edit::mv_ghost_clear(); }
     }
     let Some((m, s)) = home.as_ref().and_then(|h| Some((on_sheet(a, h, x, y)?, a.mm_per_px(h)))) else { return };
-    let (dx, dy) = (m[0] - v.grab[0], m[1] - v.grab[1]);
+    let (mut dx, mut dy) = (m[0] - v.grab[0], m[1] - v.grab[1]);
     if let Some(h) = v.hnd { handles::step(a, v, h, dx, dy, s, alt, shift); return; }
+    // Shift를 누른 채 옮기면 가로 · 세로 한 방향으로만
+    let axis = if shift && !v.size { Some(if dx.abs() >= dy.abs() { 1 } else { 0 }) } else { None };
+    if axis == Some(1) { dy = 0.0; } else if axis == Some(0) { dx = 0.0; }
     if v.grid { step_grid(a, v, dx, dy); return; }
     let (k, m0) = (v.lead.k.clone(), v.lead.r);
     let ms: Vec<(String, [f64; 4])> = v.mates.iter().map(|o| (o.k.clone(), o.r)).collect();
@@ -174,7 +179,8 @@ fn step(a: &mut App, v: &mut Mv, x: f64, y: f64, alt: bool, shift: bool) {
         let all: Vec<&At> = v.mates.iter().chain([&v.lead]).collect();
         let hx = hold(m[0] - b[0], &all.iter().map(|o| (o.vis[0], o.vis[2])).collect::<Vec<_>>(), a.g.w);
         let hy = hold(m[1] - b[1], &all.iter().map(|o| (o.vis[1], o.vis[3])).collect::<Vec<_>>(), v.ph);
-        [r3(m0[0] + hx), r3(m0[1] + hy), m0[2], m0[3]]
+        // 붙기가 고정한 방향을 건드리지 않게
+        [r3(m0[0] + if axis == Some(0) { 0.0 } else { hx }), r3(m0[1] + if axis == Some(1) { 0.0 } else { hy }), m0[2], m0[3]]
     };
     if a.s.mm.get(&k) == Some(&m) { return; }
     multi::put_mm(a, &k, m); a.geo(&k); a.place(&k);
@@ -208,7 +214,7 @@ pub fn up(a: &mut App, v: Mv) {
         let ks: Vec<At> = v.mates.iter().filter(|o| a.page_of(&o.k) == v.p).chain([&v.lead]).cloned().collect();
         let (n, new, last) = (ks.len(), to_page(a, v.p, p2, &ks, d, g, v.grid), k);
         let last = new.iter().find(|x| x.0 == last).map(|x| x.1.clone()).unwrap_or(last);
-        a.render_all(); a.save();
+        a.commit();
         multi::set_in(a, new.into_iter().map(|x| x.1).collect(), &last);
         toast(&w::mv_done(n));
         return;
@@ -219,8 +225,8 @@ pub fn up(a: &mut App, v: Mv) {
     if same { back(a, &v); a.undo.pop(); edit::update_ftb(a); return; }
     if v.hnd.is_some() { a.render_some(v.mates.iter().chain([&v.lead]).map(|o| o.k.clone()).collect()); }
     if let Some(el) = blk(&k) { cls(&el, "edited", a.edited(&k)); }
-    if !v.mates.is_empty() || a.s.dat.get(&k).map(note::is_lead).unwrap_or(false) { a.render_all(); }
-    a.save(); kan::draw_prop(a);
+    if !v.mates.is_empty() || a.s.dat.get(&k).map(note::is_lead).unwrap_or(false) { a.commit(); } else { a.save(); }
+    kan::draw_prop(a);
     edit::update_ftb(a);
     if v.size { inner::tell(a, &v.mates.iter().chain([&v.lead]).cloned().collect::<Vec<_>>()); }
 }
@@ -273,10 +279,13 @@ pub fn wire() {
     });
     hub::cap::<PointerEvent>("pointermove", |e| {
         // 오른쪽 단추를 함께 누르거나, 놓은 것을 놓친 때
-        if !on() || e.buttons() == 1 { return; }
+        // 가운데 단추(화면 끌기)를 잘못 함께 누른 것은 그대로 이어 끎
+        if !on() || e.buttons() & 3 == 1 { return; }
         if stop() { EAT.with(|x| x.set(e.buttons() & 2 != 0)); e.stop_immediate_propagation(); }
     });
     hub::cap::<MouseEvent>("contextmenu", |e| { if EAT.with(|x| x.replace(false)) || stop() { e.prevent_default(); e.stop_immediate_propagation(); } });
+    // 마지막으로 움직인 뒤에 화면이 굴러갔을 수 있으므로, 놓는 순간의 화면으로 자리를 한 번 더 셈
+    hub::cap::<PointerEvent>("pointerup", |e| { if e.is_trusted() && e.button() == 0 && on() { with(|a| drag(a, &e)); } });
     hub::cap::<PointerEvent>("pointercancel", |_| { stop(); });
     hub::cap::<web_sys::Event>("blur", |e| { if e.target().map(|t| t.is_instance_of::<web_sys::Window>()).unwrap_or(false) { stop(); } });
     hub::cap::<KeyboardEvent>("keydown", |e| {

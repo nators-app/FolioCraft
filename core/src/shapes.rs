@@ -1,6 +1,6 @@
 //! 도형(SVG) 공용 — 받은 SVG 거르기 · 가져오기/내보내기 · 화살촉 · 해치 · 그라데이션 · 다각형/별/호
 //! 화면(WASM) · 명령줄 · AI 도구가 같이 씀. 바깥 의존 없음.
-//! 거르기 규칙은 화면의 v2614::clean 허락 목록과 같고, 바깥 파일이라 더 막는 것이 있음 (data:image/svg+xml · 이름 정의 · 크기 · 깊이)
+//! 거르기 규칙(TAGS · attr_ok)은 여기 한 곳 — 화면에 그리는 v2614::clean, AI 계산 도구 calc/src/svg.rs도 이것을 씀
 
 /// 남기는 태그 (소문자로 견줌) — 나머지는 안의 내용까지 뺌
 pub const TAGS: [&str; 24] = ["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "defs", "marker", "clippath", "lineargradient", "radialgradient", "stop", "pattern", "mask", "symbol", "use", "image", "title", "desc"];
@@ -113,7 +113,8 @@ fn value_ok(name: &str, v: &str) -> bool {
     if name == "href" || name == "xlink:href" { return v.starts_with('#') || (l.starts_with("data:image/") && !l.starts_with("data:image/svg")); }
     true
 }
-fn attr_ok(n: &str, v: &str) -> bool {
+/// 이 속성을 남겨도 되나 (이름에 앞가지까지: xlink:href)
+pub fn attr_ok(n: &str, v: &str) -> bool {
     let l = n.to_ascii_lowercase();
     if l.starts_with("on") || l.starts_with("xmlns") { return false; }
     if l.contains(':') && l != "xlink:href" && l != "xml:space" { return false; }

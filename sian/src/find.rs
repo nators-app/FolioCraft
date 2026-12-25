@@ -48,6 +48,7 @@ fn run(a: &mut App, find: &str, to: Option<&str>, only: Option<&str>) -> Vec<Hit
     let f: Vec<char> = find.chars().collect();
     let mut out = vec![];
     if f.is_empty() { return out; }
+    lazy::texts(a);
     let show = |t: &str| { let c: Vec<char> = t.replace('\n', " ").chars().collect(); let i = hits(&c, &f).first().copied().unwrap_or(0); let s = i.saturating_sub(18); let e = (s + LEN).min(c.len());
         let g = |x: &[char]| esc(&x.iter().collect::<String>()); let j = (i + f.len()).min(e);
         format!("{}{}<mark>{}</mark>{}{}", if s > 0 { "…" } else { "" }, g(&c[s..i]), g(&c[i..j]), g(&c[j..e]), if e < c.len() { "…" } else { "" }) };
@@ -105,7 +106,7 @@ fn run(a: &mut App, find: &str, to: Option<&str>, only: Option<&str>) -> Vec<Hit
     out
 }
 fn val(id: &str) -> String { q(id).and_then(|e| e.dyn_into::<HtmlInputElement>().ok()).map(|i| i.value()).unwrap_or_default() }
-fn list() {
+pub fn list() {
     let f = val("#fdA");
     let hs = with(|a| { let v = run(a, &f, None, None); v.into_iter().map(|h| (sv(&a.plan["쪽"][h.p]["이름"]), h)).collect::<Vec<_>>() }).unwrap_or_default();
     let (mut h, mut last) = (String::new(), usize::MAX);
@@ -135,7 +136,12 @@ pub fn open() {
         let d = create("div", "bld"); d.set_id("fdDlg"); doc().body().unwrap().append_child(&d).ok();
         d.set_inner_html(&format!(r#"<div class="bwin"><div class="bh"><b>{}</b><span class="mut" id="fdN"></span><span class="sp"></span><button class="bclose">×</button></div><div class="fdr"><input id="fdA" placeholder="{}"><input id="fdB" placeholder="{}"><button class="sm" id="fdGo">{}</button></div><div class="pcl"></div></div>"#, w::FD_TITLE, w::FD_A, w::FD_B, w::FD_ALL));
         listen::<web_sys::Event>(&d, "input", None, |e| if e.target().and_then(|t| t.dyn_into::<Element>().ok()).map(|t| t.id() == "fdA").unwrap_or(false) { list(); });
-        listen::<KeyboardEvent>(&d, "keydown", None, |e| { e.stop_propagation(); if e.key() == "Escape" { hide(); } });
+        listen::<KeyboardEvent>(&d, "keydown", None, |e| {
+            e.stop_propagation();
+            if e.key() == "Escape" { hide(); }
+            // 찾을 말 칸에서 Enter = 첫 자리로 감
+            if e.key() == "Enter" && !e.is_composing() && closest(&e.target(), "#fdA").is_some() { if let Some(r) = q("#fdDlg .pcr .pcn") { he(&r).click(); } }
+        });
         listen::<MouseEvent>(&d, "click", None, |e| {
             let t = e.target();
             if closest(&t, ".bclose").is_some() || closest(&t, ".bwin").is_none() { hide(); return; }

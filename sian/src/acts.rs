@@ -4,8 +4,10 @@
 use super::*;
 use pas_core::menutab::{self as mt, Act, Table};
 
-thread_local! { static T: Rc<Table> = Rc::new(mt::parse(mt::TABLE)); }
-pub fn table() -> Rc<Table> { T.with(|t| t.clone()) }
+thread_local! { static T: RefCell<Rc<Table>> = RefCell::new(Rc::new(keyset::table())); }
+pub fn table() -> Rc<Table> { T.with(|t| t.borrow().clone()) }
+/// 내 단축키를 바꾼 뒤
+pub fn reload() { let n = Rc::new(keyset::table()); T.with(|t| *t.borrow_mut() = n); }
 pub fn on_body(c: &str) -> bool { doc().body().map(|b| has(&b, c)).unwrap_or(false) }
 pub fn on_pages() -> bool { doc().body().and_then(|b| b.get_attribute("data-tab")).map(|t| t != "info").unwrap_or(false) }
 /// 지금 글을 쓰고 있는 자리 (칸 · 표 셀 · 머리)
@@ -20,9 +22,13 @@ fn click(sel: &str) -> bool { q(sel).map(|b| he(&b).click()).is_some() }
 fn sel() -> Option<String> { with(|a| multi::targets(a).into_iter().next()).flatten() }
 fn later(ms: i32, f: impl FnOnce() + 'static) { let c = Closure::once_into_js(f); let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), ms); }
 
+/// AI 메뉴의 줄 → 그 창을 여는 이름
+fn ai_win(x: &str) -> Option<&'static str> { Some(match x { "aiconn" => "__sianAi", "chat" => "__sianChat", "aibar" => "__sianAiBar", "aiext" => "__sianExt", _ => return None }) }
+pub fn ai_open(x: &str) { if let Some(f) = ai_win(x).and_then(|w| Reflect::get(&win(), &w.into()).ok()).and_then(|f| f.dyn_into::<Function>().ok()) { let _ = f.call0(&JsValue::NULL); } }
 /// 다른 곳에서 만드는 창이 이 프로그램에 들어 있는지 (없으면 메뉴에 안 보이고 단축키도 안 받음)
 fn has_win(a: &Act) -> bool {
-    match (a.verb, a.arg) { ("do", "aiconn") => Reflect::get(&win(), &"__sianAi".into()).map(|f| f.is_function()).unwrap_or(false), ("act", x) if x.starts_with("dock:") => on_body("dk"), _ => true }
+    if let ("do", Some(w)) = (a.verb, ai_win(a.arg)) { return Reflect::get(&win(), &w.into()).map(|f| f.is_function()).unwrap_or(false); }
+    match (a.verb, a.arg) { ("act", x) if x.starts_with("dock:") => on_body("dk"), _ => true }
 }
 pub fn missing() -> Vec<&'static str> { table().acts.iter().filter(|a| a.off || !has_win(a)).map(|a| a.id).collect() }
 /// 오른쪽 패널이 적어 둔 모양 (작업공간 이름 · 떼어 놓음 · 내 것)
@@ -64,11 +70,20 @@ fn met(n: &str) -> bool {
         "풀림" => free(["잠김", "글만"]),
         "글풀림" => free(["잠김", "꾸밈만"]),
         "머리없음" => with(|a| { a.cur_visible(); !hd::add_btn(a).is_empty() }).unwrap_or(false),
+        "머리말" => hed::has(here()),
+        "머리정렬" => hed::can_align(here()),
+        "머리따로" => { let p = here(); with(|a| hed::apart(a, p)).unwrap_or(false) }
+        "머리고침" => { let p = here(); with(|a| hed::touched(a, p)).unwrap_or(false) }
+        "꼬리글" => with(|a| foot::has_text(a)).unwrap_or(false),
         "엑셀" => any(&|a, k| a.s.dat.get(k).map(|d| d["파일"].is_string()).unwrap_or(false)),
         "실행" => pg::server(),
         _ => true,
     }
 }
+/// 지금 다루는 페이지: 오른쪽 클릭 메뉴면 누른 페이지, 아니면 보고 있는 페이지
+fn here() -> usize { cx::page().unwrap_or_else(|| with(|a| { a.cur_visible(); a.cur }).unwrap_or(0)) }
+/// 고른 것의 종류에 맞는 동작인지 (오른쪽 클릭 메뉴가 맞지 않는 묶음을 숨길 때)
+pub fn fits(id: &str) -> bool { table().act(id).map(|a| a.need.iter().filter(|n| ["칸1", "글", "그림", "사진", "도형", "표", "엑셀", "실행"].contains(*n)).all(|n| met(n))).unwrap_or(false) }
 /// 지금 못 하는 까닭 (할 수 있으면 빈 글)
 pub fn why(a: &Act) -> &'static str { a.need.iter().find(|n| !met(n)).and_then(|n| table().why.get(n).copied()).unwrap_or("") }
 fn is_on(s: &str) -> bool {
@@ -79,8 +94,11 @@ fn is_on(s: &str) -> bool {
         "grid2" => pages("grid2"), "lab" => !pages("nolab"), "state" => !pages("nostate"),
         "stpv" => !on_body("stamp-hide"), "stamping" => on_body("stamping"),
         "ltb" => !on_body("noltb"), "side" => !on_body("sidehide"),
-        "float" => dock_now()["float"].is_array(),
+        "float" => dock_now()["float"].is_array(), "layer" => on_body("dklow") && !on_body("sidehide"), "lyeye" => lyr::all_shown(), "lyonly" => lyr::only_on(),
         "cldock" => q("#cl.fl").is_none(), "cllog" => q("#cl.big").is_some(),
+        "hdhide" => { let p = here(); with(|a| hed::val(a, p, "숨김") == true).unwrap_or(false) }
+        "fthide" => { let p = here(); with(|a| foot::hidden(a, p)).unwrap_or(false) }
+        "ftnone" => with(|a| foot::all_hidden(a)).unwrap_or(false),
         "shp" => shp::on().is_some(), "lead" => note::on(),
         "b" => look("fw"), "i" => look("fi"), "u" => look("fu"),
         _ => false,
@@ -99,6 +117,7 @@ fn value(s: &str) -> String {
         "plock" => if on_pages() { with(|a| a.s.lock.get(&format!("p{}", a.cur)).cloned().unwrap_or("자유".into())).unwrap_or_default() } else { String::new() },
         "fit" => st("fit"), "ta" => st("ta"), "va" => st("va"),
         "sht" => shp::tool(),
+        "hdal" => { let p = here(); with(|a| hed::align(a, p)).unwrap_or_default() }
         "ws" => dock_now()["ws"].as_str().unwrap_or("간단").to_string(),
         _ => String::new(),
     }
@@ -122,6 +141,7 @@ pub fn run(id: &str) {
     let Some(a) = t.act(id).cloned() else { return };
     let w = why(&a);
     if !w.is_empty() { toast(w); return; }
+    note(a.id);
     // 글을 쓰던 중이면 쓴 것을 먼저 칸에 넣고 (글 모양은 쓰던 자리에 바로)
     let keep = a.verb == "rt" || a.arg == "fontpick" || a.arg == "ltb" || a.arg == "cllog";
     if let (Some(e), false) = (writing(), keep) {
@@ -132,6 +152,8 @@ pub fn run(id: &str) {
     }
     exec(&a, None);
 }
+/// 문제 알리기에 담을 동작 「번호」
+pub fn note(id: &str) { if let Some(f) = Reflect::get(&win(), &"__pasNote".into()).ok().and_then(|f| f.dyn_into::<Function>().ok()) { let _ = f.call1(&JsValue::NULL, &id.into()); } }
 /// 단추 아래로 펴지는 창 (열기 · 저장 · 내보내기)을 접음. own = 그 창을 여는 단추를 누르려는 때는 그대로
 pub fn close_pops(own: &str) {
     for (b, p) in [("#bSave", "#savePop.on"), ("#bLoad", "#loadPop.on"), ("#bOut", "#outPop.on")] { if b != own { if let Some(p) = q(p) { cls(&p, "on", false); } } }
@@ -161,20 +183,28 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
         "tbl" => match (x, cell) {
             ("edit" | "raw", _) => if let Some(k) = sel() { tbl::start_edit(&k) },
             ("reread", _) => { click("#side [data-tb=\"reread\"]"); }
-            (_, Some((k, r, c))) => { tbl::open_menu(0.0, 0.0, &[(x, "")], &k, r, c); click("#tctx [data-top]"); }
+            (_, Some((k, r, c))) => tbl::do_op(x, &k, r, c),
             _ => {}
         },
         "do" => match x {
-            "undo" => undo(), "redo" => rec::redo(), "again" => cline::again(), "place" => draw::paste_in_place(), "find" => find::open(),
+            "undo" => undo(), "redo" => rec::redo(), "again" => cline::again(), "place" => draw::paste_in_place(), "find" => find::open(), "undos" => keypg::undos(),
             "save" => save::quick_save(),
             "newimg" => { multi::none(); cline::start("IMAGE"); } // 고른 그림이 있으면 IMAGE는 그 그림을 바꾸므로
             "zin" => view::step(1), "zout" => view::step(-1), "zfit" => view::fit_page(),
             "ltb" => tools::toggle(), "side" => look::side_toggle(), "dock" => cline::toggle_dock(), "cllog" => cline::big(),
+            "headedit" => hed::enter(here()),
+            "head-one" => hed::enter_as(here(), "one"), "head-same" => hed::enter_as(here(), "same"), "head-all" => hed::enter_as(here(), "all"),
+            "head-hide" => hed::hide(here()), "head-common" => hed::common(here()), "head-reset" => hed::reset(here()),
+            "head-l" => hed::put_align(here(), "왼쪽"), "head-c" => hed::put_align(here(), "가운데"), "head-r" => hed::put_align(here(), "오른쪽"),
+            "footedit" => foot::enter(here()), "foot-hide" => foot::hide(here()), "foot-none" => foot::hide_all(),
             "head" => { if let Some(p) = with(|a| hd::add_head(a)) { hd::select(p); } }
             "fontpick" => if in_text() { rt::act("more") } else { style::font_browser("kp") },
             "tsman" => style::style_manager(),
-            "aiconn" => { if let Some(f) = Reflect::get(&win(), &"__sianAi".into()).ok().and_then(|f| f.dyn_into::<Function>().ok()) { let _ = f.call0(&JsValue::NULL); } }
+            "setwin" => setwin::open(false), "update" => setwin::open(true),
+            "report" => { if let Some(f) = Reflect::get(&win(), &"__pasReport".into()).ok().and_then(|f| f.dyn_into::<Function>().ok()) { let _ = f.call0(&JsValue::NULL); } }
+            "aiconn" | "chat" | "aibar" | "aiext" => ai_open(x),
             "how" => howto::open(), "keys" => howto::keys(), "about" => howto::about(),
+            "dmap" => dmapw::open(), "mem" => memow::open(),
             _ => {}
         },
         _ => {}
@@ -201,7 +231,7 @@ fn side(x: &str) {
     if e.tag_name() != "SUMMARY" && he(&e).offset_parent().is_none() { if let Some(x) = e.closest(".dksec").ok().flatten().and_then(|s| s.query_selector(".dkt").ok().flatten()).or_else(|| e.next_element_sibling()) { e = x; } }
     let mut p = e.parent_element();
     while let Some(x) = p { if x.id() == "side" { break; } if x.tag_name() == "DETAILS" { x.set_attribute("open", "").ok(); } p = x.parent_element(); }
-    if let Some(s) = q("#side") {
+    if let Some(s) = q("#sdUp").or_else(|| q("#side")) {
         let z = view::uiz();
         s.set_scroll_top(s.scroll_top() + ((e.get_bounding_client_rect().top() - s.get_bounding_client_rect().top()) / z - 60.0) as i32);
     }
@@ -212,14 +242,14 @@ fn side(x: &str) {
 
 // ───────────────────────── 단축키 ─────────────────────────
 /// 누른 글쇠 → 표에 적는 모양 (「Ctrl+Shift+]」). 한글 자판이어도 글쇠 자리로 읽음
-fn key_name(e: &KeyboardEvent) -> String {
+pub fn key_name(e: &KeyboardEvent) -> String {
     let c = e.code();
     let k = if let Some(x) = c.strip_prefix("Key") { x.to_string() } else if let Some(x) = c.strip_prefix("Digit") { x.to_string() } else { match c.as_str() {
-        "BracketLeft" => "[".into(), "BracketRight" => "]".into(), "Equal" | "NumpadAdd" => "+".into(), "Minus" | "NumpadSubtract" => "-".into(), "Numpad0" => "0".into(), "Comma" => ",".into(), "Backspace" | "Delete" => "Delete".into(), _ => e.key() } };
+        "BracketLeft" => "[".into(), "BracketRight" => "]".into(), "Equal" | "NumpadAdd" => "+".into(), "Minus" | "NumpadSubtract" => "-".into(), "Numpad0" => "0".into(), "Comma" if e.shift_key() => "<".into(), "Period" if e.shift_key() => ">".into(), "Comma" => ",".into(), "Backspace" | "Delete" => "Delete".into(), _ => e.key() } };
     format!("{}{}{}{}", if e.ctrl_key() || e.meta_key() { "Ctrl+" } else { "" }, if e.alt_key() { "Alt+" } else { "" }, if e.shift_key() && k != "+" { "Shift+" } else { "" }, k)
 }
 /// 창이 떠 있어 뒤의 화면을 건드리면 안 되는지
-pub fn covered() -> bool { q("#dlg.on, #gdlg.on, #cfm.on, #bdlg.on, .bld.on").is_some() }
+pub fn covered() -> bool { opened(&["dlg", "gdlg", "cfm", "bdlg"], &["bld"]) }
 /// 단축키 하나. 여기서 받았으면 true (다른 듣기로 넘기지 않음)
 pub fn on_key(e: &KeyboardEvent) -> bool {
     if !e.is_trusted() || e.is_composing() { return false; } // 명령어 창이 다시 보낸 글쇠는 원래 자리 것
@@ -228,6 +258,7 @@ pub fn on_key(e: &KeyboardEvent) -> bool {
     let Some((a, typing)) = t.by_key(&name) else { return false };
     if !has_win(a) { return false; }
     let id = a.id;
+    if name == "F2" && !covered() && keys::edit_text() { e.prevent_default(); e.stop_immediate_propagation(); return true; } // 글이 든 칸을 골랐으면 그 글을 고침
     if id == "file.save" { return false; } // 저장 글쇠는 safe.rs 한 곳에서 (쓰던 글 · 값을 먼저 확정)
     let mine = |stop: bool| { e.prevent_default(); if stop { e.stop_immediate_propagation(); } stop };
     // 브라우저가 가로채는 글쇠 (열기 창 · 인쇄 창 · 찾기 줄 · 페이지 소스)는 우리가 안 쓸 때도 막음

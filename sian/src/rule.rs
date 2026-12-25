@@ -212,14 +212,14 @@ pub fn draw_with(a: &App) {
 <div class="rl-note">지금: 전체 <b>{}줄</b> = 머리 {}줄 + 본문 <b>{}줄</b> · 본문 칸 높이 {:.1}mm{} · 칸 영역 위 {:.1}mm{}</div>
 <div class="pg2">{}{}<label class="pf2 chk"><input type="checkbox" data-rl="머리띠.글자맞춤"{}{}> 글자 크기를 줄 높이에 맞춤</label></div>
 <div class="pg2"><label class="pf2 wide">머리 틀 (전체)<select data-rl="머리띠.틀"{}>{}</select></label></div>
-<div class="pg2"><label class="pf2">머리 없는 쪽(표지 등)<select data-rl="{}"><option value="늘림"{}>칸을 머리 자리까지 늘림</option><option value="빈자리"{}>머리 자리를 비워 둠</option></select></label>
+<div class="pg2"><label class="pf2">머리 없는 페이지(표지 등)<select data-rl="{}"><option value="늘림"{}>칸을 머리 자리까지 늘림</option><option value="빈자리"{}>머리 자리를 비워 둠</option></select></label>
  <label class="pf2">머리 아래 선<input type="color" data-rl="머리띠.선" value="{}"{}><button class="clr" data-rlx="머리띠.선"{}>없음</button></label>
  <label class="pf2">선 자리<select data-rl="머리띠.선자리"{dis}>{lpos}</select></label><label class="pf2">선 굵기<input type="number" step="0.1" min="0.1" max="3" data-rl="머리띠.선굵기" value="{lw}" placeholder="0.7"{dis}><i>mm</i></label>
  <label class="pf2">진한 색<input type="color" data-rl="머리띠.진한색" value="{}"{}></label><label class="pf2">연한 색<input type="color" data-rl="머리띠.연한색" value="{}"{}></label></div>
-<div class="rl-note">쪽마다 다른 틀 · 숨기기는 그 쪽 머리를 눌러 오른쪽 「고른 칸」에서. 줄 수가 줄면 아래 칸이 판 밖으로 나갈 수 있습니다 — 위 「검사」가 알려 줍니다.</div>
-<div class="rl-h" style="margin-top:10px"><label><input type="checkbox" data-rl="쪽번호켬"{}> <b>쪽번호 직접 정하기</b></label> <small>끄면 예전처럼 (머리 있는 쪽만 01, 02 …)</small></div>
+<div class="rl-note">페이지마다 다른 틀 · 숨기기는 그 페이지 머리를 눌러 오른쪽 「고른 칸」에서. 줄 수가 줄면 아래 칸이 페이지 밖으로 나갈 수 있습니다 — 위 「검사」가 알려 줍니다.</div>
+<div class="rl-h" style="margin-top:10px"><label><input type="checkbox" data-rl="쪽번호켬"{}> <b>페이지 번호 직접 정하기</b></label> <small>끄면 예전처럼 (머리 있는 페이지만 01, 02 …)</small></div>
 <div class="pg2">
- <label class="pf2 chk"><input type="checkbox" data-rl="쪽번호.켬"{}{}> 쪽번호 넣기</label>
+ <label class="pf2 chk"><input type="checkbox" data-rl="쪽번호.켬"{}{}> 페이지 번호 넣기</label>
  <label class="pf2">표지 · 마무리{}</label>
  <label class="pf2">모양{}</label>
  <label class="pf2">자리{}</label>

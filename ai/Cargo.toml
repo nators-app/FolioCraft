@@ -1,0 +1,8 @@
+[package]
+name = "pas_ai"
+version = "0.1.0"
+edition = "2021"
+description = "PAS 안의 AI 채팅 — 제공자 층 · 도구 고리 · 비용 상한 · 열쇠 보관 (바깥 의존은 serde_json 하나)"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

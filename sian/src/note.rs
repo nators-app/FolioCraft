@@ -41,11 +41,11 @@ fn svg_of(r: [f64; 4], d: &Value, edit: bool) -> String {
 /// 그리기 (render_all 때 칸마다)
 pub fn draw(a: &App) {
     let edit = a.mode == Mode::Blk && !super::vq::print_win();
-    for e in qa(".blk > svg.lead") {
+    for e in lazy::passed().iter().flat_map(|s| qa_in(s, ".blk > svg.lead")) {
         let k = e.parent_element().map(|p| data(&p, "k")).unwrap_or_default();
         if !a.live(&k) || !a.s.dat.get(&k).map(is_lead).unwrap_or(false) { e.remove(); }
     }
-    for (k, d) in a.s.dat.iter().filter(|(k, d)| is_lead(d) && a.live(k)) {
+    for (k, d) in a.s.dat.iter().filter(|(k, d)| is_lead(d) && a.live(k) && lazy::pass(a.page_of(k))) {
         let Some(el) = blk(k) else { continue };
         let ex = el.query_selector(":scope > svg.lead").ok().flatten();
         let g = svg_of(super::v269::rect(a, k), d, edit && a.sel.as_deref() == Some(k.as_str()));

@@ -1,8 +1,9 @@
 //! v2.6.21 도움말 창 — 사용법(v9/사용법.md) · 단축키 모두 보기(메뉴표에서 저절로) · PAS 정보
 use super::*;
-use pas_core::menutab::Item;
 
 const DOC: &str = include_str!("../../v9/사용법.md");
+/// 처음 쓰는 사람을 위한 쉬운 글 (사용법보다 위에 보임)
+const EASY: &str = include_str!("../../v9/도움말.md");
 
 /// 글 안의 `코드` · **굵게**
 fn inline(s: &str) -> String {
@@ -27,6 +28,8 @@ fn chapters(t: &str) -> Vec<(String, String)> {
         let item = s.strip_prefix("- ").or_else(|| s.split_once(". ").filter(|(n, _)| !n.is_empty() && n.len() < 3 && n.chars().all(|c| c.is_ascii_digit())).map(|x| x.1));
         if li && item.is_none() && !(l.starts_with("  ") && !s.is_empty()) { *h += "</ul>"; li = false; }
         if let Some(x) = s.strip_prefix("## ") { v.push((x.to_string(), String::new())); continue; }
+        // 「찾기:」 줄은 보이지 않고 찾을 때만 걸림 (같은 뜻의 다른 낱말)
+        if let Some(x) = s.strip_prefix("찾기:") { *h += &format!("<span hidden>{}</span>", esc(x)); continue; }
         if s.starts_with("# ") || s.is_empty() || s == "---" { continue; }
         if let Some(x) = s.strip_prefix("### ") { *h += &format!("<h4>{}</h4>", inline(x)); }
         else if let Some(x) = item { if !li { *h += "<ul>"; li = true; } *h += &format!("<li{}>{}</li>", if l.starts_with("  ") { r#" class="in""# } else { "" }, inline(x)); }
@@ -64,10 +67,22 @@ fn show(title: &str, extra: &str, body: &str) {
     if let Some(i) = d.query_selector("input, .bclose").ok().flatten() { let _ = he(&i).focus(); }
 }
 pub fn open() {
-    let v = chapters(DOC);
-    let nav: String = v.iter().enumerate().map(|(i, c)| format!(r#"<button type="button" data-how="{}">{}</button>"#, i, esc(&c.0))).collect();
-    let body: String = v.iter().enumerate().map(|(i, c)| format!(r#"<details id="how{}"{}><summary>{}</summary>{}</details>"#, i, if i == 0 { " open" } else { "" }, inline(&c.0), c.1)).collect();
-    show("사용법", r#"<input id="howF" type="search" placeholder="찾을 말" autocomplete="off" aria-label="사용법에서 찾기"><span class="mut" id="howN"></span>"#, &format!(r#"<nav class="hown">{}</nav><div class="howt">{}</div>"#, nav, body));
+    let mut v = chapters(EASY);
+    let easy = v.len();
+    v.extend(chapters(DOC));
+    sheets("도움말", &v, easy);
+}
+/// 버전마다 무엇이 바뀌었는지 (사용법의 버전 장을 새 것부터)
+pub fn versions() {
+    let v: Vec<_> = chapters(DOC).into_iter().filter(|c| c.0.contains("v2.")).rev().collect();
+    sheets("지난 버전 내용", &v, 0);
+}
+/// 장 목록 · 찾기가 있는 창. easy = 앞쪽 몇 장이 쉬운 글인지 (뒤는 「자세한 사용법」)
+fn sheets(title: &str, v: &[(String, String)], easy: usize) {
+    let rest = |i: usize, tag: &str| if easy > 0 && i == easy { format!("<{tag}>자세한 사용법</{tag}>") } else { String::new() };
+    let nav: String = v.iter().enumerate().map(|(i, c)| format!(r#"{}<button type="button" data-how="{}">{}</button>"#, rest(i, "h4"), i, esc(&c.0))).collect();
+    let body: String = v.iter().enumerate().map(|(i, c)| format!(r#"{}<details id="how{}"{}><summary>{}</summary>{}</details>"#, rest(i, "h4"), i, if i == 0 { " open" } else { "" }, inline(&c.0), c.1)).collect();
+    show(title, r#"<input id="howF" type="search" placeholder="찾을 말" autocomplete="off" aria-label="도움말에서 찾기"><span class="mut" id="howN"></span>"#, &format!(r#"<nav class="hown">{}</nav><div class="howt">{}</div>"#, nav, body));
 }
 /// 찾는 말이 든 장만 펴서 보임
 fn filter() {
@@ -84,19 +99,7 @@ fn filter() {
     if let Some(c) = q("#howN") { c.set_text_content(Some(&if t.is_empty() { String::new() } else if n == 0 { "찾는 말이 없습니다".into() } else { format!("{}곳", n) })); }
     if let Some(h) = q("#howDlg .howt .hit") { h.scroll_into_view(); }
 }
-pub fn keys() {
-    let (t, no) = (acts::table(), acts::missing());
-    fn walk(v: &[Item], out: &mut Vec<&'static str>) { for i in v { match i { Item::Act(a) => out.push(a), Item::Sub(_, x) => walk(x, out), _ => {} } } }
-    let mut h = String::new();
-    for m in &t.menus {
-        let mut ids = vec![]; walk(&m.items, &mut ids);
-        let rows: String = ids.iter().filter(|i| !no.contains(i)).filter_map(|i| t.act(i)).filter(|a| !a.keys.is_empty()).map(|a| format!("<div><span>{}</span>{}</div>", esc(a.label()), a.keys.iter().map(|k| format!("<kbd>{}</kbd>", esc(k.k))).collect::<String>())).collect();
-        if !rows.is_empty() { h += &format!(r#"<h4>{}</h4><div class="howk">{}</div>"#, esc(m.name), rows); }
-    }
-    let row = |a: &str, k: &str| format!("<div><span>{}</span><kbd>{}</kbd></div>", a, k);
-    h += &format!(r#"<h4>메뉴 · 화면</h4><div class="howk">{}{}{}{}{}</div>"#, row("메뉴 이름으로", "Alt"), row("파일 메뉴 (괄호 안 글자)", "Alt+F"), row("칸 옮기기 · 크기", "화살표 · Shift+화살표"), row("화면 움직이기", "스페이스바+끌기"), row("그만 · 고르기 풀기", "Esc"));
-    show("단축키 모두 보기", "", &h);
-}
+pub fn keys() { show("단축키 모두 보기", &format!(r#"<input id="howK" type="search" placeholder="하는 일이나 글쇠 (예: 저장 · Ctrl D)" autocomplete="off" aria-label="단축키 찾기"><span class="mut" id="howN"></span>{}"#, keyset::all_button()), &keys::table_html()); }
 pub fn about() {
     let g = |s: &str| q(s).and_then(|e| e.text_content()).map(|t| t.trim().to_string()).unwrap_or_default();
     let dir = g("#expDir"); let dir = dir.trim_start_matches(['·', '→', ' ']).to_string();
@@ -109,7 +112,9 @@ mod t {
     #[test] fn reads_doc() {
         let v = chapters(DOC);
         assert!(v.len() > 20 && v.iter().all(|c| !c.0.is_empty()));
-        for c in &v { for t in ["ul", "table", "pre"] { assert_eq!(c.1.matches(&format!("<{}>", t)).count(), c.1.matches(&format!("</{}>", t)).count(), "{} {}", c.0, t); } }
+        let e = chapters(EASY);
+        assert!(e.len() >= 10);
+        for c in v.iter().chain(&e) { for t in ["ul", "table", "pre"] { assert_eq!(c.1.matches(&format!("<{}>", t)).count(), c.1.matches(&format!("</{}>", t)).count(), "{} {}", c.0, t); } }
         assert_eq!(inline("가 `a<b` **나**"), "가 <code>a&lt;b</code> <b>나</b>");
     }
 }

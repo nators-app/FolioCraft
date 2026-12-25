@@ -44,7 +44,7 @@ pub fn allow(p: &Path) -> Result<(), String> {
 }
 /// 부름의 자리 값들을 한꺼번에 살핌 (상대 길은 작업 폴더 기준으로 바꿔 놓음)
 pub fn args(root: Option<&Path>, a: &mut Value) -> Result<(), String> {
-    for k in ["path", "folder", "out", "png_dir", "source_folder", "work_folder", "preset_folder"] {
+    for k in ["path", "folder", "image", "out", "png_dir", "source_folder", "work_folder", "preset_folder"] {
         let Some(s) = a[k].as_str().filter(|s| !s.is_empty()) else { continue };
         let p = PathBuf::from(s);
         let p = if p.is_absolute() { p } else { root.map(|r| r.join(&p)).unwrap_or(p) };

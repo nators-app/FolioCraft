@@ -2,16 +2,22 @@
   "manifest_version": "0.3",
   "name": "pas-portfolio",
   "display_name": "PAS 포트폴리오",
-  "version": "2.6.21",
+  "version": "2.6.24",
   "description": "포트폴리오 문서(.pas.json)를 읽고 고치는 도구. 고칠 것은 제안으로 남겨 작가님이 편집 화면에서 받거나 버립니다.",
   "long_description": "PAS 포트폴리오 편집 도구를 Claude에 연결합니다. 문서 열기 · 쪽 보기 · 쪽 그림 · 제안 내기 · 검사 · 인쇄용 PDF · 편집 화면 켜기를 할 수 있습니다. 모든 일은 이 PC 안에서만 돌아갑니다.",
-  "author": { "name": "PAS-Project" },
+  "author": {
+    "name": "PAS-Project"
+  },
   "server": {
     "type": "binary",
     "entry_point": "server/pas.exe",
     "mcp_config": {
       "command": "${__dirname}/server/pas.exe",
-      "args": ["mcp", "--폴더", "${user_config.portfolio}"]
+      "args": [
+        "mcp",
+        "--폴더",
+        "${user_config.portfolio}"
+      ]
     }
   },
   "user_config": {
@@ -19,27 +25,185 @@
       "type": "directory",
       "title": "포트폴리오 폴더",
       "description": "05 · 06 · 07 · 10 폴더가 들어 있는 포트폴리오 폴더",
-      "required": true,
-      "default": "C:\\Dev\\포트폴리오"
+      "required": true
     }
   },
   "tools": [
-    { "name": "list_docs", "description": "작업 폴더 안의 문서 목록" },
-    { "name": "open_doc", "description": "문서 열기 · 요약" },
-    { "name": "summary", "description": "문서 요약" },
-    { "name": "get_page", "description": "쪽 하나 자세히" },
-    { "name": "preview_page", "description": "쪽 하나를 그림으로" },
-    { "name": "apply_commands", "description": "명령 적용 (기본은 제안)" },
-    { "name": "check", "description": "문서 검사" },
-    { "name": "export_pdf", "description": "인쇄용 PDF 뽑기" },
-    { "name": "list_presets", "description": "칸 프리셋 목록" },
-    { "name": "list_fonts", "description": "PC 글꼴 목록" },
-    { "name": "list_commands", "description": "명령 목록" },
-    { "name": "list_stamps", "description": "검수 도장 · 메모 · 붙인 참고 그림 보기" },
-    { "name": "stamp_history", "description": "지난 도장과 AI 답 기록 찾기" },
-    { "name": "open_screen", "description": "편집 화면(웹) 켜기" }
+    {
+      "name": "list_docs",
+      "description": "작업 폴더 안의 문서 목록"
+    },
+    {
+      "name": "open_doc",
+      "description": "문서 열기 · 요약"
+    },
+    {
+      "name": "summary",
+      "description": "문서 요약"
+    },
+    {
+      "name": "get_page",
+      "description": "쪽 하나 자세히"
+    },
+    {
+      "name": "preview_page",
+      "description": "쪽 하나를 그림으로"
+    },
+    {
+      "name": "apply_commands",
+      "description": "명령 적용 (기본은 제안)"
+    },
+    {
+      "name": "check",
+      "description": "문서 검사"
+    },
+    {
+      "name": "export_pdf",
+      "description": "인쇄용 PDF 뽑기"
+    },
+    {
+      "name": "list_presets",
+      "description": "칸 프리셋 목록"
+    },
+    {
+      "name": "read_layout",
+      "description": "레이아웃 그림을 칸으로 나누기 · 칸 채우기"
+    },
+    {
+      "name": "list_fonts",
+      "description": "PC 글꼴 목록"
+    },
+    {
+      "name": "list_commands",
+      "description": "명령 목록"
+    },
+    {
+      "name": "list_stamps",
+      "description": "검수 도장 · 메모 · 붙인 참고 그림 보기"
+    },
+    {
+      "name": "stamp_history",
+      "description": "지난 도장과 AI 답 기록 찾기"
+    },
+    {
+      "name": "open_screen",
+      "description": "편집 화면(웹) 켜기"
+    },
+    {
+      "name": "screen_look",
+      "description": "켜진 화면의 지금 상태 · 고른 칸"
+    },
+    {
+      "name": "screen_read",
+      "description": "화면에 있는 그대로 페이지 읽기"
+    },
+    {
+      "name": "screen_shot",
+      "description": "화면의 페이지를 그림으로"
+    },
+    {
+      "name": "screen_find",
+      "description": "글 · 문제 · 단추 찾기"
+    },
+    {
+      "name": "screen_say",
+      "description": "화면에 짚어 말하기"
+    },
+    {
+      "name": "screen_listen",
+      "description": "작가님이 화면에서 한 일 듣기"
+    },
+    {
+      "name": "screen_go",
+      "description": "페이지로 가기 · 칸 고르기 (허락 필요)"
+    },
+    {
+      "name": "screen_click",
+      "description": "화면 누르기 (허락 필요)"
+    },
+    {
+      "name": "screen_drag",
+      "description": "화면에서 끌기 (허락 필요)"
+    },
+    {
+      "name": "screen_type",
+      "description": "글 넣기 (허락 필요)"
+    },
+    {
+      "name": "screen_apply",
+      "description": "화면에 바로 고치기 · 되돌리기 (허락 필요)"
+    },
+    {
+      "name": "calc_svg_check",
+      "description": "도형을 재고 그림으로 확인"
+    },
+    {
+      "name": "calc_text",
+      "description": "글 너비 · 줄 수 재기"
+    },
+    {
+      "name": "calc_path",
+      "description": "도형 합치기 · 빼기 · 넓이"
+    },
+    {
+      "name": "calc_align",
+      "description": "정렬 · 고른 간격 셈"
+    },
+    {
+      "name": "calc_grid",
+      "description": "격자 자리 셈"
+    },
+    {
+      "name": "calc_scale",
+      "description": "도면 축척 셈"
+    },
+    {
+      "name": "calc_contrast",
+      "description": "글색과 바탕색 대비"
+    },
+    {
+      "name": "calc_svg_clean",
+      "description": "도형 정리"
+    },
+    {
+      "name": "calc_svg_render",
+      "description": "도형을 그림으로"
+    },
+    {
+      "name": "ext_list",
+      "description": "켜 둔 바깥 프로그램 보기"
+    },
+    {
+      "name": "ext_call",
+      "description": "켜 둔 바깥 프로그램 쓰기"
+    },
+    {
+      "name": "data_map",
+      "description": "데이터 지도"
+    },
+    {
+      "name": "find",
+      "description": "낱말 찾기"
+    },
+    {
+      "name": "recall",
+      "description": "프로젝트 기억 읽기"
+    },
+    {
+      "name": "remember",
+      "description": "기억을 「제안」합니다"
+    }
   ],
-  "keywords": ["portfolio", "layout", "pdf"],
+  "keywords": [
+    "portfolio",
+    "layout",
+    "pdf"
+  ],
   "license": "Apache-2.0",
-  "compatibility": { "claude_desktop": ">=0.10.0", "platforms": ["win32"] }
+  "compatibility": {
+    "claude_desktop": ">=0.10.0",
+    "platforms": [
+      "win32"
+    ]
+  }
 }

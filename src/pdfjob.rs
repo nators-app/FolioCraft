@@ -13,12 +13,15 @@ impl Drop for Tmp { fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); 
 pub fn now() -> String { NOW.lock().ok().and_then(|g| g.as_ref().map(|c| c.now())).unwrap_or_default() }
 pub fn stop() { if let Ok(g) = NOW.lock() { if let Some(c) = g.as_ref() { c.cancel(); } } }
 
-fn clean(n: &str) -> String {
-    let s: String = n.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).take(80).collect();
-    let s = s.trim().trim_matches('.').trim().to_string();
-    if s.is_empty() { "포트폴리오".into() } else { s }
-}
+fn clean(n: &str) -> String { crate::fsname::clean(&n.chars().take(80).collect::<String>(), "포트폴리오") }
 
+/// 저장할 폴더에 쓸 수 없으면 그 까닭 (디스크 가득 · 읽기 전용 · 끊긴 드라이브). 1MB를 써 보고 바로 지움
+fn blocked(exp: &Path) -> Option<String> {
+    let p = exp.join(format!(".확인.{}-0.쓰는중", std::process::id()));
+    let r = std::fs::write(&p, vec![0u8; 1 << 20]);
+    let _ = std::fs::remove_file(&p);
+    r.err().map(|e| format!("PDF를 저장하지 못했습니다. {}", crate::fsname::why(&e, exp)))
+}
 /// exp = 내보내기 폴더, dir = 화면에 보이는 그 이름
 pub fn make(exp: &Path, dir: &str, name: &str, mm: (f64, f64), html: &[u8]) -> Result<Value, (u16, String)> {
     let e5 = |e: String| (500u16, e);
@@ -30,9 +33,10 @@ pub fn make(exp: &Path, dir: &str, name: &str, mm: (f64, f64), html: &[u8]) -> R
         *g = Some(c.clone());
     }
     let _turn = Turn;
+    if let Some(w) = blocked(exp) { return Err(e5(w)); } // 브라우저를 켜고 1분 기다리기 전에
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     let tmp = Tmp(std::env::temp_dir().join(format!("pas_pdf_{}_{}.html", std::process::id(), stamp)));
-    std::fs::write(&tmp.0, html).map_err(|e| e5(format!("임시 파일을 쓰지 못했습니다 ({})", e)))?;
+    std::fs::write(&tmp.0, html).map_err(|e| e5(crate::fsname::why(&e, &tmp.0)))?;
     let mut sub = format!("출력_{}", stamp);
     for i in 2.. { if !exp.join(&sub).exists() { break; } sub = format!("출력_{}_{}", stamp, i); }
     let file = format!("{}.pdf", clean(name));
@@ -46,27 +50,21 @@ pub fn make(exp: &Path, dir: &str, name: &str, mm: (f64, f64), html: &[u8]) -> R
         Err(e) => {
             let _ = std::fs::remove_file(folder.join(&file)); let _ = std::fs::remove_dir(&folder);
             if c.stopped() { return Err((499, STOPPED.into())); }
-            println!("인쇄용 PDF를 만들지 못했습니다: {}", e); // 자세한 까닭은 검은 창에만
-            return Err(e5(if e.contains("찾지 못했습니다") { "Edge나 Chrome을 찾지 못했습니다".into() } else if e.starts_with("페이지를") { e } else { "브라우저가 PDF로 바꾸지 못했습니다".into() }));
+            if let Some(w) = blocked(exp) { return Err(e5(w)); }
+            crate::winsys::note(&format!("인쇄용 PDF를 만들지 못했습니다: {}", e)); // 자세한 까닭은 검은 창에만
+            return Err(e5(if e.contains("찾지 못했습니다") { "Edge나 Chrome을 찾지 못했습니다. 둘 가운데 하나를 설치한 뒤 다시 눌러 주세요".into() } else if e.starts_with("페이지를") { e } else { "브라우저가 PDF로 바꾸지 못했습니다".into() }));
         }
     };
     let size = std::fs::metadata(folder.join(&file)).map(|m| m.len()).unwrap_or(0);
     let done = r["쪽비교"].as_array().map(|a| !a.is_empty() && a.iter().all(|x| x["다른비율"].is_number())).unwrap_or(false);
-    println!("인쇄용 PDF를 저장했습니다: {}", folder.join(&file).display());
+    crate::winsys::note(&format!("인쇄용 PDF를 저장했습니다: {}", folder.join(&file).display()));
     Ok(json!({"파일": format!("{}/{}", sub, file), "보임": format!("{}\\{}\\{}", dir, sub, file), "쪽수": r["쪽수"], "크기": size, "쪽비교": r["쪽비교"], "확인필요": r["확인필요"], "비교함": done, "알림": r["알림"]}))
 }
 
 /// 만든 PDF(또는 그 폴더)를 PC의 기본 프로그램으로 엶
 pub fn open(p: &Path, folder: bool) -> std::io::Result<()> {
-    let mut c;
-    if cfg!(windows) {
-        c = std::process::Command::new("explorer.exe");
-        c.arg(if folder { p.parent().unwrap_or(p) } else { p });
-    } else {
-        c = std::process::Command::new("xdg-open");
-        c.arg(if folder { p.parent().unwrap_or(p) } else { p });
-    }
-    c.spawn().map(|_| ())
+    if folder { return crate::winsys::reveal(p); }
+    std::process::Command::new(if cfg!(windows) { "explorer.exe" } else { "xdg-open" }).arg(p).spawn().map(|_| ())
 }
 #[cfg(test)]
 mod tests {
@@ -75,5 +73,6 @@ mod tests {
         assert_eq!(super::clean("a/b:c"), "a_b_c");
         assert_eq!(super::clean(" .. "), "포트폴리오");
         assert_eq!(super::clean("내 문서"), "내 문서");
+        assert_eq!(super::clean("con"), "_con");
     }
 }

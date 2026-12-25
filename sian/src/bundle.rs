@@ -172,7 +172,7 @@ pub fn apply() {
             cls(&t, "bout", *s == S::Out);
             cls(&t, "bdel", *s == S::Del);
             let base = t.get_attribute("data-t0").unwrap_or_else(|| { let v = t.get_attribute("title").unwrap_or_default(); t.set_attribute("data-t0", &v).ok(); v });
-            t.set_attribute("title", &match s { S::Out => format!("{} — 뺀 묶음 (전체 출력 · 쪽 번호에서 빠짐 · 끌어서 순서 바꾸기)", base), _ => format!("{} — 끌어서 순서 바꾸기", base) }).ok();
+            t.set_attribute("title", &match s { S::Out => format!("{} — 뺀 묶음 (전체 출력 · 페이지 번호에서 빠짐 · 끌어서 순서 바꾸기)", base), _ => format!("{} — 끌어서 순서 바꾸기", base) }).ok();
         }
         for p in &b.pages { if let Some(w) = sheet_of(*p).and_then(|s| s.closest(".pwrap").ok().flatten()) { cls(&w, "bout", *s == S::Out); cls(&w, "bdel", *s == S::Del); } }
     }
@@ -181,7 +181,7 @@ pub fn apply() {
     let ot = q("#tabs .tab[data-tab=\"out\"]").unwrap_or_else(|| {
         let t = create("button", "tab outtab");
         t.set_attribute("data-tab", "out").ok();
-        t.set_attribute("title", "뺀 묶음 — 이 판(전체 출력 · 쪽 번호)에 넣지 않는 묶음. 여기서 복원 · 삭제").ok();
+        t.set_attribute("title", "뺀 묶음 — 전체 출력과 페이지 번호에 넣지 않는 묶음. 여기서 복원 · 삭제").ok();
         listen::<MouseEvent>(&t, "click", None, |_| info::show_tab("out"));
         t
     });
@@ -228,10 +228,10 @@ fn draw_out_panel(ord: &[(PB, S)]) {
         d
     });
     let outs: Vec<&(PB, S)> = ord.iter().filter(|x| x.1 == S::Out).collect();
-    let mut h = String::from(r#"<div class="oph"><b>뺀 묶음</b> <span class="mut">이 판의 전체 출력 · 쪽 번호에서 빠집니다. 그 묶음만 고른 출력(출력 ▾ → 이 묶음)에서는 나옵니다. 원래 자리 탭은 흐리게 남아 있습니다.</span></div>"#);
-    if outs.is_empty() { h += r#"<div class="mut">뺀 묶음이 없습니다 — 통합정보 쪽배분 표에서 「빼기」를 누르면 여기로 옵니다.</div>"#; }
+    let mut h = String::from(r#"<div class="oph"><b>뺀 묶음</b> <span class="mut">전체 출력 · 페이지 번호에서 빠집니다. 그 묶음만 고른 출력(출력 ▾ → 이 묶음)에서는 나옵니다. 원래 자리 탭은 흐리게 남아 있습니다.</span></div>"#);
+    if outs.is_empty() { h += r#"<div class="mut">뺀 묶음이 없습니다 — 통합정보 페이지 배분 표에서 「빼기」를 누르면 여기로 옵니다.</div>"#; }
     for (b, _) in outs {
-        h += &format!(r#"<div class="opr"><b>{}</b> <span class="mut">{} · {}쪽</span><button data-bact="back" data-key="{}">묶음 복원</button><button data-bact="del" data-key="{}" class="warn">묶음 삭제</button></div>"#,
+        h += &format!(r#"<div class="opr"><b>{}</b> <span class="mut">{} · {}페이지</span><button data-bact="back" data-key="{}">묶음 복원</button><button data-bact="del" data-key="{}" class="warn">묶음 삭제</button></div>"#,
             esc(&b.label), esc(&b.key), b.pages.len(), esc(&b.key), esc(&b.key));
     }
     host.set_inner_html(&h);
@@ -255,7 +255,7 @@ fn set_index(set: &mut Value, key: &str) -> Option<usize> {
 pub fn set_state(key: &str, st: &str) {
     info::snap_all();
     match state_raw(key, st) {
-        Ok(m) => { log::push(json!({"명령": if st == "빼기" { "묶음.빼기" } else { "묶음.되살리기" }, "묶음": key})); after(); toast(&m); }
+        Ok(m) => { log::push(json!({"명령": if st == "빼기" { "묶음.빼기" } else { "묶음.되살리기" }, "묶음": key})); let t = after(); toast(&(m + &t)); }
         Err(e) => { info::drop_snap(); toast(&e); }
     }
 }
@@ -272,11 +272,11 @@ pub fn state_raw(key: &str, st: &str) -> Result<String, String> {
 }
 /// 묶음.삭제 — 확인 창
 pub fn ask_delete(key: &str) {
-    let label = find(key).map(|b| format!("{} ({}쪽)", b.label, b.pages.len())).unwrap_or(key.to_string());
+    let label = find(key).map(|b| format!("{} ({}페이지)", b.label, b.pages.len())).unwrap_or(key.to_string());
     let k = key.to_string();
     ui::confirm("묶음을 삭제할까요?", &format!("「{}」 묶음과 그 쪽들을 이 문서에서 지웁니다.\n저장 · 내보내기 · 출력에서 빠지고, 되돌리기(Ctrl+Z)로 다시 살릴 수 있습니다.", label), "묶음 삭제", true, move || {
         info::snap_all();
-        match delete_raw(&k) { Ok(m) => { log::push(json!({"명령": "묶음.삭제", "묶음": k})); after(); toast(&m); } Err(e) => { info::drop_snap(); toast(&e); } }
+        match delete_raw(&k) { Ok(m) => { log::push(json!({"명령": "묶음.삭제", "묶음": k})); let t = after(); toast(&(m + &t)); } Err(e) => { info::drop_snap(); toast(&e); } }
     });
 }
 pub fn delete_raw(key: &str) -> Result<String, String> {
@@ -306,8 +306,8 @@ pub fn set_state_row(i: usize, st: &str) {
     info::snap_all();
     info::upd_set(|s| { s["묶음"][i]["상태"] = json!(st); });
     log::push(json!({"명령": if st == "빼기" { "묶음.빼기" } else { "묶음.되살리기" }, "묶음": k}));
-    after();
-    toast(&if st == "빼기" { format!("「{}」 묶음을 뺐습니다 — 둘째 탭줄 맨 끝 「빼기」 탭에 있습니다 (되돌리기 가능)", label) } else { format!("「{}」 묶음을 되살렸습니다", label) });
+    let t = after();
+    toast(&(if st == "빼기" { format!("「{}」 묶음을 뺐습니다 — 둘째 탭줄 맨 끝 「빼기」 탭에 있습니다 (되돌리기 가능)", label) } else { format!("「{}」 묶음을 되살렸습니다", label) } + &t));
 }
 pub fn ask_delete_row(i: usize) {
     let Some((k, pb)) = row_of(i) else { return };
@@ -323,8 +323,8 @@ pub fn ask_delete_row(i: usize) {
             }
         });
         log::push(json!({"명령": "묶음.삭제", "묶음": k}));
-        after();
-        toast(&format!("「{}」 묶음을 삭제했습니다 (되돌리기로 다시 살림)", label));
+        let t = after();
+        toast(&format!("「{}」 묶음을 삭제했습니다 (되돌리기로 다시 살림){}", label, t));
     });
 }
 /// 설정표 줄 차례 바꿈 (perm[새 자리] = 옛 자리)
@@ -339,8 +339,8 @@ pub fn reorder_rows(perm: Vec<usize>) {
     });
     if names.is_empty() { info::drop_snap(); return; }
     log::push(json!({"명령": "묶음.순서", "순서": names}));
-    after();
-    toast("묶음 순서를 바꿨습니다 — 페이지 차례도 바로 바뀜 (되돌리기 가능)");
+    let t = after();
+    toast(&format!("묶음 순서를 바꿨습니다 — 페이지 차례도 바로 바뀜 (되돌리기 가능){}", t));
 }
 /// 묶음.순서 — 이름 차례대로 (목록에 없는 묶음은 제자리)
 pub fn reorder_raw(names: &[String]) -> Result<String, String> {
@@ -354,14 +354,14 @@ pub fn reorder_raw(names: &[String]) -> Result<String, String> {
         picked.dedup_by(|x, y| skey(x) == skey(y));
         for (slot, b) in slots.iter().zip(picked.into_iter()) { a[*slot] = b; }
     });
-    match err { Some(e) => Err(e), None => Ok("묶음 순서를 바꿨습니다 — 쪽 차례도 바로 바뀜 (되돌리기 가능)".into()) }
+    match err { Some(e) => Err(e), None => Ok("묶음 순서를 바꿨습니다 — 페이지 차례도 바로 바뀜 (되돌리기 가능)".into()) }
 }
 pub fn reorder(names: Vec<String>) {
     info::snap_all();
-    match reorder_raw(&names) { Ok(m) => { log::push(json!({"명령": "묶음.순서", "순서": names})); after(); toast(&m); } Err(e) => { info::drop_snap(); toast(&e); } }
+    match reorder_raw(&names) { Ok(m) => { log::push(json!({"명령": "묶음.순서", "순서": names})); let t = after(); toast(&(m + &t)); } Err(e) => { info::drop_snap(); toast(&e); } }
 }
 /// 통합정보가 바뀐 뒤: 표 · 화면 다시
-pub fn after() { info::redraw(); }
+pub fn after() -> String { info::redraw(); let m = tocx::after_bundle(); if m.is_empty() { m } else { format!(" · {}", m) } }
 
 /// 저장 문서의 페이지 차례: 저장 문서의 i번째 = 지금 화면 배치표의 몇 번째인가 (n = 지금 배치표 페이지 수)
 pub fn saved_order(n: usize) -> Vec<usize> {

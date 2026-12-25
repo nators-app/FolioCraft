@@ -36,6 +36,7 @@ pub fn push_by(who: &str, cmd: Value) { push_many(who, vec![cmd]); }
 /// 여러 명령을 한 번에 (보관은 한 번만 — v2.6.18)
 pub fn push_many(who: &str, cmds: Vec<Value>) {
     if cmds.is_empty() { return; }
+    let who = &ai::on_log(who, &cmds);
     LOG.with(|l| {
         let mut l = l.borrow_mut();
         for cmd in cmds { l.push(json!({"때": stamp(), "누가": who, "명령": cmd})); }

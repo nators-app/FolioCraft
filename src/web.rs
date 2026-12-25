@@ -34,6 +34,10 @@ impl Root {
         }
     }
     fn looks_ok(p: &Path) -> bool { p.join("10_배치표 내보내기").is_dir() && p.join("06_단계별_작업소스(jpg_psd_png_etc)").is_dir() }
+    /// 탐색기에서 문서를 눌렀을 때: 실행 파일이 든 폴더 → 쓰던 폴더. 지금 자리(= 누른 문서의 폴더)는 보지 않음
+    fn mine(remembered: Option<PathBuf>) -> Option<Root> { std::env::current_exe().ok().and_then(|e| Self::above(&e)).or_else(|| remembered.filter(|r| Self::looks_ok(r)).map(|r| Root::at(&r))) }
+    /// 이 문서가 들어 있는 포트폴리오 폴더
+    pub fn above(p: &Path) -> Option<Root> { p.ancestors().skip(1).take(8).find(|a| Self::looks_ok(a)).map(Root::at) }
     /// 주어진 폴더 → 실행 파일 자리에서 위로 → 지난번 기억 순으로 찾음
     pub fn find(given: Option<PathBuf>, remembered: Option<PathBuf>) -> Option<Root> {
         if let Some(g) = given { return if Self::looks_ok(&g) { Some(Root::at(&g)) } else { None }; }
@@ -123,9 +127,10 @@ fn read_body(r: &mut BufReader<TcpStream>, len: usize) -> Option<Vec<u8>> {
     r.take(len as u64).read_to_end(&mut body).ok()?;
     if body.len() == len { Some(body) } else { None }
 }
-fn send(s: &mut TcpStream, code: u16, ctype: &str, body: &[u8]) {
+fn send(s: &mut TcpStream, code: u16, ctype: &str, body: &[u8]) { send_as(s, code, ctype, body, "no-store") }
+fn send_as(s: &mut TcpStream, code: u16, ctype: &str, body: &[u8], cache: &str) {
     let reason = match code { 200 => "OK", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", 409 => "Conflict", 405 => "Method Not Allowed", _ => "Error" };
-    let head = format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n{}Connection: close\r\n\r\n", code, reason, ctype, body.len(), if ctype.starts_with("text/html") { csp(body) } else { String::new() });
+    let head = format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: {}\r\nX-Content-Type-Options: nosniff\r\n{}Connection: close\r\n\r\n", code, reason, ctype, body.len(), cache, if ctype.starts_with("text/html") { csp(body) } else { String::new() });
     let _ = s.write_all(head.as_bytes());
     let _ = s.write_all(body);
     let _ = s.flush();
@@ -147,7 +152,9 @@ pub struct Server { pub port: u16, pub token: String, pub exp: PathBuf, pub html
     /// v2.6.20 바꾸는 중 · 실패 까닭 · 이 폴더의 지문
     pub swap: upd::State, pub fp: String,
     /// v2.6.14 화면이 떠 있는지: 화면마다 이어 둔 줄 수 · 마지막으로 줄이 끊긴 때 · 지금 하는 일(저장 등) 수
-    pub here: Here }
+    pub here: Here,
+    /// v2.6.23 AI의 눈과 손 (hub.rs)
+    pub hub: Arc<crate::hub::Hub> }
 
 /// v2.6.14 「PAS 화면을 닫으면 검은 창도 꺼짐」 (작가 12-24).
 /// 화면은 /api/here 줄 하나를 붙들고 있음 — 창을 닫으면 줄이 끊기므로 창을 줄여 두거나 오래 가만히 두어도 꺼지지 않음.
@@ -158,6 +165,8 @@ const GRACE: Duration = Duration::from_secs(8);
 impl Here {
     fn enter(&self) { use std::sync::atomic::Ordering::SeqCst; self.live.fetch_add(1, SeqCst); self.seen.store(true, SeqCst); if let Ok(mut g) = self.gone.lock() { *g = None; } }
     fn leave(&self) { use std::sync::atomic::Ordering::SeqCst; if self.live.fetch_sub(1, SeqCst) == 1 { if let Ok(mut g) = self.gone.lock() { *g = Some(std::time::Instant::now()); } } }
+    /// 화면이 없는 지금부터 다시 셈하되 새 창이 뜰 틈(20초)을 더 줌
+    fn wait_more(&self) { if let Ok(mut g) = self.gone.lock() { if g.is_some() { let t = std::time::Instant::now(); *g = Some(t.checked_add(Duration::from_secs(20)).unwrap_or(t)); } } }
     /// 이제 꺼도 되는가: 화면이 한 번이라도 떴고, 지금 하나도 없고, 저장 중인 것이 없고, 기다리는 시간이 지남
     pub fn over(&self, grace: Duration) -> bool {
         use std::sync::atomic::Ordering::SeqCst;
@@ -194,18 +203,53 @@ impl Server {
         let ok_host = [format!("127.0.0.1:{}", self.port), format!("localhost:{}", self.port)];
         if !ok_host.iter().any(|h| h == host) { return send(&mut s, 403, "text/plain; charset=utf-8", "host".as_bytes()); }
         if r.path == "/api/ping" {
+            // 막 닫힌 화면을 다시 켜는 중: 새 화면이 붙기 전에 꺼지지 않게 잠깐 더 기다림
+            if r.h("x-pas-start") == "1" { self.here.wait_more(); }
             let up = self.upd.lock().ok().and_then(|u| u.as_ref().map(|x| x.0.clone()));
             return send_json(&mut s, 200, &json!({"ok": true, "sign": SIGN, "ver": self.ver, "dir": self.dir_name(), "update": up, "boot": std::process::id(), "root": self.fp, "updateError": self.swap.error.lock().ok().and_then(|e| e.clone())}));
         }
         if r.method == "GET" && (r.path == "/" || r.path == "/index.html") { let h = self.html.lock().map(|h| h.clone()).unwrap_or_default(); return send(&mut s, 200, "text/html; charset=utf-8", &h); }
+        // 이 화면이 부른 것만: 다른 웹 페이지가 그림 태그로 부르면 브라우저가 붙이는 표로 알아봄
+        if r.method == "GET" && (r.path == "/pas.wasm" || r.path.starts_with("/img/")) {
+            if !matches!(r.h("sec-fetch-site"), "" | "same-origin" | "none") { return send(&mut s, 403, "text/plain", b""); }
+            const KEEP: &str = "private, max-age=31536000, immutable"; // 이름에 지문이 들어 있어 내용이 바뀌면 이름도 바뀜
+            if r.path == "/pas.wasm" { return send_as(&mut s, 200, "application/wasm", crate::sian_build::wasm(), KEEP); }
+            let Some(p) = crate::lite::find_pic(&r.path[5..]) else { return send(&mut s, 404, "text/plain", b"") };
+            return match p.read() { Ok((k, b)) => send_as(&mut s, 200, &format!("image/{}", k), &b, KEEP), Err(e) => { println!("  그림을 읽지 못했습니다: {} — {}", p.path.display(), e); send(&mut s, 404, "text/plain", b"") } };
+        }
         if r.path == "/favicon.ico" { return send(&mut s, 404, "text/plain", b""); }
         if !r.path.starts_with("/api/") { return send(&mut s, 404, "text/plain; charset=utf-8", "없음".as_bytes()); }
+        // v2.6.23 AI(pas mcp)용 주소: 화면 표가 아니라 AI용 열쇠로만
+        if r.path.starts_with("/api/agent/") {
+            // 몸은 열쇠가 맞을 때만 읽음 (1MB까지)
+            if inst::same(r.h("x-pas-agent"), &self.hub.key) { if len > 1 << 20 { return send_json(&mut s, 400, &json!({"까닭": "너무 큽니다"})); } match read_body(&mut reader, len) { Some(b) => r.body = b, None => return } }
+            let (c, v) = crate::hub::agent(&self.hub, &r.method, &r.path, r.h("x-pas-agent"), r.h("origin"), &|k| qget(&r.q, k).to_string(), &r.body);
+            return send_json(&mut s, c, &v);
+        }
+        // 화면의 웹소켓: 머리말을 못 달아 표를 주소에 실음 → Origin도 이 주소여야 함
+        if r.path == "/api/live" {
+            let o = r.h("origin");
+            if !inst::same(qget(&r.q, "t"), &self.token) || !ok_host.iter().any(|h| o == format!("http://{}", h)) { return send(&mut s, 403, "text/plain", b"token"); }
+            let k = r.h("sec-websocket-key").to_string();
+            self.here.enter(); self.hub.window(s, &k); self.here.leave();
+            return;
+        }
+        // 둘째로 켜진 PAS가 탐색기에서 누른 문서를 넘김 (shellopen.rs — 따로 만든 열쇠로만)
+        if r.path == "/api/shell-open" {
+            if !crate::shellopen::allowed(&r.method, r.h("x-pas-shell"), r.h("origin"), r.h("sec-fetch-site"), len) { return send(&mut s, 403, "text/plain", b"key"); }
+            let _busy = Busy::new(&self.here);
+            // 막 닫힌 화면이면 새 화면이 붙을 때까지 꺼지지 않게
+            self.here.wait_more();
+            let Some(b) = read_body(&mut reader, len) else { return };
+            return match crate::shellopen::receive(&b) { Ok(()) => { let on = self.hub.nudge(&json!({"꼴": "밖에서열기"})); send_json(&mut s, 200, &json!({"ok": true, "화면": on})) } Err(e) => send_json(&mut s, 400, &json!({"까닭": e})) };
+        }
         // 파일 다리는 화면이 받은 표만 (다른 웹 페이지가 몰래 부르지 못하게)
         if !inst::same(r.h("x-pas-token"), &self.token) { return send(&mut s, 403, "text/plain; charset=utf-8", "token".as_bytes()); }
         if r.path == "/api/here" { return self.stay(s); }
         let _busy = Busy::new(&self.here);
         match read_body(&mut reader, len) { Some(b) => r.body = b, None => return }
         let res = self.api(&r);
+        if r.path == "/api/write" && res.is_ok() { if let Some(p) = safe_join(&self.exp, qget(&r.q, "path")) { self.hub.wrote(&p); } }
         match res {
             Ok(Reply::Json(v)) => send_json(&mut s, 200, &v),
             Ok(Reply::Bytes(ct, b)) => send(&mut s, 200, ct, &b),
@@ -217,7 +261,7 @@ impl Server {
         if s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nTransfer-Encoding: chunked\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n1\r\n.\r\n").is_err() { return; }
         let _ = s.set_write_timeout(Some(Duration::from_secs(20)));
         let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-        self.here.enter();
+        self.here.enter(); crate::winlink::screen_on();
         crate::openmark::touch(&self.exp);
         let mut said = std::time::Instant::now();
         let mut b = [0u8; 16];
@@ -243,9 +287,14 @@ impl Server {
             let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
             (crate::sian_build::bake_pas(v, &self.dirs.src, &dir)?.0, k.0, k.1, k.2, k.3)
         } else { (v, Value::Null, json!({}), json!([]), 0) };
-        let before = plan.clone();
-        let msg = pas_core::pages::arrange(&mut plan, list)?;
-        pas_core::pages::recount(&mut set, &before, &plan);
+        let from = plan.clone();
+        let mut msg = pas_core::pages::arrange(&mut plan, list)?;
+        // 새 빈 페이지에도 공통 머리말 선
+        let fresh: Vec<usize> = list.iter().enumerate().filter(|(_, x)| x["빈"].is_u64()).map(|(i, _)| i).collect();
+        pas_core::pages::give_head_lines(&mut plan, &from, &fresh);
+        let toc = pas_core::toc::said(&pas_core::toc::fix_plan(&mut plan, &set)); // 목차 번호도 새 차례로 (12-07)
+        if !toc.is_empty() { msg += &format!(" · {}", toc); }
+        pas_core::pages::recount(&mut set, &from, &plan);
         // 굳히면서 그림 길이 「그림/x」로 바뀌었으므로 그림 지도도 그 이름으로
         let mut gm = serde_json::Map::new();
         if let Some(o) = pics.as_object() { for t in o.values().filter_map(|t| t.as_str()) { gm.insert(t.into(), json!(t)); } }
@@ -275,6 +324,7 @@ impl Server {
     }
     fn api(&self, r: &Req) -> Result<Reply, (u16, String)> {
         let bad = |m: &str| (400u16, m.to_string());
+        if r.path.starts_with("/api/chat/") { return crate::chat::api(&r.method, &r.path, &r.q, &r.body).map(Reply::Json); }
         match (r.method.as_str(), r.path.as_str()) {
             ("GET", "/api/list") => {
                 let d = safe_join(&self.exp, qget(&r.q, "sub")).ok_or_else(|| bad("길"))?;
@@ -295,25 +345,42 @@ impl Server {
             ("GET", "/api/read") => {
                 let p = safe_join(&self.exp, qget(&r.q, "path")).ok_or_else(|| bad("길"))?;
                 let b = fs::read(&p).map_err(|_| (404u16, "없음".to_string()))?;
+                // 문서를 큰 도형은 이름만으로 (화면의 readDoc)
+                if qget(&r.q, "refs") == "1" {
+                    let mut v: Value = serde_json::from_slice(b.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&b)).map_err(|e| (400u16, e.to_string()))?;
+                    crate::lite::collapse(&mut v);
+                    return Ok(Reply::Bytes("application/json; charset=utf-8", v.to_string().into_bytes()));
+                }
                 Ok(Reply::Bytes(mime(&p), b))
             }
             ("POST", "/api/write") => {
                 let rel = qget(&r.q, "path");
                 if rel.is_empty() { return Err(bad("길")); }
                 let p = safe_join(&self.exp, rel).ok_or_else(|| bad("길"))?;
-                if let Some(d) = p.parent() { fs::create_dir_all(d).map_err(|e| (500u16, e.to_string()))?; }
-                inst::write_atomic(&p, &r.body).map_err(|e| (500u16, e.to_string()))?;
+                if let Some(d) = p.parent() { fs::create_dir_all(d).map_err(|e| (500u16, crate::fsname::why(&e, d)))?; }
+                if p.extension().map(|e| e.eq_ignore_ascii_case("json")).unwrap_or(false) {
+                    // 화면이 이름만 보낸 큰 도형의 알맹이를 넣어 씀 (문서 형식은 예전 그대로). 하나라도 모르면 쓰지 않음
+                    let mut o = Vec::with_capacity(r.body.len());
+                    crate::lite::expand(&r.body, &mut o, false).map_err(|e| (500u16, e.to_string()))?.map_err(|h| (409u16, format!("도형 알맹이가 없습니다: {}", h)))?;
+                    inst::write_atomic(&p, &o).map_err(|e| (500u16, crate::fsname::why(&e, &p)))?;
+                } else { inst::write_atomic(&p, &r.body).map_err(|e| (500u16, crate::fsname::why(&e, &p)))?; }
                 Ok(Reply::Json(json!({"ok": true})))
             }
+            ("GET", "/api/blob") => crate::lite::svg(qget(&r.q, "h")).map(|s| Reply::Bytes("text/plain; charset=utf-8", s.as_bytes().to_vec())).ok_or((404u16, "없음".to_string())),
+            ("POST", "/api/base-sig") => {
+                let t = std::str::from_utf8(&r.body).map_err(|_| bad("배치표"))?;
+                crate::lite::screen_sig(t).map(|s| Reply::Bytes("text/plain", s.into_bytes())).ok_or((404u16, "없음".to_string()))
+            }
+            ("POST", "/api/blob-miss") => { let l: Vec<Value> = serde_json::from_slice(&r.body).map_err(|_| bad("목록"))?; Ok(Reply::Json(json!(crate::lite::missing(&l)))) }
             ("POST", "/api/move") => {
                 let from = safe_join(&self.exp, qget(&r.q, "path")).ok_or_else(|| bad("길"))?;
                 let to_dir = safe_join(&self.exp, qget(&r.q, "to")).ok_or_else(|| bad("길"))?;
                 let name = from.file_name().ok_or_else(|| bad("길"))?.to_owned();
-                fs::create_dir_all(&to_dir).map_err(|e| (500u16, e.to_string()))?;
+                fs::create_dir_all(&to_dir).map_err(|e| (500u16, crate::fsname::why(&e, &to_dir)))?;
                 let dst = to_dir.join(name);
                 if fs::rename(&from, &dst).is_err() {
-                    fs::copy(&from, &dst).map_err(|e| (500u16, e.to_string()))?;
-                    fs::remove_file(&from).map_err(|e| (500u16, e.to_string()))?;
+                    fs::copy(&from, &dst).map_err(|e| (500u16, crate::fsname::why(&e, &from)))?;
+                    fs::remove_file(&from).map_err(|e| (500u16, crate::fsname::why(&e, &from)))?;
                 }
                 Ok(Reply::Json(json!({"ok": true})))
             }
@@ -324,12 +391,23 @@ impl Server {
                 let list: Value = if r.body.is_empty() { Value::Null } else { serde_json::from_slice(&r.body).map_err(|_| bad("목록"))? };
                 let e5 = |e: String| (500u16, e);
                 let (path, msg) = match list.as_array() { Some(l) => self.arrange(&p, l).map_err(e5)?, None => (p, String::new()) };
-                let o = build_safe(&self.dirs, &path).map_err(e5)?;
-                let html = fs::read_to_string(&o.html).map_err(|e| (500u16, e.to_string()))?;
+                let html = build_safe(&self.dirs, &path).map_err(e5)?;
                 *self.html.lock().map_err(|_| (500u16, "화면".to_string()))? = inject(&html, &self.token, &self.dir, &Value::Null).into_bytes();
                 let name = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                 println!("[{}] 문서를 바꿔 엽니다: {} {}", self.ver, name, msg);
                 Ok(Reply::Json(json!({"ok": true, "name": name, "msg": msg})))
+            }
+            // 문서가 없는 폴더의 첫 화면: 이름이 없으면 새 문서, 있으면 화면에서 고른 문서(몸)를 가져와 그것으로 화면을 만듦
+            ("POST", "/api/first") => {
+                let had: Vec<PathBuf> = fs::read_dir(&self.exp).into_iter().flatten().flatten().map(|e| e.path()).collect();
+                let given = qget(&r.q, "name");
+                let (name, notes) = if given.is_empty() { (crate::firstpage::make(&self.exp).map_err(|e| (500u16, format!("새 문서를 만들지 못했습니다. {}", e)))?, vec![]) } else { crate::firstpage::bring(&self.exp, given, &r.body).map_err(|e| (400u16, format!("문서를 열지 못했습니다. {}", e)))? };
+                let p = self.exp.join(&name);
+                // 열지 못하는 문서면 방금 가져온 것만 도로 치움 (다음에 켤 때 막히지 않게)
+                let html = build_safe(&self.dirs, &p).map_err(|e| { if !had.contains(&p) { let _ = fs::remove_file(&p); } (500u16, format!("문서를 열지 못했습니다. {}", e)) })?;
+                *self.html.lock().map_err(|_| (500u16, "화면".to_string()))? = with_notice(inject(&html, &self.token, &self.dir, &Value::Null), &notes.join("\n")).into_bytes();
+                println!("[{}] 첫 문서: {}", self.ver, name);
+                Ok(Reply::Json(json!({"ok": true, "name": name})))
             }
             // v2.6.17 명령어 표: 실행 파일 옆 PAS_명령어표.txt (없으면 기본 표로 만들어 둠). POST = 메모장으로 열기
             ("GET", "/api/cmds") => { let p = self.cmds_path(); Ok(Reply::Bytes("text/plain; charset=utf-8", read_text(&fs::read(&p).unwrap_or_default()).into_bytes())) }
@@ -351,8 +429,28 @@ impl Server {
                 crate::pdfjob::open(&p, qget(&r.q, "what") == "dir").map_err(|e| (500u16, e.to_string()))?;
                 Ok(Reply::Json(json!({"ok": true})))
             }
+            // 23 저장한 문서를 탐색기에서 골라 보임 (내보내기 폴더 안의 것만 · 그 파일이 없으면 폴더만)
+            ("POST", "/api/reveal") => {
+                match Some(qget(&r.q, "id")).filter(|n| !n.is_empty()).and_then(|n| safe_join(&self.exp, n)).filter(|p| p.is_file()) { Some(p) => crate::winsys::reveal(&p), None => crate::winsys::open_dir(&self.exp) }.map_err(|e| (500u16, e.to_string()))?;
+                Ok(Reply::Json(json!({"ok": true})))
+            }
+            // v2.6.28 데이터 지도(읽기만) · 프로젝트 기억(문서 폴더 「기억」에만 씀)
+            ("POST", "/api/map") | ("POST", "/api/mem") => crate::mapfs::api(&r.path, &self.exp, &self.dirs.src, &r.body).map(Reply::Json).map_err(|e| (400u16, e)),
+            // v2.6.24 그림에서 나눈 칸을 프리셋 폴더에
+            ("POST", "/api/layout-save") => {
+                let v: Value = serde_json::from_slice(&r.body).map_err(|_| bad("칸 목록"))?;
+                let dir = crate::preset_io::find_dir(&self.dirs.work).ok_or((404u16, "칸 프리셋 폴더를 찾지 못했습니다".to_string()))?;
+                crate::imgcut::save(&dir, &v["cells"], v["name"].as_str().unwrap_or("")).map(|p| Reply::Json(json!({"ok": true, "preset": p}))).map_err(|e| (500u16, e))
+            }
             // v2.6.21 화면 설정 (패널 모양 · 밝기 …) — 이 PC에만
             ("POST", "/api/ui") => { crate::uiset::store(&ui_file(), &r.body).map_err(|e| (400u16, e))?; Ok(Reply::Json(json!({"ok": true}))) }
+            // 설정 창의 「지금 확인」: 바로 한 번 _Update 를 봄
+            ("GET", "/api/update") => {
+                let found = me().and_then(|m| upd::find(&self.root, m));
+                if !self.swap.busy.load(std::sync::atomic::Ordering::SeqCst) { if let Ok(mut u) = self.upd.lock() { *u = found.clone(); } }
+                Ok(Reply::Json(crate::report::versions(&self.root, found.as_ref().map(|x| x.0.as_str()))))
+            }
+            (m, p) if m == "POST" && p.starts_with("/api/report/") => crate::report::api(p, &r.body, &self.root, &self.exp).map(Reply::Json),
             ("POST", "/api/update") => {
                 use std::sync::atomic::Ordering::SeqCst;
                 let c = self.upd.lock().ok().and_then(|u| u.clone()).ok_or((404u16, "새 버전이 없습니다".to_string()))?;
@@ -366,10 +464,22 @@ impl Server {
                 std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(500)); let _ = TcpStream::connect(("127.0.0.1", port)); });
                 Ok(Reply::Json(json!({"ok": true, "to": c.0})))
             }
+            // 탐색기에서 온 문서 · 윈도우 연결 설정
+            (m, p) if p == "/api/shell" || p.starts_with("/api/shell/") => crate::shellopen::api(m, &p["/api/shell".len()..], qget(&r.q, "id"), &self.exp).map(|g| match g { crate::shellopen::Got::Json(v) => Reply::Json(v), crate::shellopen::Got::Bytes(b) => Reply::Bytes("application/octet-stream", b) }),
+            (m, "/api/win") => crate::winlink::api(m, &r.body, &self.ver).map(Reply::Json).map_err(|e| (400u16, e)),
+            // AI 연결 (MCP 등록) — 화면은 앱 id 만 보냄
+            (m, p) if p.starts_with("/api/ai/") => {
+                let e = crate::aiapps::Env::real(&self.ver, Some(self.root.clone()));
+                crate::aiapps::api(&e, m, &p["/api/ai/".len()..], qget(&r.q, "id")).map(Reply::Json).ok_or((405, "모르는 일".into()))
+            }
+            // 바깥 프로그램 목록 · 켜고 끄기 (화면에서만)
+            (m, p) if p.starts_with("/api/ext/") => crate::ext::api(m, &p["/api/ext/".len()..], &r.body).map(Reply::Json).ok_or((405, "모르는 일".into())),
             _ => Err((405, "모르는 일".into())),
         }
     }
 }
+/// 화면 창 제목의 앞부분 (v9/시안틀.html 의 title)
+const TITLE: &str = "Portfolio Agent Service";
 const CMDS: &str = "PAS_명령어표.txt";
 /// 메모장이 어떤 방식으로 저장했든 읽음 (UTF-8 · UTF-16 · 옛 한글 ANSI)
 fn read_text(b: &[u8]) -> String {
@@ -405,6 +515,7 @@ pub fn inject(html: &str, token: &str, dir: &str, resume: &Value) -> String {
     // 화면을 만들 때 머리에 적어 둔 표 (없는 화면이면 빈 값 → 보안 머리를 붙이지 않음)
     let n = nonce_of(html);
     let tag = format!("<script nonce=\"{n}\">window.__pasToken={};window.__pasDir={};window.__pasResume={};</script><script nonce=\"{n}\">{}</script><script nonce=\"{n}\">{}</script>", Value::from(token), Value::from(dir), resume, crate::uiset::page_js(&ui_file()), upd::PAGE_JS);
+    let tag = format!("{tag}<script nonce=\"{n}\">{}</script>", include_str!("report_page.js"));
     // 표를 적은 줄은 머리 맨 앞에 (보안 머리를 붙일 때 읽음)
     let meta = if n.is_empty() { String::new() } else { format!("<meta name=\"pas-nonce\" content=\"{}\">", n) };
     match html.find("<head>") { Some(i) => format!("{}{}{}{}", &html[..i + 6], meta, tag, &html[i + 6..]), None => format!("{}{}", tag, html) }
@@ -437,7 +548,7 @@ fn running_all(port: u16) -> Vec<(u16, String, String)> {
 fn ping(p: u16) -> Option<Value> {
     let mut s = TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], p)), Duration::from_millis(300)).ok()?;
     let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-    s.write_all(format!("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n", p).as_bytes()).ok()?;
+    s.write_all(format!("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-PAS-Start: 1\r\nConnection: close\r\n\r\n", p).as_bytes()).ok()?;
     let mut b = String::new();
     let _ = s.take(64 * 1024).read_to_string(&mut b);
     if !b.contains(SIGN) { return None; }
@@ -471,6 +582,9 @@ pub fn open_browser(url: &str) {
             let arg = if app { format!("--app={}", url) } else { url.to_string() };
             if std::process::Command::new(&exe).arg(arg).spawn().is_ok() { return; }
         }
+        // 기본 브라우저를 모르면 Edge나 Chrome을 찾아 켬. 그것도 없으면 윈도우에 맡김
+        if let Some((exe, _)) = crate::export::find_browser("auto") { if std::process::Command::new(exe).arg(format!("--app={}", url)).spawn().is_ok() { return; } }
+        println!("  Edge나 Chrome을 찾지 못했습니다. 화면이 뜨지 않으면 브라우저를 켜고 이 주소를 붙여 넣어 주세요: {}", url);
         let _ = std::process::Command::new("cmd").args(["/c", "start", "", url]).creation_flags(NO_WINDOW).spawn();
     }
     #[cfg(not(windows))]
@@ -515,7 +629,7 @@ mod browser_tests {
     }
 }
 
-fn pas_home() -> PathBuf {
+pub(crate) fn pas_home() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
         .unwrap_or_else(|| PathBuf::from(".")).join("PAS")
@@ -547,22 +661,41 @@ fn remember_root(p: &Path) {
 }
 
 /// 시안 만들기. 문서가 이상해 만들다 멈춰도 프로그램은 살아 있고 까닭을 돌려줌
-fn build_safe(d: &Root, plan: &Path) -> Result<crate::sian_build::Out, String> {
-    std::panic::catch_unwind(|| crate::sian_build::build(&d.src, &d.work, &d.out, &plan.to_string_lossy(), "", None))
-        .unwrap_or_else(|_| Err("문서 속 값이 예상과 달라 읽지 못했습니다".into()))
+fn build_safe(d: &Root, plan: &Path) -> Result<String, String> {
+    let m = std::panic::catch_unwind(|| crate::sian_build::compose(&d.src, &d.work, &d.out, &plan.to_string_lossy(), "", None, true))
+        .unwrap_or_else(|_| Err("문서 속 값이 예상과 달라 읽지 못했습니다".into()))?;
+    let html = m.screen()?;
+    write_later(m);
+    Ok(html)
+}
+/// 혼자 열리는 시안 HTML · 편집기 JSON 은 화면을 먼저 띄운 뒤 뒤에서 씀 (그 사이 문서를 바꿔 열면 마지막 것만)
+fn write_later(m: crate::sian_build::Made) {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    static LAST: AtomicUsize = AtomicUsize::new(0);
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let n = LAST.fetch_add(1, SeqCst) + 1;
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(4));
+        let _g = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        if LAST.load(SeqCst) != n { return; }
+        m.make_pics();
+        if LAST.load(SeqCst) != n { return; }
+        if let Err(e) = m.write() { println!("  시안 HTML 파일을 쓰지 못했습니다: {} — {}", m.out.html.display(), e); }
+    });
 }
 /// 켤 때의 화면: 고른 문서 → 최근 문서 차례로 → 지난번 화면 → 까닭만 적은 화면. 돌려줌 = (화면, 알릴 말, 지난번 화면인가)
 fn first_page(r: &Root, want: Option<PathBuf>, ver: &str) -> Result<(String, String, bool), String> {
     let mut plans: Vec<PathBuf> = want.into_iter().collect();
     for p in crate::sian_build::plans(&r.work, &r.exp) { if !plans.contains(&p) { plans.push(p); } }
-    if plans.is_empty() { return Err("10_배치표 내보내기 에 문서가 없습니다".into()); }
+    if plans.is_empty() { println!("[{}] 문서가 없어 첫 화면을 띄웁니다 (새 문서 만들기 · 문서 열기)", ver); return Ok((crate::firstpage::html(), String::new(), false)); }
     let name = |p: &Path| p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let mut bad: Vec<String> = vec![];
     for plan in plans.iter().take(6) {
         println!("[{}] 문서로 화면을 만듭니다: {} (잠시 걸립니다)", ver, name(plan));
-        match build_safe(r, plan).and_then(|o| fs::read_to_string(&o.html).map_err(|e| e.to_string())) {
+        match build_safe(r, plan) {
             Ok(html) => {
-                let note = if bad.is_empty() { String::new() } else { format!("열지 못한 문서가 있어 「{}」을 열었습니다.\n{}", name(plan), bad.join("\n")) };
+                let clock = crate::sian_build::ahead(plan).map(|t| format!("이 PC의 시계가 맞는지 확인해 주세요. 「{}」은 지금보다 뒤인 {}에 저장한 것으로 적혀 있습니다. 시계가 틀리면 방금 저장한 문서 대신 옛 문서가 열릴 수 있습니다.", name(plan), t)).unwrap_or_default();
+                let note = if bad.is_empty() { clock } else { format!("열지 못한 문서가 있어 「{}」을 열었습니다.\n{}", name(plan), bad.join("\n")) };
                 return Ok((html, note, false));
             }
             Err(e) => { println!("[{}] 열지 못했습니다: {} — {}", ver, name(plan), e); bad.push(format!("· {} — {}", name(plan), e)); }
@@ -585,11 +718,14 @@ fn with_notice(html: String, note: &str) -> String {
 /// 실행 파일 하나로: 폴더 찾기 → 시안 만들기 → 뒤쪽 처리 켜기 → 화면 띄우기 (창을 닫을 때까지 돎)
 pub fn run(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str) -> Result<(), String> { run_at(given, sian, ver, None) }
 /// take = 업데이터가 넘겨준 자리(옛 버전이 쓰던 포트) — 그 자리가 비기를 기다려 같은 자리에 켜고 화면은 새로 띄우지 않음(화면이 스스로 다시 불러옴)
-pub fn run_at(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: Option<u16>) -> Result<(), String> {
+pub fn run_at(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: Option<u16>) -> Result<(), String> { run_with(given, sian, ver, take, None) }
+/// want = 탐색기에서 누른 파일 (PAS 문서 · HTML)
+pub fn run_with(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: Option<u16>, want: Option<PathBuf>) -> Result<(), String> {
     let full = format!("{} #{}", ver, crate::sian_build::build_mark());
     let ver = full.as_str();
     if take.is_some() { println!("[{}] 업데이터가 이 판으로 바꿨습니다 — 같은 화면 자리에 다시 켭니다", ver); }
-    let r = Root::find(given.clone(), remembered_root()).ok_or_else(|| match given {
+    // 쓰던 폴더가 먼저: 남에게 받은 폴더 속 문서를 눌러도 그 폴더의 설정으로 켜지지 않게 (문서만 가져옴)
+    let r = match (&given, &want) { (None, Some(w)) => Root::mine(remembered_root()).or_else(|| Root::above(w)), _ => Root::find(given.clone(), remembered_root()) }.ok_or_else(|| match given {
         Some(g) => format!("{}: 포트폴리오 폴더가 아닙니다 (안에 「10_배치표 내보내기」와 「06_단계별_작업소스(jpg_psd_png_etc)」가 있어야 합니다)", g.display()),
         None => "포트폴리오 폴더를 찾지 못했습니다. 05 폴더의 bat로 켜거나 --폴더 \"C:\\Dev\\포트폴리오\" 처럼 알려 주세요".to_string(),
     })?;
@@ -604,6 +740,10 @@ pub fn run_at(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: Op
             let here: Vec<_> = running_all(FIRST_PORT).into_iter().filter(|x| x.2 == fp).collect();
             if let Some((p, _, _)) = here.iter().find(|x| x.1 == ver) {
                 let url = format!("http://127.0.0.1:{}/", p);
+                if let Some(w) = &want {
+                    // 켜진 화면에 넘김. 화면이 떠 있으면 앞으로 꺼내고, 없으면 새 화면이 받아 엶
+                    if crate::shellopen::send(&home, &fp, *p, w)? { println!("[{}] 켜진 화면에서 엽니다: {}", ver, w.display()); if crate::winsys::bring_front(TITLE) || !cfg!(windows) { return Ok(()); } }
+                }
                 println!("[{}] 이미 켜져 있어 화면만 다시 띄웁니다: {}", ver, url);
                 open_browser(&url);
                 return Ok(());
@@ -617,17 +757,26 @@ pub fn run_at(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: Op
             std::thread::sleep(Duration::from_millis(500));
         }
     }
+    inst::moved(&home, &fp, &r.root, remembered_root());
     remember_root(&r.root);
     crate::openmark::touch(&r.exp); // 이제 문서를 골라 화면을 만듦 — 그 사이 AI가 바로 저장하지 않게
     println!("[{}] 포트폴리오 폴더: {}", ver, r.root.display());
     let mut notice = String::new();
+    // 누른 문서: PAS 문서는 폴더로 가져와 그것으로 켜고, HTML은 화면이 뜬 뒤 칸으로 바꿔 엶
+    let mut first: Option<PathBuf> = None;
+    let mut want_note = String::new();
+    if let Some(w) = &want {
+        let got = if crate::shellopen::is_html(w) { crate::shellopen::push(w) } else { crate::shellopen::bring(&r.exp, w).map(|(n, l)| { first = Some(r.exp.join(n)); want_note = l.join("\n"); }) };
+        if let Err(e) = got { want_note = format!("{}\n가장 최근 문서를 열었습니다.", e); }
+    }
     let mut old = String::new(); // 지난번 화면을 띄웠을 때: 화면이 알리고, 처음 저장할 때 한 번 물음
     let html = match sian {
         Some(h) => fs::read_to_string(&h).map_err(|e| format!("{}: {}", h.display(), e))?,
         None => {
             // v2.6.18 업데이트로 이어받을 때는 하던 작업이 딛고 있던 그 문서로 만들어, 화면이 자동 저장을 그대로 얹을 수 있게
-            let (html, n, last) = first_page(&r, take.and_then(|_| resume_plan(&r.exp, &r.work)), ver)?;
+            let (html, n, last) = first_page(&r, take.and_then(|_| resume_plan(&r.exp, &r.work)).or(first), ver)?;
             if last { old = n } else { notice = n }
+            if !want_note.is_empty() { notice = if notice.is_empty() { want_note } else { format!("{}\n{}", want_note, notice) }; }
             html
         }
     };
@@ -646,7 +795,9 @@ pub fn run_at(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: Op
     };
     let tok = token();
     let dir = r.exp.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let srv = Server { port, token: tok.clone(), exp: r.exp.clone(), html: std::sync::Mutex::new(with_notice(inject(&html, &tok, &dir, &json!({"take": take.is_some(), "docT": newest_t(&r.exp), "old": old})), &notice).into_bytes()), ver: ver.to_string(), root: r.root.clone(), dirs: Root { root: r.root.clone(), src: r.src.clone(), work: r.work.clone(), exp: r.exp.clone(), out: r.out.clone() }, dir: dir.clone(), upd: std::sync::Mutex::new(None), swap: upd::State::default(), fp: fp.clone(), here: Here::default() };
+    let srv = Server { port, token: tok.clone(), exp: r.exp.clone(), html: std::sync::Mutex::new(with_notice(inject(&html, &tok, &dir, &json!({"take": take.is_some(), "docT": newest_t(&r.exp), "old": old})), &notice).into_bytes()), ver: ver.to_string(), root: r.root.clone(), dirs: Root { root: r.root.clone(), src: r.src.clone(), work: r.work.clone(), exp: r.exp.clone(), out: r.out.clone() }, dir: dir.clone(), upd: std::sync::Mutex::new(None), swap: upd::State::default(), fp: fp.clone(), here: Here::default(), hub: Default::default() };
+    crate::shellopen::announce(&home, &fp, port); crate::winlink::on_start(ver); crate::tmpclean::start(Some(r.exp.clone()));
+    srv.hub.announce(port, ver, &r.root); srv.hub.tick(r.exp.clone()); crate::chat::use_hub(srv.hub.clone(), r.root.clone());
     let url = format!("http://127.0.0.1:{}/", port);
     println!("[{}] 화면: {}", ver, url);
     println!("  저장 · 열기 · AI 제안 받기는 이 창이 맡습니다 (폴더: {}).", r.exp.display());
@@ -656,26 +807,31 @@ pub fn run_at(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: Op
     serve_upd(l, srv, take.is_some());
     Ok(())
 }
+/// 지금 켜진 버전 (업데이트 찾기가 같이 씀 — 안 켜진 파일 표시도 여기 남음)
+fn me() -> Option<&'static upd::Me> { static ME: std::sync::OnceLock<Option<upd::Me>> = std::sync::OnceLock::new(); ME.get_or_init(upd::Me::now).as_ref() }
 /// 뒤쪽 처리 + 새 버전 지켜보기 (15초마다)
 fn serve_upd(l: TcpListener, srv: Server, taken: bool) {
     let srv = Arc::new(srv);
     let h = srv.clone();
     std::thread::spawn(move || {
         let t0 = std::time::Instant::now();
+        let mut last = t0;
         loop {
             std::thread::sleep(Duration::from_millis(500));
+            // 0.5초 쉬었는데 훨씬 지났으면 절전에서 깨어난 것: 브라우저가 끊은 줄을 다시 이을 틈을 줌
+            if last.elapsed() > Duration::from_secs(5) { h.here.wait_more(); }
+            last = std::time::Instant::now();
             // 새 버전으로 이어받았는데 화면이 그 사이 닫혔으면 2분 뒤 끔
             let orphan = taken && !h.here.seen.load(std::sync::atomic::Ordering::SeqCst) && t0.elapsed() > Duration::from_secs(120);
-            if h.here.over(GRACE) || orphan { println!("[{}] PAS 화면이 닫혀 본체도 끕니다.", h.ver); std::process::exit(0); }
+            if h.here.over(GRACE) || orphan { println!("[{}] PAS 화면이 닫혀 본체도 끕니다.", h.ver); h.hub.retire(); crate::ext::quit(); std::process::exit(0); }
         }
     });
     let w = srv.clone();
-    let me = Arc::new(upd::Me::now());
-    let me2 = me.clone();
     std::thread::spawn(move || {
+        let me2 = me();
         loop {
             upd::prune(&w.root);
-            let c = me2.as_ref().as_ref().and_then(|m| upd::find(&w.root, m));
+            let c = me2.and_then(|m| upd::find(&w.root, m));
             if let Ok(mut u) = w.upd.lock() {
                 if c.as_ref().map(|x| &x.0) != u.as_ref().map(|x| &x.0) { if let Some(x) = &c { println!("[{}] 새 버전이 들어왔습니다: {} — 화면의 알림에서 「새 버전으로 바꾸기」", w.ver, x.0); } }
                 *u = c;
@@ -693,9 +849,9 @@ fn serve_upd(l: TcpListener, srv: Server, taken: bool) {
         // 새 본체에 자리를 비워 주고, 대답하면 꺼짐. 아니면 되돌리고 다시 들음 (그동안 화면이 닫혀도 끄지 않음)
         let _hold = Busy::new(&srv.here);
         drop(l);
-        if upd::watch(sw, me.as_ref().as_ref(), |id| ping(srv.port).map(|j| j["boot"].as_u64() == Some(id as u64)).unwrap_or(false)) {
+        if upd::watch(sw, me(), |id| ping(srv.port).map(|j| j["boot"].as_u64() == Some(id as u64)).unwrap_or(false)) {
             println!("[{}] 새 버전이 켜졌습니다. 이 창은 닫힙니다.", srv.ver);
-            std::process::exit(0);
+            crate::ext::quit(); std::process::exit(0);
         }
         let msg = "새 버전이 켜지지 않아 원래 버전으로 되돌렸습니다. 작업은 그대로입니다.";
         println!("[{}] {}", srv.ver, msg);

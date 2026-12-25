@@ -73,6 +73,7 @@ pub fn grid(a: &App, p: usize) -> [Vec<f64>; 4] {
 fn others(a: &App, p: usize, skip: &dyn Fn(&str) -> bool) -> (Vec<f64>, Vec<f64>) {
     let ph = fv(&a.plan["판"]["h"]);
     let (mut xs, mut ys) = (vec![0.0, a.g.w / 2.0, a.g.w], vec![0.0, ph / 2.0, ph]);
+    guide::add(p, &mut xs, &mut ys); // v2.6.27 자에서 끌어 놓은 안내선
     for o in a.page_keys(p) {
         if skip(&o) { continue; }
         let r = handles::vis(a, &o);
@@ -170,7 +171,7 @@ fn fit(page: bool) {
         if s.lv == 3 && s.div == 1 {
             let (n, lk) = v269::grid_put(a, &ks, true);
             if n == 0 { a.undo.pop(); toast(if lk > 0 { w::lock_move_toast("잠김") } else { w::SNAP_FIT_NONE }); return; }
-            a.render_all(); a.save(); kan::draw_prop(a); toast(&w::snap_fit(n)); return;
+            a.commit(); kan::draw_prop(a); toast(&w::snap_fit(n)); return;
         }
         let mut n = 0;
         for k in &ks {
@@ -192,7 +193,7 @@ fn fit(page: bool) {
             a.s.mm.insert(k.clone(), m); a.s.geo.insert(k.clone(), gg); n += 1;
         }
         if n == 0 { a.undo.pop(); toast(w::SNAP_FIT_NONE); return; }
-        a.render_all(); a.save(); kan::draw_prop(a); toast(&w::snap_fit(n));
+        a.commit(); kan::draw_prop(a); toast(&w::snap_fit(n));
     });
 }
 
@@ -237,7 +238,6 @@ pub fn wire() {
             return;
         }
         if let Some(b) = closest(&t, "[data-sn]") { act(&data(&b, "sn")); return; }
-        if closest(&t, "#snapPop").is_none() { if let Some(p) = q("#snapPop.on") { cls(&p, "on", false); } }
     });
     // F9는 acts::on_key 한 곳에서 (여기서도 받으면 한 번 눌러 두 번 바뀜)
 }

@@ -14,13 +14,16 @@
 - **Pictures, drawings, text and tables** in one page, with your own cell styles and color presets.
 - **A command line inside the editor**, like in CAD: select a cell, then type `M` and Enter to move it, or `CO` and Enter to copy it. You can change the shortcuts in a text file.
 - **PDF export** with real, searchable text by default. Export one page, one project or the whole portfolio.
-- **Your files stay on your PC.** The editor opens in your browser but is served only from your own computer (127.0.0.1). There is no account and no upload.
+- **Layouts from a picture.** Drop in an image of a page you like and FolioCraft splits it into cells you can adjust, place or save as a preset.
+- **Your files stay on your PC.** The editor opens in your browser but is served only from your own computer (127.0.0.1). There is no account and no upload. The one exception is the optional AI chat below, which stays off until you set it up.
 
 ## Working with AI
 
 FolioCraft includes an MCP server, so an AI app such as Claude can read your document and suggest changes. By default its edits arrive as a proposal that you accept or discard, and one undo takes an accepted proposal back. An AI app can also ask to save directly, but not while the editor has that folder open.
 
 ![An AI proposal with accept and discard buttons next to the page](docs/ai-proposal.png)
+
+There is also a chat panel inside the editor. It works with your own API key for Claude and other AI companies, or with a model on your own PC. When you use a company's AI, the page text and pictures it needs are sent to that company, and the editor tells you so first.
 
 [Build it first](#try-it), then set this as the MCP server command in your AI app:
 
@@ -83,7 +86,8 @@ The bundled Pretendard font is under the [SIL Open Font License 1.1](v9/글꼴/L
 - **그리드에 맞는 배치:** 칸을 끌면 그리드에 붙습니다. 붙는 세기를 줄이거나 끌 수 있습니다.
 - **명령어 창:** 캐드처럼 `M`(이동), `CO`(복사)를 적어 씁니다. 글쇠는 메모장으로 바꿀 수 있습니다.
 - **AI 제안:** Claude 같은 AI 앱을 연결하면 AI가 고친 것이 제안으로 들어옵니다. 받거나 버리는 것은 사람이 정합니다.
-- **내 PC에서만:** 계정도 업로드도 없습니다. 화면은 내 컴퓨터 안에서만 열립니다. 다만 AI 앱을 연결하면 그 앱이 읽은 내용은 그 회사로 갈 수 있습니다.
+- **그림에서 칸 나누기:** 마음에 드는 페이지 그림을 넣으면 칸으로 나눠 줍니다. 고쳐서 바로 놓거나 프리셋으로 저장합니다.
+- **내 PC에서만:** 계정도 업로드도 없습니다. 화면은 내 컴퓨터 안에서만 열립니다. 다만 AI 앱을 연결하거나 편집 화면의 「AI와 대화」에 회사 AI를 켜면, 그 AI가 읽은 글과 그림은 그 회사로 갑니다.
 
 아직 내려받는 실행 파일이 없어 직접 빌드해야 합니다. 차례는 위의 [Try it](#try-it)과 같고, 지어낸 프로젝트 세 개가 든 예시 포트폴리오로 바로 해 볼 수 있습니다. 자세한 쓰는 법은 [사용법](v9/사용법.md)에 있습니다.
 

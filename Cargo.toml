@@ -16,7 +16,14 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 regex = "1"
 hayro = "0.10"
 calamine = { version = "0.30", default-features = false }
+toml_edit = "0.22"
+miniz_oxide = { version = "0.9", features = ["with-alloc"] }
 pas_core = { path = "core" }
+pas_ai = { path = "ai" }
+pas_calc = { path = "calc" }
+
+[build-dependencies]
+miniz_oxide = { version = "0.9", features = ["with-alloc"] }
 
 [profile.release]
 opt-level = 3
@@ -44,8 +51,36 @@ name = "p004"
 path = "src/bin/p004.rs"
 
 [workspace]
-members = [".", "core"]
+members = [".", "core", "ai", "calc"]
 exclude = ["sian"]
 
 [profile.dev.package."*"]
+opt-level = 3
+
+# 바깥 라이브러리는 작게(실행 파일 크기), 그림을 풀고 싸는 것만 빠르게
+[profile.release.package."*"]
+opt-level = "s"
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.zune-core]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.flate2]
+opt-level = 3
+[profile.release.package.simd-adler32]
+opt-level = 3
+[profile.release.package.crc32fast]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3
+[profile.release.package.tiny-skia]
 opt-level = 3

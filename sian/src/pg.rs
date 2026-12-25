@@ -6,15 +6,18 @@ use super::words as w;
 /// 한 줄: 원래 쪽(새 페이지면 모양을 이어받을 쪽), 새 페이지인가, 복제인가, 이름, 묶음
 #[derive(Clone)]
 /// src = 저장 문서에서 몇 번째 (본체가 이 번호로 고침), at = 지금 화면 배치표에서 몇 번째
-struct Row { src: usize, at: usize, blank: bool, dup: bool, name: String, grp: String }
+pub(super) struct Row { pub(super) src: usize, pub(super) at: usize, pub(super) blank: bool, dup: bool, pub(super) name: String, pub(super) grp: String }
 thread_local! { static ROWS: RefCell<Vec<Row>> = const { RefCell::new(Vec::new()) }; static FROM: RefCell<Option<usize>> = const { RefCell::new(None) }; }
 
 pub fn server() -> bool { Reflect::get(&win(), &"__pasBridge".into()).and_then(|b| Reflect::get(&b, &"server".into())).map(|v| v.is_truthy()).unwrap_or(false) }
 fn ss() -> Option<web_sys::Storage> { win().session_storage().ok().flatten() }
 /// 지금 페이지들을 저장 문서의 차례로 (묶음 순서를 바꾸거나 지웠으면 화면 배치표 번호와 다름)
-fn first() -> Vec<Row> {
+pub(super) fn first() -> Vec<Row> {
     with(|a| {
-        let pages = a.build_plan().0["쪽"].as_array().cloned().unwrap_or_default();
+        // 이름 · 묶음만 있으면 되므로 칸까지 담은 배치표를 짓지 않음 (페이지가 많을 때)
+        let mut o = pgl::thin(&a.plan);
+        if let Some(o) = o.as_object_mut() { bundle::reorder_plan(o); }
+        let pages = o["쪽"].as_array().cloned().unwrap_or_default();
         let n = a.plan["쪽"].as_array().map(|p| p.len()).unwrap_or(0);
         pages.iter().zip(bundle::saved_order(n)).enumerate().map(|(i, (p, at))| Row { src: i, at, blank: false, dup: false, name: sv(&p["이름"]), grp: sv(&p["묶음"]) }).collect()
     }).unwrap_or_default()
@@ -31,7 +34,7 @@ pub fn fit(a: &App, d: &pas_core::PasDoc, prop: &Value, cmds: &[Value]) -> Resul
     }).collect();
     pas_core::pgcmd::steps(&pages, cmds)
 }
-fn change(v: &mut Vec<Row>, i: usize, op: &str) -> Option<usize> {
+pub(super) fn change(v: &mut Vec<Row>, i: usize, op: &str) -> Option<usize> {
     match op {
         "up" => { if i == 0 { return None; } v.swap(i, i - 1); Some(i - 1) }
         "down" => { if i + 1 >= v.len() { return None; } v.swap(i, i + 1); Some(i + 1) }
@@ -49,7 +52,7 @@ pub fn reorder(list: Vec<Value>, go: usize) -> Result<String, String> {
         r => r,
     }
 }
-fn apply(v: Vec<Row>, go: usize) {
+pub(super) fn apply(v: Vec<Row>, go: usize) {
     let f0 = first();
     let list: Vec<Value> = v.iter().map(|r| {
         let mut o = json!({ if r.blank { "빈" } else { "쪽" }: r.src });
@@ -95,12 +98,12 @@ pub fn import_note() {
 }
 pub async fn import_html(f: JsValue) {
     toast(w::HTML_BUSY);
-    match call("importHtml", &[f]).await {
+    match call("importHtml", &[f.clone()]).await {
         Ok(v) => { let r: Value = v.as_string().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(); 
             let n: Vec<String> = r["notes"].as_array().map(|x| x.iter().map(sv).collect()).unwrap_or_default();
             if let Ok(Some(s)) = win().session_storage() { let _ = if n.is_empty() { s.remove_item("pas-in-note") } else { s.set_item("pas-in-note", &n.join("\n")) }; }
             save::auto_save(true).await; open_base(sv(&r["name"]), None).await; }
-        Err(e) => toast(&format!("HTML을 들여오지 못했습니다: {}", Reflect::get(&e, &"message".into()).ok().and_then(|m| m.as_string()).unwrap_or_default())),
+        Err(e) => webm::offer(f, &e),
     }
 }
 fn ops() -> String { w::PG_OPS.iter().map(|(o, ic, tip)| format!(r#"<button type="button" data-pg="{}" title="{}">{}</button>"#, o, tip, look::svg(ic))).collect() }
@@ -139,7 +142,7 @@ fn dlg() -> Element {
 }
 fn hide() { if let Some(d) = q("#pgDlg") { cls(&d, "on", false); } }
 /// 페이지 작은 그림: 칸 자리를 줄여 그림 · 색 바탕 · 글 줄로
-fn mini(p: usize) -> String {
+pub(super) fn mini(p: usize) -> String {
     with(|a| {
         let pe = a.pan_eff();
         let (pw, ph) = (fv(&pe["w"]).max(1.0), fv(&pe["h"]).max(1.0));

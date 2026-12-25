@@ -33,7 +33,7 @@ fn page_of(a: &App, s: &Value) -> usize { let k = sv(&s["칸"]); if !k.is_empty(
 /// 그리기 (render_all 끝에서)
 pub fn draw(a: &App) {
     let (pw, ph) = pan(a);
-    for sh in qa(".sheet[data-p]") {
+    for sh in lazy::passed() {
         let p: usize = data(&sh, "p").parse().unwrap_or(usize::MAX);
         let layer = match sh.query_selector(":scope > .stamps").ok().flatten() { Some(l) => l, None => { let l = create("div", "stamps"); sh.append_child(&l).ok(); l } };
         let mut h = String::new();
@@ -60,7 +60,7 @@ fn set_on(on: bool) {
     if let Some(b) = doc().body() { cls(&b, "stamping", on); }
     if let Some(b) = q("#bStamp") { cls(&b, "on", on); }
     if !on { if let Some(b) = q("#stampBar") { cls(&b, "on", false); } close_pop(); }
-    else { with(|a| bar(a)); toast("도장 찍기: 쪽을 누르면 점 도장, 끌면 네모 도장, 찍은 도장을 끌면 옮기기 — 메모를 적어 두면 AI가 「도장 목록」으로 봅니다 (Esc = 끝)"); }
+    else { with(|a| bar(a)); toast("도장 찍기: 페이지를 누르면 점 도장, 끌면 네모 도장, 찍은 도장을 끌면 옮기기 — 메모를 적어 두면 AI가 「도장 목록」으로 봅니다 (Esc = 끝)"); }
 }
 pub fn toggle() { set_on(!ON.with(|o| o.get())); }
 
@@ -72,9 +72,9 @@ pub fn bar(a: &App) {
     for s in &a.s.stamp {
         let k = sv(&s["칸"]);
         let where_ = if k.is_empty() { String::new() } else { format!(" · {}", esc(&super::chk::name_of(a, &k))) };
-        li += &format!(r#"<li data-no="{}"><b>{}</b> {}쪽{} — {}{}</li>"#, s["번호"], s["번호"], page_of(a, s) + 1, where_, esc(&sv(&s["메모"]).chars().take(40).collect::<String>()), if s["답"].is_null() { "" } else { r#" <i>AI 답</i>"# });
+        li += &format!(r#"<li data-no="{}"><b>{}</b> {}페이지{} — {}{}</li>"#, s["번호"], s["번호"], page_of(a, s) + 1, where_, esc(&sv(&s["메모"]).chars().take(40).collect::<String>()), if s["답"].is_null() { "" } else { r#" <i>AI 답</i>"# });
     }
-    if li.is_empty() { li = r#"<li class="mut">아직 도장이 없습니다 — 쪽을 눌러 찍어 보세요</li>"#.into(); }
+    if li.is_empty() { li = r#"<li class="mut">아직 도장이 없습니다 — 페이지를 눌러 찍어 보세요</li>"#.into(); }
     b.set_inner_html(&format!(r#"<span class="sbt">검수 도장 {}개</span><details class="sbl"><summary>목록</summary><ul>{}</ul></details><button type="button" data-sb="hist" title="처리한 도장과 AI 답 기록">지난 도장</button><button type="button" data-sb="eye">{}</button><button type="button" data-sb="all" title="도장을 모두 지웁니다 (되돌리기 됨)">모두 지움</button><button type="button" data-sb="end" class="pri">끝</button>"#,
         a.s.stamp.len(), li, if hide { "도장 보이기" } else { "도장 숨기기" }));
     cls(&b, "on", true);
@@ -86,7 +86,7 @@ fn open_pop(no: u64) {
     let p = q("#stampPop").unwrap_or_else(|| { let p = create("div", ""); p.set_id("stampPop"); doc().body().unwrap().append_child(&p).ok(); p });
     let chips: String = CHIPS.iter().map(|c| format!(r#"<button type="button" class="chip" data-chip="{}">{}</button>"#, esc(c), esc(c))).collect();
     let ans = if s["답"].is_null() { String::new() } else { format!(r#"<div class="sans"><b>AI 답</b> {}</div>"#, esc(&sv(&s["답"]))) };
-    p.set_inner_html(&format!(r#"<div class="sph"><b class="stpn">{}</b> {}쪽{}<button type="button" class="x" data-sp="close" title="닫기 (Esc)">×</button></div><textarea id="stampMemo" rows="4" placeholder="AI에게 할 말 — 예) 이 부분은 그림으로 올렸는데 내용을 읽어 SVG 표로 만들어 줘">{}</textarea><div id="stampPics"></div><div class="chips">{}</div>{}<div class="spb"><button type="button" data-sp="del" class="dang">도장 지우기</button><button type="button" data-sp="save" class="pri">메모 저장</button></div><div class="mut">AI 앱에 「도장 봐 줘」라고 하면 도장 목록을 읽어 고친 것을 「AI 제안」으로 보냅니다. 제안을 받으면 이 도장은 사라집니다.</div>"#,
+    p.set_inner_html(&format!(r#"<div class="sph"><b class="stpn">{}</b> {}페이지{}<button type="button" class="x" data-sp="close" title="닫기 (Esc)">×</button></div><textarea id="stampMemo" rows="4" placeholder="AI에게 할 말 — 예) 이 부분은 그림으로 올렸는데 내용을 읽어 SVG 표로 만들어 줘">{}</textarea><div id="stampPics"></div><div class="chips">{}</div>{}<div class="spb"><button type="button" data-sp="del" class="dang">도장 지우기</button><button type="button" data-sp="save" class="pri">메모 저장</button></div><div class="mut">AI 앱에 「도장 봐 줘」라고 하면 도장 목록을 읽어 고친 것을 「AI 제안」으로 보냅니다. 제안을 받으면 이 도장은 사라집니다.</div>"#,
         no, pg + 1, if lab.is_empty() { String::new() } else { format!(" · {}", esc(&lab)) }, esc(&sv(&s["메모"])), chips, ans));
     // 도장 곁에
     let (mut x, mut y) = (win().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1200.0) / 2.0 - 140.0, 120.0);

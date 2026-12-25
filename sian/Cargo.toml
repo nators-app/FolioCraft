@@ -20,12 +20,12 @@ pas_core = { path = "../core" }
 
 [dependencies.web-sys]
 version = "0.3"
-features = ["Window","Document","Element","HtmlElement","HtmlImageElement","HtmlInputElement","CssStyleDeclaration","DomRect",
- "PointerEvent","MouseEvent", "MouseEventInit","WheelEvent","KeyboardEvent","DragEvent","DataTransfer","FileList","File","Blob","Storage","NodeList",
+features = ["WebSocket","MessageEvent","Window","Document","Element","HtmlElement","HtmlImageElement","HtmlInputElement","CssStyleDeclaration","DomRect",
+ "PointerEvent","PointerEventInit","InputEvent","HtmlDataListElement","DataTransferItemList","DataTransferItem","HtmlHeadElement","MouseEvent", "MouseEventInit","WheelEvent","KeyboardEvent","DragEvent","DataTransfer","FileList","File","Blob","Storage","NodeList",
  "Node","Event","EventTarget","DomTokenList","AddEventListenerOptions","Url","HtmlAnchorElement","ScrollIntoViewOptions",
  "ScrollBehavior","ScrollLogicalPosition","FocusEvent","DomStringMap","Performance","Selection","HtmlSelectElement","HtmlTextAreaElement",
  "HtmlCanvasElement","CanvasRenderingContext2d","ImageData","XmlSerializer","BlobPropertyBag","ClipboardEvent","Navigator","Range","HtmlDocument",
- "MutationObserver","MutationObserverInit","MutationRecord","Text","EventInit","Location","DomParser","SupportedType","HtmlTableCellElement","MediaQueryList","StorageEvent","KeyboardEventInit","FocusOptions"]
+ "MutationObserver","MutationObserverInit","MutationRecord","Text","EventInit","Location","DomParser","SupportedType","HtmlTableCellElement","MediaQueryList","StorageEvent","KeyboardEventInit","FocusOptions","TextMetrics","IntersectionObserver", "HtmlCollection","IntersectionObserverEntry","IntersectionObserverInit","XmlHttpRequest"]
 
 [profile.release]
 opt-level = "s"

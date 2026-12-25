@@ -48,6 +48,17 @@ pub fn init(a: &App) {
     ELS.with(|e| *e.borrow_mut() = els);
     CUR.with(|c| *c.borrow_mut() = identity());
 }
+/// 칸을 뺀 배치표 (페이지 이름 · 묶음 · 구역만) — 차례와 장수를 셀 때
+pub fn thin(plan: &Value) -> Value {
+    let pages: Vec<Value> = plan["쪽"].as_array().into_iter().flatten().map(|p| json!({"이름": p["이름"], "묶음": p["묶음"], "구역": p["구역"]})).collect();
+    json!({"쪽": pages, "묶음": plan["묶음"]})
+}
+/// 되돌리기 · 다시 하기로 차례가 바뀐 것을 기록 한 줄로 (칸 번호가 밀린 것은 고친 것이 아님)
+pub fn log_back(old: &St) {
+    let was = layout(old);
+    let list: Vec<Value> = current().iter().map(|r| match was.iter().position(|x| x.id == r.id) { Some(i) => json!({"쪽": i}), None => json!({"되살림": sv(&r.e["이름"])}) }).collect();
+    log::push(json!({"명령": "쪽.차례", "목록": list, "되돌리기": true}));
+}
 /// 지금 화면을 쓸 수 있는가 (페이지 틀을 다 담았음)
 pub fn ready() -> bool { TPL.with(|t| !t.borrow().is_empty()) }
 
@@ -94,10 +105,11 @@ fn apply(a: &mut App, new: &[PageRef]) -> Result<(), String> {
     (a.orig_geo, a.orig_img, a.orig_sty, a.orig_dat) = (geo, img, sty, dat);
     safe::find_lost(&plan, &a.imgs);
     place_dom(new, &plan);
-    a.base = if same0 { BASE0.with(|b| b.borrow().clone()) } else { save::base_sig(&plan) };
+    a.base = if same0 { BASE0.with(|b| b.borrow().clone()) } else { save::sig_later() };
     a.plan = plan;
     CUR.with(|c| *c.borrow_mut() = new.to_vec());
     info::set_plan(&a.plan);
+    tab_names(&a.plan);
     bundle::reinit(&a.plan, &a.key);
     tab_counts();
     kan::apply_pan_dom(a);
@@ -112,7 +124,7 @@ fn place_dom(new: &[PageRef], plan: &Value) {
     let copy = |p: usize| tpl.get(p).and_then(|e| e.clone_node_with_deep(true).ok()).and_then(|n| n.dyn_into::<Element>().ok());
     let mut els = ELS.with(|e| e.borrow().clone());
     for r in &old { if !new.iter().any(|x| x.id == r.id) { if let Some(e) = els.get(&r.id) { e.remove(); } } }
-    let p0 = PLAN0.with(|p| p.borrow().clone());
+    PLAN0.with(|p0| { let p0 = p0.borrow();
     for (n, r) in new.iter().enumerate() {
         let w = match els.get(&r.id) {
             Some(w) => w.clone(),
@@ -123,44 +135,69 @@ fn place_dom(new: &[PageRef], plan: &Value) {
                     if let (Some(o), Ok(Some(cap))) = (live.query_selector(".pgops").ok().flatten(), w.query_selector(".pcap")) { if w.query_selector(".pgops").ok().flatten().is_none() { if let Ok(c) = o.clone_node_with_deep(true) { cap.append_child(&c).ok(); } } }
                 }
                 if blank(&r.e) { for b in qa_in(&w, ".blk[data-k]") { b.remove(); } if let Ok(Some(t)) = w.query_selector(".pcap .tpl") { t.set_text_content(Some("블록 0개")); } }
-                if let Ok(Some(sh)) = w.query_selector(".sheet") { watch_sheet(&sh); }
+                if let Ok(Some(sh)) = w.query_selector(".sheet") { watch_sheet(&sh); lazy::watch(&sh); }
                 els.insert(r.id, w.clone());
                 w
             }
         };
         w.set_id(&format!("pg{}", n));
-        if let Ok(Some(sh)) = w.query_selector(".sheet") { sh.set_attribute("data-p", &n.to_string()).ok(); }
+        if let Ok(Some(sh)) = w.query_selector(".sheet") { sh.set_attribute("data-p", &n.to_string()).ok(); know(format!("s{}", n), &sh); }
         for b in qa_in(&w, ".blk[data-k]") {
             let k = data(&b, "k");
             if !is_orig(&k) { continue; }
-            if let Some((_, rest)) = split(&k) { b.set_attribute("data-k", &format!("{}{}", n, rest)).ok(); }
+            if let Some((_, rest)) = split(&k) { let nk = format!("{}{}", n, rest); if nk != k { b.set_attribute("data-k", &nk).ok(); } know(format!("b{}", nk), &b); }
         }
-        label(&w, &plan["쪽"][n], &p0, src_of(&r.e), &tpl);
+        label(&w, &plan["쪽"][n], &plan["프로젝트"], &p0, src_of(&r.e), &tpl);
         host.append_child(&w).ok();
-    }
+    } });
     ELS.with(|e| *e.borrow_mut() = els);
     toc(plan);
 }
 /// 이름 · 묶음이 틀과 다른 페이지(새 페이지 · 이름 바꿈 · 묶음 옮김)의 윗줄 · 머리 · 색
-fn label(w: &Element, pg: &Value, p0: &Value, src: usize, tpl: &[Element]) {
-    let key = |p: &Value| format!("{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}", sv(&p["이름"]), sv(&p["대제목"]), sv(&p["구역"]), sv(&p["묶음"]), p["헤더"]);
-    let want = key(pg);
-    let have = w.get_attribute("data-lb").unwrap_or_else(|| key(&p0["쪽"][src]));
+fn label(w: &Element, pg: &Value, projs: &Value, p0: &Value, src: usize, tpl: &[Element]) {
+    let key = |p: &Value, pj: &Value| format!("{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}", sv(&p["이름"]), sv(&p["대제목"]), sv(&p["구역"]), sv(&p["묶음"]), p["헤더"], pj[sv(&p["구역"]).as_str()]);
+    let want = key(pg, projs);
+    let have = w.get_attribute("data-lb").unwrap_or_else(|| key(&p0["쪽"][src], &p0["프로젝트"]));
     if have == want { return; }
     w.set_attribute("data-lb", &want).ok();
     // 같은 묶음 · 구역의 처음 페이지 모양을 본으로 (머리가 있어야 하면 머리가 있는 것)
-    let pages = p0["쪽"].as_array().cloned().unwrap_or_default();
+    let Some(pages) = p0["쪽"].as_array() else { return };
     let head = pg["헤더"].as_bool().unwrap_or(true);
     let fit = |i: &usize| pages[*i]["구역"] == pg["구역"] && pages[*i]["묶음"] == pg["묶음"] && (!head || pages[*i]["헤더"].as_bool().unwrap_or(true));
-    let like = if fit(&src) { src } else { (0..pages.len()).find(fit).or_else(|| (0..pages.len()).find(|i| pages[*i]["구역"] == pg["구역"])).unwrap_or(src) };
+    // 묶음 이름만 바뀐 페이지는 제 모양 그대로 (머리 없는 「오프닝」을 본으로 삼아 머리가 사라지던 것)
+    let sect = |i: &usize| pages[*i]["구역"] == pg["구역"] && (!head || pages[*i]["헤더"].as_bool().unwrap_or(true));
+    let all = || 0..pages.len();
+    let like = if fit(&src) { src } else { all().find(fit).or_else(|| Some(src).filter(sect)).or_else(|| all().find(sect)).or_else(|| all().find(|i| pages[*i]["구역"] == pg["구역"])).unwrap_or(src) };
     let Some(l) = tpl.get(like) else { return };
     let one = |from: &Element, sel: &str| from.query_selector(sel).ok().flatten();
     let copy = |from: &Element, sel: &str| one(from, sel).and_then(|e| e.clone_node_with_deep(true).ok()).and_then(|n| n.dyn_into::<Element>().ok());
     let Some(sh) = one(w, ".sheet") else { return };
     w.set_attribute("data-b", &l.get_attribute("data-b").unwrap_or_default()).ok();
+    // 처음 배치표에 없던 프로젝트 · 묶음: 둘째 탭줄의 탭을 만들고 머리 · 색은 그 프로젝트 값으로
+    let grp = sv(&pg["묶음"]);
+    let sec = sv(&pg["구역"]);
+    // 처음 배치표에 있던 프로젝트면 이름을 바꿔도 그 탭 그대로
+    if !grp.is_empty() && !pages.iter().any(|q| sv(&q["묶음"]) == grp || (sec.starts_with('P') && sv(&q["구역"]) == sec)) { w.set_attribute("data-b", &group_tab(&sec, &grp)).ok(); }
+    // 머리 · 색을 본 페이지 것 그대로 쓸 수 없으면(다른 프로젝트 · 이름이나 색을 고침) 지금 프로젝트 값으로
+    let same = pages.get(like).map(|q| sv(&q["구역"]) == sec).unwrap_or(true) && p0["프로젝트"].get(&sec) == projs.get(&sec);
+    let other = if same { None } else { projs.get(&sec) };
+    let pc = |e: &Element| e.get_attribute("style").unwrap_or_default().split(';').find_map(|x| x.trim().strip_prefix("--pc:").map(|v| v.trim().to_string()));
+    let was = pc(&sh);
     if let (Some(a), Some(b)) = (one(&sh, ":scope").or_else(|| Some(sh.clone())), one(l, ".sheet")) {
-        let pc = |e: &Element| e.get_attribute("style").unwrap_or_default().split(';').find_map(|x| x.trim().strip_prefix("--pc:").map(|v| v.to_string()));
         if let Some(v) = pc(&b) { css(&a, "--pc", &v); }
+        if let Some(pj) = other { css(&a, "--pc", &pas_core::pal::css(&sv(&pj["색"]))); }
+    }
+    // 이 페이지 색을 따르던 칸 · 프로젝트 카드도
+    if let Some(now) = pc(&sh) {
+        if was.as_ref() != Some(&now) { for b in qa_in(&sh, ".blk") { if pc(&b) == was { css(&b, "--pc", &now); } } }
+        if let Some(pj) = projs.get(&sec) {
+            for c in qa_in(&sh, ".card") {
+                if one(&c, ".no").and_then(|n| n.text_content()).map(|t| t == sv(&pj["번호"]) || t == sv(&pj["연번"])).unwrap_or(false) {
+                    if let Some(n) = one(&c, ".no") { css(&n, "background", &now); }
+                    if let Some(n) = one(&c, ".nm") { n.set_text_content(Some(&sv(&pj["짧은이름"]))); }
+                }
+            }
+        }
     }
     // 윗줄: <b>번호</b> <span 색>■</span> 「 어디 / 이름」
     let name = sv(&pg["이름"]);
@@ -169,8 +206,10 @@ fn label(w: &Element, pg: &Value, p0: &Value, src: usize, tpl: &[Element]) {
             s.set_attribute("style", &ls.get_attribute("style").unwrap_or_default()).ok();
             if let (Some(t), Some(lt)) = (s.next_sibling(), ls.next_sibling()) {
                 let lt = lt.text_content().unwrap_or_default();
-                t.set_text_content(Some(&format!("{} / {}", lt.split(" / ").next().unwrap_or(""), name)));
+                let at = match other { Some(pj) => format!(" PROJECT {}", sv(&pj["연번"])), None => lt.split(" / ").next().unwrap_or("").to_string() };
+                t.set_text_content(Some(&format!("{} / {}", at, name)));
             }
+            if let Some(pj) = other { css(&s, "color", &pas_core::pal::css(&sv(&pj["색"]))); }
         }
     }
     // 머리 · 쪽번호는 본의 것으로 새로, 글만 이 페이지 것
@@ -188,9 +227,48 @@ fn label(w: &Element, pg: &Value, p0: &Value, src: usize, tpl: &[Element]) {
             }
         }
         if let Some(t) = one(&h, ".ttl") { t.set_text_content(Some(&sv(&pg["대제목"]))); }
+        if let Some(pj) = other {
+            let left: Vec<String> = ["이름", "연도", "역할"].iter().map(|k| sv(&pj[*k])).filter(|x| !x.is_empty()).collect();
+            if let Some(s) = one(&h, ".r1 > span:first-child") { s.set_text_content(Some(&left.join(" · "))); }
+            if let Some(b) = one(&h, ".bc > b") { b.set_text_content(Some(&format!("PROJECT {}", sv(&pj["연번"])))); css(&b, "color", &pas_core::pal::css(&sv(&pj["색"]))); }
+        }
         sh.insert_before(&h, first.as_ref()).ok();
     }
     if let Some(f) = copy(&ls, ":scope > .foot") { sh.insert_before(&f, first.as_ref()).ok(); }
+}
+/// 탭 글 · 설명을 그 탭 첫 페이지의 묶음 이름으로 (프로젝트 이름을 고치거나 되돌린 뒤)
+fn tab_names(plan: &Value) {
+    let mut first: BTreeMap<String, String> = BTreeMap::new();
+    for (p, w) in qa("#pages .pwrap[data-b]").into_iter().enumerate() { first.entry(data(&w, "b")).or_insert_with(|| sv(&plan["쪽"][p]["묶음"])); }
+    for t in qa("#tabs .tab[data-tab]") {
+        let Some(name) = first.get(&data(&t, "tab")).filter(|n| !n.is_empty()) else { continue };
+        if t.get_attribute("data-t0").or_else(|| t.get_attribute("title")).as_deref() == Some(name.as_str()) { continue; }
+        t.set_attribute("title", name).ok();
+        if t.has_attribute("data-t0") { t.set_attribute("data-t0", name).ok(); }
+        if let Some(n) = t.first_child().filter(|n| n.node_type() == web_sys::Node::TEXT_NODE) { n.set_text_content(Some(&format!("{} ", name.split(" · ").next().unwrap_or(name)))); }
+    }
+}
+/// 처음 배치표에 없는 프로젝트의 탭 — 없으면 프로젝트 탭을 본떠 만듦 (다시 열면 본체가 페이지의 「묶음」으로 만드는 것과 같음)
+fn group_tab(sec: &str, name: &str) -> String {
+    let tabs: Vec<Element> = qa("#tabs .tab[data-tab]").into_iter().filter(|t| data(t, "tab").starts_with('b')).collect();
+    if let Some(t) = tabs.iter().find(|t| data(t, "sec") == sec) { return data(t, "tab"); }
+    let n = tabs.iter().filter_map(|t| data(t, "tab")[1..].parse::<usize>().ok()).max().map(|x| x + 1).unwrap_or(0);
+    let id = format!("b{}", n);
+    let like = tabs.iter().filter(|t| t.get_attribute("data-t0").or_else(|| t.get_attribute("title")).map(|s| s.starts_with("프로젝트")).unwrap_or(false)).last().or(tabs.last());
+    let Some(like) = like else { return id };
+    let Some(t) = like.clone_node().ok().and_then(|x| x.dyn_into::<Element>().ok()) else { return id };
+    t.set_class_name("tab");
+    let _ = t.remove_attribute("data-key");
+    let _ = t.remove_attribute("style");
+    let _ = t.remove_attribute("data-t0");
+    t.set_attribute("data-tab", &id).ok();
+    t.set_attribute("data-sec", sec).ok();
+    t.set_attribute("title", name).ok();
+    t.set_inner_html(&format!("{} <small>1</small>", esc(name.split(" · ").next().unwrap_or(name))));
+    if let Some(p) = like.parent_node() { p.insert_before(&t, like.next_sibling().as_ref()).ok(); }
+    let to = id.clone();
+    listen::<MouseEvent>(&t, "click", None, move |_| info::show_tab(&to));
+    id
 }
 /// 목차 칸의 페이지 번호 (본체 toc_html과 같은 셈)
 fn toc(plan: &Value) {
@@ -204,8 +282,23 @@ fn toc(plan: &Value) {
         cur = sec;
     }
     for l in lists {
+        // 새 프로젝트는 목차에도 한 줄
+        for (no, _) in &at {
+            let lis = qa_in(&l, "li");
+            if lis.iter().any(|li| li.query_selector(".dot").ok().flatten().map(|d| d.text_content().unwrap_or_default().trim() == no).unwrap_or(false)) { continue; }
+            let pj = &plan["프로젝트"][&format!("P{}", no)];
+            let Some(li) = lis.last().and_then(|x| x.clone_node_with_deep(true).ok()).and_then(|x| x.dyn_into::<Element>().ok()) else { continue };
+            if let Ok(Some(d)) = li.query_selector(".dot") { d.set_text_content(Some(no)); css(&d, "background", &pas_core::pal::css(&sv(&pj["색"]))); }
+            if let Ok(Some(d)) = li.query_selector(".dot") { if let Some(t) = d.next_sibling() { t.set_text_content(Some(&sv(&pj["짧은이름"]))); } }
+            l.append_child(&li).ok();
+        }
         for li in qa_in(&l, "li") {
             let (Ok(Some(dot)), Ok(Some(em))) = (li.query_selector(".dot"), li.query_selector("em")) else { continue };
+            let pj = &plan["프로젝트"][&format!("P{}", dot.text_content().unwrap_or_default().trim())];
+            if pj.is_object() {
+                css(&dot, "background", &pas_core::pal::css(&sv(&pj["색"])));
+                if let Some(t) = dot.next_sibling().filter(|n| n.node_type() == web_sys::Node::TEXT_NODE) { let v = sv(&pj["짧은이름"]); if t.text_content().unwrap_or_default() != v { t.set_text_content(Some(&v)); } }
+            }
             if let Some(v) = at.get(dot.text_content().unwrap_or_default().trim()) { em.set_text_content(Some(&format!("{:02}", v))); }
         }
     }
@@ -370,19 +463,33 @@ pub fn arrange(list: &[Value], go: usize) -> Result<String, String> {
             let was = old.get(at).ok_or(format!("{}번째 페이지가 없습니다", i + 1))?;
             let keep = !fresh && !used[at];
             let mut e = if fresh { json!({"빈": src_of(&was.e)}) } else { was.e.clone() };
-            for k in ["이름", "묶음"] { if let Some(t) = it[k].as_str().filter(|t| !t.trim().is_empty()) { e[k] = json!(t); } }
+            // 새 페이지도 앞 페이지의 묶음 · 프로젝트를 이어받음
+            if fresh { for k in ["묶음", "구역", "프로젝트"] { if let Some(v) = was.e.get(k) { e[k] = v.clone(); } } }
+            if let Some(t) = it["이름"].as_str().filter(|t| !t.trim().is_empty()) { e["이름"] = json!(t); }
+            if let Some(g) = it["묶음"].as_str().filter(|t| !t.trim().is_empty()) {
+                e["묶음"] = json!(g);
+                if let Some(o) = e.as_object_mut() { o.remove("구역"); o.remove("프로젝트"); }
+                // 옮겨 갈 묶음의 구역(프로젝트)을 지금 화면에서 — 그 묶음이 새 프로젝트면 처음 배치표에는 없음
+                if let Some(q) = a.plan["쪽"].as_array().and_then(|p| p.iter().position(|q| sv(&q["묶음"]) == g)) {
+                    e["구역"] = a.plan["쪽"][q]["구역"].clone();
+                    if let Some(v) = old.get(q).and_then(|r| r.e.get("프로젝트")) { e["프로젝트"] = v.clone(); }
+                }
+            }
+            for k in ["구역", "프로젝트"] { if let Some(v) = it.get(k) { e[k] = v.clone(); } }
             let id = if keep { used[at] = true; was.id } else { next += 1; if !fresh { copies.push((new.len(), at)); } next - 1 };
             new.push(PageRef { id, e });
         }
         // 지운 묶음의 페이지는 저장 문서에 없지만 화면에는 남겨 둠 (묶음 지우기 되돌리기)
         for at in 0..n { if !order.contains(&at) { used[at] = true; new.push(old[at].clone()); } }
-        if new == old { return Ok((None, a.plan.clone(), a.plan.clone())); }
+        if new == old { return Ok((None, Value::Null, Value::Null)); }
         let mut to = vec![None; n];
         for (i, r) in old.iter().enumerate() { to[i] = new.iter().position(|x| x.id == r.id); }
         let m = Map1 { to, src: old.iter().map(|r| src_of(&r.e)).collect(), new: new.clone() };
         let mut t = moved(&a.s, &m, &copies).map_err(|_| REOPEN.to_string())?;
         t.pp = if new == identity() { vec![] } else { new.clone() };
-        let before = a.plan.clone();
+        let fresh: Vec<usize> = new.iter().enumerate().filter(|(p, r)| blank(&r.e) && !old.iter().any(|x| x.id == r.id) && !copies.iter().any(|c| c.0 == *p)).map(|x| x.0).collect();
+        let from = if fresh.is_empty() { Value::Null } else { a.build_plan().0 }; // 고친 것까지 굳힌 배치표 (공통 머리말 선을 여기서 읽음)
+        let before = thin(&a.plan);
         let cur = m.to.get(a.cur).copied().flatten().unwrap_or(0);
         info::rec_snap(a);
         if let Err(e) = apply(a, &new) { info::drop_snap_in(a); return Err(e); }
@@ -390,9 +497,10 @@ pub fn arrange(list: &[Value], go: usize) -> Result<String, String> {
         // 새 빈 페이지의 머리 설정은 틀에서
         let hd0 = hub::orig().1;
         for (p, r) in new.iter().enumerate() { if blank(&r.e) && !old.iter().any(|x| x.id == r.id) && !copies.iter().any(|c| c.0 == p) { if let Some(v) = hd0.get(&p.to_string()) { a.s.hd.insert(p.to_string(), v.clone()); } } }
+        if !fresh.is_empty() { super::hed::give_lines(a, &from, &fresh); }
         a.sel = None;
         a.cur = if go < new.len() { go } else { cur };
-        Ok((Some(a.cur), before, a.plan.clone()))
+        Ok((Some(a.cur), before, thin(&a.plan)))
     }).unwrap_or_else(|| Err("화면이 바쁩니다 — 잠시 뒤 다시 해 주세요".into()))?;
     let (Some(go), before, after) = out else { return Ok("바뀐 것이 없습니다".into()) };
     multi::clear();
@@ -405,6 +513,7 @@ pub fn arrange(list: &[Value], go: usize) -> Result<String, String> {
         let fresh: HashSet<usize> = current().iter().enumerate().filter(|(_, r)| !had.contains(&r.id)).map(|(n, _)| n).collect();
         redraw_all(a, &fresh);
     });
+    let toc = tocx::after_bundle(); // 목차 번호도 바뀐 차례로 (되돌리기 한 번에 함께)
     // 통합정보 값(묶음 장수)이 바뀐 때만, 페이지가 먼저 보인 뒤에 다시 그림
     if info::set_now() != set0 {
         let c = Closure::once_into_js(info::redraw);
@@ -414,7 +523,7 @@ pub fn arrange(list: &[Value], go: usize) -> Result<String, String> {
     // 탭 누르기는 지금 누르기가 끝난 뒤에 (누르기 안에서 또 누르면 오류)
     let c = Closure::once_into_js(move || show(go));
     let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), 0);
-    Ok(format!("페이지 {}장", list.len()))
+    Ok(if toc.is_empty() { format!("페이지 {}장", list.len()) } else { format!("페이지 {}장 · {}", list.len(), toc) })
 }
 pub const REOPEN: &str = "다시 열기";
 /// 차례가 바뀐 뒤 다시 그림 (기록 비교는 새 번호를 바탕으로). 옮긴 페이지의 글 칸은 화면 요소가 그대로 따라오므로

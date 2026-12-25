@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko">
-<head>
+<head>{{가벼운화면}}
 <script>/* v2.6.20 화면을 다시 불러올 때 밝게 깜박이지 않게: 그리기 전에 밝기부터 정함 (view.rs apply_theme와 같은 규칙) */
 try{var t=localStorage.getItem('pas-theme')||'light';if(t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');new MutationObserver(function(m,o){if(document.body){document.body.classList.add('dark');o.disconnect()}}).observe(document.documentElement,{childList:true})}}catch(e){}</script>
 <meta charset="utf-8">
@@ -372,6 +372,9 @@ body.prt #sideTog{display:none!important}
 .ptbl tr:first-child td{font-weight:700;border-bottom:.3mm solid currentColor}
 body.m-blk .part:hover .pin{outline:.4mm dashed #C98A12;outline-offset:-.4mm}
 .gridov .hdov{position:absolute;outline:.3mm dashed rgba(201,138,18,.8);background:rgba(201,138,18,.06)}
+/* 화면에서 먼 페이지는 꾸밈 · 자리 셈을 건너뜀 (lazy.rs) */
+body.lz:not(.xp) .pages .sheet:not([data-io]):not([data-fl]):not(.cur){content-visibility:auto}
+@media print{body.lz .pages .sheet{content-visibility:visible!important}}
 body.xp .pwrap.tabhide{display:flex!important}
 body.xp[data-tab="info"] .pages{display:flex!important}
 body.xp[data-tab="info"] #board{display:block!important}
@@ -497,10 +500,6 @@ body.placing .sheet{cursor:copy}
 #ftb.on{display:flex}#ftb .fsw{margin:0;gap:3px;flex-wrap:nowrap}#ftb b.sw{width:16px;height:16px;line-height:16px;font-size:9px}
 #ftb button{font:inherit;font-size:12.5px;border:0;background:none;border-radius:5px;padding:3px 6px;cursor:pointer;min-width:24px}#ftb button:hover{background:#EEF3F3}#ftb button.warn{color:#C23B33}
 #ftb i.fs{width:1px;height:18px;background:var(--rule);margin:0 2px}
-#ctx{display:none;position:fixed;z-index:140;min-width:228px;background:#fff;border:1px solid var(--rule);border-radius:8px;box-shadow:0 8px 26px rgba(0,0,0,.22);padding:4px 0;font-size:12.5px}
-#ctx.on{display:block}
-#ctx .ci{display:flex;justify-content:space-between;gap:16px;padding:5px 14px;cursor:pointer}#ctx .ci:hover{background:#EEF3F3}#ctx .ci.off{color:#B6BEC0;pointer-events:none}#ctx .ci.cur{font-weight:700}
-#ctx kbd{font:inherit;font-size:11px;color:var(--ink3)}#ctx .cs{height:1px;background:var(--rule);margin:4px 0}#ctx .ch{font-size:11px;color:var(--ink3);padding:3px 14px}
 #dlg{display:none;position:fixed;z-index:150;left:50%;top:22%;transform:translateX(-50%);width:340px;background:#fff;border:1px solid var(--rule);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.28);padding:12px 16px;font-size:12.5px}
 #dlg.on{display:block}#dlg .dh{font-weight:700;font-size:14px;margin-bottom:8px}#dlg .dh small{font-weight:400;color:var(--ink3);margin-left:6px}
 #dlg .dg{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}#dlg .dg label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--ink2)}
@@ -517,7 +516,7 @@ body.placing .sheet{cursor:copy}
 .pop button.sm{font:inherit;font-size:11.5px;border:1px solid var(--rule);background:#fff;border-radius:5px;padding:3px 8px;cursor:pointer}
 .pop label.ck{display:block;margin:6px 0;line-height:1.4}.pop label.ck small{color:var(--ink3)}
 .pop .mut{font-size:11px;color:var(--ink3);margin:3px 0}
-.pop .go{display:block;width:100%;margin-top:8px;font:inherit;font-weight:700;background:var(--teal);color:#fff;border:0;border-radius:7px;padding:7px;cursor:pointer;text-align:center;box-sizing:border-box}
+.pop .go{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:8px;font:inherit;font-weight:700;background:var(--teal);color:#fff;border:0;border-radius:7px;padding:7px;cursor:pointer;text-align:center;box-sizing:border-box}
 .pop .sk{font-size:11px;font-weight:700;color:var(--ink3);margin:4px 0}
 .pop .ld{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:6px;border:1px solid var(--rule);border-radius:7px;padding:5px 7px;margin:4px 0}
 .pop .ld b{font-size:14px;color:var(--teal);text-align:center}.pop .ld span{font-size:12px}.pop .ld small{display:block;color:var(--ink3);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
@@ -539,6 +538,16 @@ i.cvdot{display:inline-block;width:1.4mm;height:1.4mm;border-radius:50%;margin-r
 body.m-blk .hdA,body.m-img .hdA{cursor:pointer}
 body.m-blk .hdA:hover{outline:.3mm dashed rgba(201,138,18,.7);outline-offset:.4mm}
 .hdA.hsel{outline:.6mm solid #C98A12!important;outline-offset:.5mm}
+/* v2.6.23 머리말 편집: 다른 칸은 흐리게 · 누를 수 없게 (출력에는 영향 없음) */
+@media screen{
+body.hdedit:not(.prt) .sheet>:not(.hdA):not(.hdline):not(.hdmark):not(.hddot){opacity:.22;pointer-events:none}
+body.hdedit .blk.hdline{cursor:move;pointer-events:auto}
+body.hdedit .blk.hdline::before{content:"";position:absolute;inset:-1mm}
+body.hdedit .blk.hdsel{outline:.4mm solid #2F6FDE;outline-offset:.6mm}
+body.hddraw .sheet,body.hddraw .sheet *{cursor:crosshair!important}
+.hdmark{position:absolute;right:2mm;top:2mm;z-index:60;background:#C98A12;color:#fff;font:700 8pt sans-serif;padding:.6mm 2mm;border-radius:1mm;pointer-events:none}
+.hddot{position:absolute;width:1.6mm;height:1.6mm;margin:-.8mm;border-radius:50%;background:#2F6FDE;z-index:60;pointer-events:none}
+}
 .hdA [contenteditable="true"]{outline:.3mm dashed #2F6FDE;background:rgba(255,255,255,.9);cursor:text;min-width:10mm;display:inline-block}
 .hdA.hdbox{padding:0 1.5mm}
 .hdnote{font-size:11.5px;color:var(--ink2);background:#FBF6EC;border:1px solid #EAD9B8;border-radius:5px;padding:4px 7px;margin:4px 0}
@@ -566,10 +575,6 @@ body.m-blk .hdA:hover{outline:.3mm dashed rgba(201,138,18,.7);outline-offset:.4m
 .rawtbl td.h{font-weight:700;background:#F1F4F3}
 .etbl [contenteditable="true"]{outline:.4mm solid #2F6FDE;outline-offset:-.4mm;background:#fff;cursor:text}
 body.m-blk .etbl td:hover,body.m-blk .etbl th:hover{background:rgba(47,111,222,.06)}
-#tctx{display:none;position:fixed;z-index:140;min-width:200px;background:#fff;border:1px solid var(--rule);border-radius:8px;box-shadow:0 8px 26px rgba(0,0,0,.22);padding:4px 0;font-size:12.5px}
-#tctx.on{display:block}
-#tctx .ci{padding:5px 14px;cursor:pointer}#tctx .ci:hover{background:#EEF3F3}
-#tctx .cs{height:1px;background:var(--rule);margin:4px 0}#tctx .ch{font-size:11px;color:var(--ink3);padding:3px 14px}
 /* 서식 있는 글 도구줄 (E4) */
 #rtb{display:none;position:fixed;z-index:130;background:#fff;border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:4px 6px;font-size:12px;align-items:center;gap:3px;flex-wrap:wrap;max-width:560px}
 #rtb.on{display:flex}
@@ -638,9 +643,9 @@ body.m-blk .etbl td:hover,body.m-blk .etbl th:hover{background:rgba(47,111,222,.
 .xpw .lkic,.xpw .chkb,.xpw .rawh{display:none!important}
 .xpw .blk.msel{outline:none!important}
 .xpw .hdA.hsel{outline:none!important}
-@media print{.lkic,.chkb,#rtb,#tctx,#chkPop,.bld{display:none!important}.blk.msel,.hdA.hsel{outline:none!important}}
+@media print{.lkic,.chkb,#rtb,#chkPop,.bld{display:none!important}.blk.msel,.hdA.hsel{outline:none!important}}
 body.prt{background:#fff!important;margin:0}
-body.prt header.top,body.prt #side,body.prt .intro,body.prt .pcap,body.prt #tabs,body.prt .toast,body.prt #ftb,body.prt #rtb,body.prt #tctx,body.prt #ctx,body.prt .pop,body.prt .bld,body.prt #outPop{display:none!important}
+body.prt header.top,body.prt #side,body.prt .intro,body.prt .pcap,body.prt #tabs,body.prt .toast,body.prt #ftb,body.prt #rtb,body.prt .pop,body.prt .bld,body.prt #outPop{display:none!important}
 body.prt .pages,body.prt .pages.grid2{display:block!important;padding:0!important;margin:0;width:auto!important;min-width:0!important}
 body.prt:not(.x) {display:block!important;height:auto!important;overflow:visible!important}
 body.prt #board{display:block!important;overflow:visible!important;height:auto!important;margin:0!important}
@@ -689,7 +694,7 @@ nav#tabs .tab[data-key]{touch-action:none}
 nav#tabs .tab.dropB{box-shadow:inset 3px 0 0 #C98A12}nav#tabs .tab.dropA{box-shadow:inset -3px 0 0 #C98A12}
 body.bdrag,body.bdrag *{cursor:grabbing!important}
 .pwrap.bdel{display:none!important}
-.pwrap.bout .pcap::after{content:"뺀 묶음 — 전체 출력 · 쪽 번호에서 빠짐";margin-left:10px;color:#C23B33;font-size:11px}
+.pwrap.bout .pcap::after{content:"뺀 묶음 — 전체 출력 · 페이지 번호에서 빠짐";margin-left:10px;color:#C23B33;font-size:11px}
 .pwrap.bout .sheet{opacity:.82;outline:2px dashed rgba(194,59,51,.35);outline-offset:4px}
 #outPanel{display:none;width:max(760px,calc(297mm * var(--z,.75)));max-width:calc(100vw - 36px);margin:16px auto 0;background:#fff;border:1px solid #E8B9B5;border-radius:10px;padding:10px 14px;font-size:12.5px}
 body[data-tab="out"] #outPanel{display:block}
@@ -944,12 +949,6 @@ body.v2610 #ftb button:hover{background:var(--sf2);color:var(--t1)}
 body.v2610 #ftb button svg.ic{width:16px;height:16px}
 body.v2610 #ftb button.warn{color:#B0322B}
 body.v2610 #ftb i.fs{background:var(--line);height:16px;margin:0 3px}
-body.v2610 #ctx{border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.14)}
-body.v2610 #ctx .ci{align-items:center;justify-content:flex-start;padding:5px 12px 5px 10px}
-body.v2610 #ctx .ci svg.ic{width:15px;height:15px;color:var(--t3);margin-right:8px}
-body.v2610 #ctx .ci > span{flex:1}
-body.v2610 #ctx .ci:hover{background:var(--sf2)}
-body.v2610 #ctx .ci kbd{font:11px ui-monospace,Consolas,monospace;color:var(--t3);background:none;border:0}
 /* 통합정보 */
 body.v2610 .intro h2{font-weight:600;letter-spacing:-.01em}
 body.v2610 .card0{border:1px solid var(--line);border-radius:8px}
@@ -1162,7 +1161,6 @@ body.m-img #board,body.m-blk #board{margin-right:calc(272px*var(--uiz,1))}
 body.sidehide #board{margin-right:0}
 #outPanel{flex:none;max-height:40vh;overflow:auto}
 body.hand #board,body.hand #board *{cursor:grab!important}
-body.handon #board,body.handon #board *{cursor:grabbing!important;user-select:none}
 .blk.gpd{outline:.25mm dotted rgba(47,111,222,.55);outline-offset:-.12mm}
 .blk.gpd .rzh{display:none!important}
 .blk.gin{outline:.35mm dashed #C98A12;outline-offset:-.17mm}
@@ -1175,6 +1173,7 @@ body:not(.m-blk) .blk.gpd,body:not(.m-blk) .blk.gin,.xpw .blk.gpd,.xpw .blk.gin,
 .gdsw button.on{background:var(--acc);color:#fff}
 .gdsw button:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
 .turnr{align-items:center}.turnr .sdbtn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;height:28px;padding:0}.turnr em{margin-left:auto}
+#setWinBox p{margin:6px 0;font-size:12.5px;color:var(--t2);line-height:1.6}#setWinBox .winh{margin:12px 0 4px;font-size:12px;color:var(--t2)}#setWinBox .winr{display:flex;gap:8px;align-items:flex-start;padding:5px 0;line-height:1.45}#setWinBox .winr input{margin:3px 0 0;flex:none}#setWinBox .winr b{font-weight:500}#setWinBox .winr small{display:block;font-size:12px;color:var(--t2)}#setWinBox .winr i{font-style:normal;color:var(--warn,#B4502B)}
 .vset{margin:8px 0}.vset>span{font-size:12px;color:var(--t2)}
 .card0 .vsets{max-width:520px}.card0 .vset{margin:12px 0}.card0 .vset .gdsw button{padding:9px 6px;font-size:13px}
 #gdlg{display:none;position:fixed;z-index:150;left:50%;top:22%;transform:translateX(-50%);width:340px;background:#fff;border:1px solid var(--rule);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.28);padding:12px 16px;font-size:12.5px}
@@ -1182,7 +1181,7 @@ body:not(.m-blk) .blk.gpd,body:not(.m-blk) .blk.gin,.xpw .blk.gpd,.xpw .blk.gin,
 #gdlg .gdl{display:flex;flex-direction:column;gap:3px;color:var(--ink2)}#gdlg .gdl input{font:inherit;font-size:13px;border:1px solid var(--rule);border-radius:5px;padding:6px 8px;background:#fff;color:var(--ink)}
 #gdlg .gdc{display:flex;gap:6px;align-items:center;margin:10px 0 6px}#gdlg .gdn{color:var(--ink3);line-height:1.5;margin-bottom:12px}
 #gdlg .db{display:flex;gap:6px;justify-content:flex-end}#gdlg .db button{font:inherit;border:1px solid var(--rule);background:#fff;color:var(--ink);border-radius:6px;padding:5px 12px;cursor:pointer}#gdlg .db .pri{background:var(--teal);border-color:var(--teal);color:#fff}
-body.v2610 .intro .itabs{grid-template-columns:repeat(9,auto)}body.v2610 .intro .itabs button{padding-left:4px;padding-right:4px;letter-spacing:-.03em}
+body.v2610 .intro .itabs{grid-template-columns:repeat(10,auto)}body.v2610 .intro .itabs button{padding-left:4px;padding-right:4px;letter-spacing:-.03em}
 @media (max-width:1100px){body.v2610 .intro .itabs{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media (max-width:560px){body.v2610 .intro .itabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* === v2.6.17 칸 모드(스냅) · 긁어 고르기 · 명령어 창 · 왼쪽 도구 모음 (작가님 2026-12-24) === */
@@ -1263,7 +1262,7 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
   <span class="ver">{{버전}}</span>
   <span class="sp"></span>
   <label>크기 <input type="range" id="z" min="0.1" max="4" step="any" value="0.75"></label>
-  <button id="b2">2쪽씩</button>
+  <button id="b2">2페이지씩</button>
   <button id="bl" class="on">이름표</button>
   <button id="bs" class="on">빈칸 상태</button>
   <span class="seg"><button id="mView" class="on" title="보기만">보기</button><button id="mImg" title="그림을 끌어 옮기고 휠로 확대">그림 손보기</button><button id="mBlk" title="칸 견본 · 레이아웃 · 칸 옮기기">칸 · 레이아웃</button></span>
@@ -1278,7 +1277,7 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
  <nav id="tabs">{{탭}}</nav>
 </header>
 <div id="outPop">
- <div class="row"><span>범위</span><select id="oScope"><option value="쪽">지금 쪽 (파란 테두리)</option><option value="탭" selected>지금 탭의 쪽들</option><option value="전체">전체</option></select></div>
+ <div class="row"><span>범위</span><select id="oScope"><option value="쪽">지금 페이지 (파란 테두리)</option><option value="탭" selected>지금 탭의 페이지들</option><option value="전체">전체</option></select></div>
  <div class="row"><span>형식</span><select id="oFmt"><option value="글자" selected>PDF (글자 살아 있음)</option><option value="pdf">그림 PDF (글자도 그림)</option><option value="png">PNG</option><option value="jpg">JPG</option></select></div>
  <div class="row"><span>해상도</span><select id="oDpi"><option>96</option><option>150</option><option>200</option><option selected>300</option><option>400</option><option>600</option></select><small id="oPx" class="mut"></small></div>
  <div class="row"><span>JPG 품질</span><select id="oQ"><option>80</option><option selected>90</option><option>95</option></select></div>
@@ -1287,10 +1286,10 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
  <button class="go" id="outGo">출력</button>
 </div>
 <div class="help h-img"><b>그림 손보기</b> — 그림 <b>끌기</b> = 보이는 범위 · <b>휠</b> = 확대 · <b>두 번</b> = 처음대로 · <b>⇄</b>를 다른 칸에 = 그림 바꾸기, 오른쪽 서랍에 = 그림 빼기. 오른쪽 <b>그림 서랍</b>의 그림을 칸에 끌어 넣고, <b>＋ 내 그림 추가</b>나 탐색기에서 파일을 끌어 놓아 내 그림을 넣습니다.</div>
-<div class="help h-blk"><b>칸 · 레이아웃</b> — <b>누르기</b> 고르기 · <b>끌기</b> 옮기기(다른 쪽 · 탭 위에 잠깐 머물면 그 탭으로) · <b>◢</b> 크기 · <b>두 번</b> 글 고치기 · <b>오른쪽 클릭</b> 메뉴 · <b>Ctrl+C/X/V</b> 복사 · 붙여넣기(놓을 자리를 누름) · 칸끼리 겹쳐도 됩니다(앞뒤는 메뉴에서).</div>
+<div class="help h-blk"><b>칸 · 레이아웃</b> — <b>누르기</b> 고르기 · <b>끌기</b> 옮기기(다른 페이지 · 탭 위에 잠깐 머물면 그 탭으로) · <b>◢</b> 크기 · <b>두 번</b> 글 고치기 · <b>오른쪽 클릭</b> 메뉴 · <b>Ctrl+C/X/V</b> 복사 · 붙여넣기(놓을 자리를 누름) · 칸끼리 겹쳐도 됩니다(앞뒤는 메뉴에서).</div>
 
 <div class="intro">
-  <div class="infonav"><a href="#i-arch">1. 아키텍처</a><a href="#i-set">2. 쪽배분</a><a href="#i-person">3. 인적사항</a><a href="#i-read">4. 칸 읽는 법</a><a href="#i-edit">5. 쪽 시안 손보기</a><a href="#i-why">6. 생성 근거 · 점검</a></div>
+  <div class="infonav"><a href="#i-arch">1. 아키텍처</a><a href="#i-set">2. 페이지 배분</a><a href="#i-person">3. 인적사항</a><a href="#i-read">4. 칸 읽는 법</a><a href="#i-edit">5. 페이지 시안 손보기</a><a href="#i-why">6. 생성 근거 · 점검</a></div>
 
   <h2 id="i-arch">1. 아키텍처 — 프로그램이 하는 일 · AI가 하는 일 · 작가님이 하는 일 <small>원본 자료소스는 읽기만 합니다</small></h2>
   <div class="card0">
@@ -1300,51 +1299,51 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
         <ul><li>→ <code>06\자료목록.json</code></li></ul></div>
       <div class="ar">→</div>
       <div class="st"><span class="who p">프로그램</span><h4>배치생성</h4>
-        정해진 규칙으로 파일 → 자료역할 → 쪽 종류 점수 → 묶음 · 장수대로 쪽 고르기 → 칸 채우기. AI가 짜 넣지 않음.
+        정해진 규칙으로 파일 → 자료역할 → 페이지 종류 점수 → 묶음 · 장수대로 페이지 고르기 → 칸 채우기. AI가 짜 넣지 않음.
         <ul><li>읽음: <code>규칙_온톨로지</code> · <code>설정_쪽배분</code> · <code>쪽분류</code></li><li>→ <code>06\자동생성\배치표_자동_….json</code> · 생성점검 · AI요청</li></ul></div>
       <div class="ar">→</div>
       <div class="st"><span class="who a">AI</span><h4>그림 보기 · 글 쓰기만</h4>
-        ① 글이 없는 그림 PDF(제안서)의 쪽 분류 → <code>쪽분류_….json</code> ② 점선 글 칸(✎) → <code>글답_….json</code>. 다음 생성 때 프로그램이 넣음.
-        <ul><li>배치 · 쪽 고르기는 안 함</li></ul></div>
+        ① 글이 없는 그림 PDF(제안서)의 페이지 분류 → <code>쪽분류_….json</code> ② 점선 글 칸(✎) → <code>글답_….json</code>. 다음 생성 때 프로그램이 넣음.
+        <ul><li>배치 · 페이지 고르기는 안 함</li></ul></div>
       <div class="ar">→</div>
       <div class="st"><span class="who p">프로그램</span><h4>배치조립</h4>
-        배치표대로 PDF 쪽 · 투시도를 잘라 칸에 넣음(PDF는 Rust로 직접 그림 — poppler 필요 없음).
+        배치표대로 PDF 페이지 · 투시도를 잘라 칸에 넣음(PDF는 Rust로 직접 그림 — poppler 필요 없음).
         <ul><li>→ 이 시안 HTML · 배치점검.txt</li></ul></div>
       <div class="ar">→</div>
       <div class="st"><span class="who u">작가님</span><h4>설정 · 확인 · 손보기</h4>
-        이 화면에서 묶음 · 장수 · 순서 · 선정이유 · 인적사항을 정하고(설정 내보내기), 쪽을 손보고(배치표 내보내기), ? 표시를 확인.
+        이 화면에서 묶음 · 장수 · 순서 · 선정이유 · 인적사항을 정하고(설정 내보내기), 페이지를 손보고(배치표 내보내기), ? 표시를 확인.
         <ul><li>손본 것은 「저장」으로 PAS 문서에 남음</li></ul></div>
     </div>
     <div class="lanes">
-      <div class="p"><b>프로그램이 하는 일 (AI 없이)</b>폴더 이름 해석 · 파일 분류 · 선정이유 → 단계 · 결과 · 가점 · 쪽 종류 점수 · 장수 나누기 · 칸 배치 · 도면 돌리기 · 표제란 자르기 · 감리 타임라인 · 역할 글 · 판 점검 · 사람 판과 비교</div>
+      <div class="p"><b>프로그램이 하는 일 (AI 없이)</b>폴더 이름 해석 · 파일 분류 · 선정이유 → 단계 · 결과 · 가점 · 페이지 종류 점수 · 장수 나누기 · 칸 배치 · 도면 돌리기 · 표제란 자르기 · 감리 타임라인 · 역할 글 · 판 점검 · 사람 판과 비교</div>
       <div class="u"><b>작가님 판단</b>묶음 · 장수 · 순서 · 선정이유 · 인적사항 · 그림 범위 · 역할/결과 확인 · DWG를 PDF로 내보내기 · 공개 범위</div>
-      <div class="a"><b>추론 · 생성 (AI)</b>그림뿐인 PDF 쪽이 무엇인지(배치도 · 평면 · 개념도…) · 글 칸 문장 · 한 줄 콘셉트. 자수 상한이 있는 칸에만</div>
+      <div class="a"><b>추론 · 생성 (AI)</b>그림뿐인 PDF 페이지가 무엇인지(배치도 · 평면 · 개념도…) · 글 칸 문장 · 한 줄 콘셉트. 자수 상한이 있는 칸에만</div>
     </div>
   </div>
 
-  <h2 id="i-set">2. 쪽배분 — 묶음 · 장수 · 차례 <small>묶음 차례가 곧 쪽 차례이고 위 둘째 탭줄입니다</small></h2>
+  <h2 id="i-set">2. 페이지 배분 — 묶음 · 장수 · 차례 <small>묶음 차례가 곧 페이지 차례이고 위 둘째 탭줄입니다</small></h2>
   <div class="card0"><div id="setEd" class="mut">설정표를 불러오는 중…</div></div>
-  <div class="card0"><div class="mut" style="margin-bottom:6px">이 시안의 쪽 배분 (실제 결과)</div>{{쪽배분}}</div>
+  <div class="card0"><div class="mut" style="margin-bottom:6px">이 시안의 페이지 배분 (실제 결과)</div>{{쪽배분}}</div>
 
-  <h2 id="i-rule">2-1. 판 규칙 — 머리 · 칸 줄 · 쪽번호 <small>모든 쪽에 같이 쓰는 레이아웃 규칙 (v2.6.4)</small></h2>
+  <h2 id="i-rule">2-1. 페이지 규칙 — 머리 · 칸 줄 · 페이지 번호 <small>모든 페이지에 같이 쓰는 레이아웃 규칙 (v2.6.4)</small></h2>
   <div class="card0" id="ruleEd"></div>
 
-  <h2 id="i-person">3. 인적사항 <small>표지 · 프로필 · 수행 범위 · 마무리 쪽에 들어가는 글</small></h2>
+  <h2 id="i-person">3. 인적사항 <small>표지 · 프로필 · 수행 범위 · 마무리 페이지에 들어가는 글</small></h2>
   <div class="card0" id="personEd"></div>
 
   <h2 id="i-read">4. 칸 읽는 법</h2>
   <div class="legend">
     <span><i style="background:#ddd"></i>그림 넣음 (오른쪽 아래 = 원본 파일 · 배율)</span>
-    <span><i style="background:#FFF8E6;border:1.5px dashed #D6A11E"></i>자료 있음 — DWG만 · 보고서 쪽 분류 대기</span>
+    <span><i style="background:#FFF8E6;border:1.5px dashed #D6A11E"></i>자료 있음 — DWG만 · 보고서 페이지 분류 대기</span>
     <span><i style="background:#FDF0EF;border:1.5px dashed #C23B33"></i>준비 필요 — 자료소스 · 인적사항에 없음</span>
     <span><i style="background:#fff;outline:1.5px dashed #2E6E79;outline-offset:-3px"></i>✎ 글 칸 (AI 또는 작가님이 채울 칸)</span>
     <span><i style="background:#C98A12"></i>작가님 확인 (규칙으로 정한 값)</span>
   </div>
   <p>글자 크기 판단은 그림 칸 오른쪽 아래의 배율로 하세요(배율 0.78 이상이면 원본 본문 9pt가 7pt 이상).</p>
 
-  <h2 id="i-edit">5. 쪽 시안 손보기</h2>
+  <h2 id="i-edit">5. 페이지 시안 손보기</h2>
   <div class="card0" style="font-size:12.5px;color:var(--ink2)">
-    둘째 탭줄에서 <b>전체</b> 또는 묶음 탭을 고르면 그 쪽들만 보입니다. ① 「그림 손보기」: 그림 끌기 · 휠 확대 · ⇄로 칸끼리 바꾸기 · 오른쪽 그림 서랍 · ＋ 내 그림 추가
+    둘째 탭줄에서 <b>전체</b> 또는 묶음 탭을 고르면 그 페이지들만 보입니다. ① 「그림 손보기」: 그림 끌기 · 휠 확대 · ⇄로 칸끼리 바꾸기 · 오른쪽 그림 서랍 · ＋ 내 그림 추가
     &nbsp;② 「칸 · 레이아웃」: 칸 끌기 · ◢ 크기 · × 빼기 · 칸 견본 · 레이아웃
     &nbsp;③ 「배치표 내보내기」: <code>10_배치표 내보내기</code>에 저장(<b>자료소스는 원본이라 막아 둠</b>).
     &nbsp;④ 「저장」: 손본 것이 PAS 문서에 남고 「불러오기」로 다시 엽니다. 이 시안의 바탕: <code>{{배치표이름}}</code>.
@@ -1357,6 +1356,7 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
 <div id="board"><main class="pages" id="pages">
 {{쪽들}}
 </main></div>
+<script type="application/json" id="basesig">{{바탕지문}}</script>
 <script type="application/json" id="planjson">{{배치표}}</script>
 <script type="application/json" id="libjson">{{라이브러리}}</script>
 <script type="application/json" id="presetjson">{{칸프리셋}}</script>
@@ -1473,21 +1473,31 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
   const renew=async()=>{try{const h=await (await fetch('/',{cache:'no-store'})).text(),t=h.match(/window\.__pasToken=("[^"]*")/),d=h.match(/window\.__pasDir=("[^"]*")/);
     if(!t||!d||JSON.parse(d[1])!==DIR||JSON.parse(t[1])===window.__pasToken)return false;window.__pasToken=JSON.parse(t[1]);return true;}catch(e){return false;}};
   const api=async(p,q,opt)=>{const r=await api0(p,q,opt);return r.status===403&&await renew()?api0(p,q,opt):r;};
-  const put=async(path,body)=>{const r=await api('write',{path:path},{method:'POST',body:body});if(!r.ok)throw new Error('쓰기 실패: '+path);};
+  const put=async(path,body)=>{let r=await api('write',{path:path},{method:'POST',body:body});if(r.status===409)r=await api('write',{path:path},{method:'POST',body:await full(body)});if(!r.ok){const m=await r.text();B.why=r.status===500?m:'';throw new Error('쓰기 실패: '+path+' '+m);}};
+  /* 큰 도형은 화면에 이름(@지문)만 있음 → 본체가 쓰면서 알맹이를 넣음. 본체가 꺼졌을 때를 위해 쉬는 틈에 알맹이를 브라우저에도 받아 둠 */
+  const REF=/("svg": ?)"(@[0-9a-f]{17,39})"/g,kept={};
+  B.blobUrl=h=>kept[h]?URL.createObjectURL(kept[h]):'';
+  B.blobKeep=async list=>{for(const h of JSON.parse(list)){if(kept[h])continue;await new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:4000}):setTimeout(r,60));try{const r=await api('blob',{h:h});if(!r.ok)return;kept[h]=await r.blob();}catch(e){return;}}};
+  const full=async body=>{const t=typeof body==='string'?body:await body.text();const hs=[...new Set([...t.matchAll(REF)].map(m=>m[2]))];if(!hs.length)return body;
+    const got={};for(const h of hs){let b=kept[h];if(!b){const r=await api('blob',{h:h});if(!r.ok)throw new Error('도형을 읽지 못했습니다');b=await r.blob();}got[h]=JSON.stringify(await b.text());}
+    const out=[];let at=0;for(const m of t.matchAll(REF)){out.push(t.slice(at,m.index)+m[1],got[m[2]]);at=m.index+m[0].length;}out.push(t.slice(at));return new Blob(out,{type:'application/json'});};
+  B.readDoc=async path=>{try{const r=await api('read',{path:String(path),refs:1});return r.ok?await r.text():null;}catch(e){return null;}};
   B.server=true;
+  /* v2.6.28 데이터 지도 · 프로젝트 기억 (what = map | mem) */
+  B.dmap=async(what,body)=>{const r=await api(what,{},{method:'POST',body:body});const t=await r.text();if(!r.ok)throw new Error(t);return t;};
   B.dirName=async()=>DIR;
   B.pickDir=async()=>DIR;
   B.dirHandle=async()=>null;
   B.exportPlan=async(name,text,files)=>{
     try{await put(name,text);
       for(const f of files){const r=await idb('add','readonly',s=>s.get(f.id));if(r&&r.blob)await put('추가그림/'+f.file,r.blob);}
-      return DIR;}catch(e){console.warn(e);dl(new Blob([text],{type:'application/json'}),name);return 'download';}
+      return DIR;}catch(e){console.warn(e);const b=await full(text);dl(new Blob([b],{type:'application/json'}),name);return 'download';}
   };
-  B.saveFiles=async(sub,files)=>{
+  B.saveFiles=async(sub,files)=>{B.why='';
     /* v2.6.20 그림을 먼저, 문서는 맨 끝에 — 중간에 막히면 그림 없는 문서가 폴더에 남지 않게 */
     const doc=f=>/\.json$/i.test(f.name)?1:0;files=[...files].sort((a,b)=>doc(a)-doc(b));
     try{for(const f of files)await put((sub?sub+'/':'')+f.name,f.blob);return DIR;}
-    catch(e){console.warn(e);for(const f of files)dl(f.blob,f.name.split('/').pop());return 'download';}
+    catch(e){console.warn(e);const l=[];for(const f of files)l.push([doc(f)?await full(f.blob):f.blob,f.name]);for(const [b,n] of l)dl(b,n.split('/').pop());return 'download';}
   };
   B.quietPut=async(path,blob)=>{try{await put(path,blob);return true;}catch(e){return false;}};
   B.listFiles=async(sub,ext)=>{try{const r=await api('list',{sub:sub||'',ext:ext||''});return r.ok?await r.json():[];}catch(e){return [];}};
@@ -1526,9 +1536,20 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
   // v2.6.17 명령어 표 (실행 파일 옆 PAS_명령어표.txt): 읽기 · 메모장으로 열기
   B.cmdsGet=async()=>{try{const r=await api('cmds');return r.ok?await r.text():null;}catch(e){return null;}};
   B.cmdsOpen=async()=>{try{return (await api('cmds',{},{method:'POST'})).ok;}catch(e){return false;}};
+  /* 23 윈도우 연결: 설정(/api/win) · 탐색기에서 연 문서(/api/shell) — 본체가 준 번호로만 가리킴 */
+  B.win=async(p,id,body)=>{const r=await api(p,id?{id:id}:{},body==null?{}:{method:'POST',body:body});if(!r.ok)throw new Error(await r.text());return await r.text();};
+  B.winFile=async(id,name)=>{const r=await api('shell/file',{id:id});if(!r.ok)throw new Error(await r.text());return new File([await r.blob()],name,{type:'text/html'});};
   B.moveFile=async(path,to)=>{try{const r=await api('move',{path:String(path),to:String(to)},{method:'POST'});return r.ok;}catch(e){return false;}};
+  // AI와 대화: 본체(/api/chat/)에 묻고 {됨, 번호, 글}로 돌려줌
+  B.chat=async(path,body)=>{const go=()=>fetch('/api/chat/'+path,{cache:'no-store',method:body==null?'GET':'POST',body:body==null?undefined:body,headers:{'X-PAS-Token':window.__pasToken}});let r=await go();if(r.status===403&&await renew())r=await go();return JSON.stringify({됨:r.ok,번호:r.status,글:await r.text()});};
   const autoPut0=B.autoPut;
-  B.autoPut=async(text,meta)=>{const r=await autoPut0.call(B,text,meta);try{await put('자동저장/자동저장_'+r.slot+'.json',text);r.where=DIR+'\\자동저장';}catch(e){}return r;};
+  B.autoPut=async(text,meta)=>{B.why='';const r=await autoPut0.call(B,text,meta);try{await put('자동저장/자동저장_'+r.slot+'.json',text);r.where=DIR+'\\자동저장';}catch(e){r.why=B.why||'PAS 본체가 대답하지 않습니다.';}return r;};
+  /* 브라우저의 자동 저장에는 도형 이름만 있으므로, 본체가 모르는 이름이면 같은 때에 쓴 자동 저장 파일에서 읽음 */
+  const autoGet0=B.autoGet;
+  B.autoGet=async slot=>{const t=await autoGet0.call(B,slot);if(!t)return t;const hs=[...new Set([...t.matchAll(REF)].map(m=>m[2]))].filter(h=>!kept[h]);if(!hs.length)return t;
+    try{const r=await api('blob-miss',{},{method:'POST',body:JSON.stringify(hs)});if(r.ok&&!(await r.json()).length)return t;}catch(e){return null;}
+    const f=await B.readDoc('자동저장/자동저장_'+slot+'.json'),w=x=>(x.match(/"고친때": ?"([^"]*)"/)||[])[1];
+    return f&&w(f)===w(t)?f:null;};
 }
 })();
 </script>
@@ -1536,16 +1557,20 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
 {{HTML들여오기}}
 </script>
 <script>
+{{웹모드}}
+</script>
+<script>
 /* Rust(WASM) 접착 코드 — wasm-bindgen 이 만든 그대로 */
 {{WASM_GLUE}}
 </script>
 <script>
-window.addEventListener('load',async()=>{
+window.addEventListener(window.__pasLite?'DOMContentLoaded':'load',async()=>{
   try{
-    for(const im of document.querySelectorAll('img.fill[data-src], img.part0[data-src]')){
+    if(!window.__pasLite)for(const im of document.querySelectorAll('img.fill[data-src], img.part0[data-src]')){
       try{im.setAttribute('data-blob',URL.createObjectURL(await (await fetch(im.src)).blob()));}catch(e){}
     }
-    const b64='{{WASM_B64}}';const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    const b64='{{WASM_B64}}';let bytes;
+    if(b64){const bin=atob(b64);bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);}else bytes=window.__pasLite;
     await wasm_bindgen({module_or_path:bytes});
     await wasm_bindgen.start('{{배치표이름}}','{{만든때}}');
     window.__sian={state:()=>JSON.parse(wasm_bindgen.debug_state()),buildPlan:()=>JSON.parse(wasm_bindgen.debug_build_plan()),added:()=>wasm_bindgen.debug_added(),autosave:()=>wasm_bindgen.debug_autosave(),load:t=>wasm_bindgen.debug_load(t),select:k=>wasm_bindgen.debug_select(k),act:x=>wasm_bindgen.debug_act(x)};

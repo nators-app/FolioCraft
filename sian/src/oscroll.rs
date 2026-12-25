@@ -9,18 +9,18 @@ const REST: i32 = 1200;
 const LEAST: f64 = 32.0;
 const EDGE: f64 = 16.0;
 /// (이름, 가로인지)
-const BARS: [(&str, bool); 4] = [("win", false), ("board", false), ("board", true), ("side", false)];
+const BARS: [(&str, bool); 5] = [("win", false), ("board", false), ("board", true), ("#sdUp", false), ("#lyBody", false)]; // 뒤의 둘 = 오른쪽 패널의 위 · 아래 영역
 struct Pull { i: usize, at: f64, pos: f64, per: f64 }
 thread_local! {
     static PULL: RefCell<Option<Pull>> = const { RefCell::new(None) };
-    static UNTIL: RefCell<[f64; 4]> = const { RefCell::new([0.0; 4]) };
+    static UNTIL: RefCell<[f64; 5]> = const { RefCell::new([0.0; 5]) };
     static NEAR: Cell<f64> = const { Cell::new(0.0) };
     static TICK: Cell<bool> = const { Cell::new(false) };
 }
 fn info_tab() -> bool { doc().body().and_then(|b| b.get_attribute("data-tab")).as_deref() == Some("info") }
 /// 화면 가장자리에 붙은 채 보이는 판의 자리
 fn seen(sel: &str) -> Option<web_sys::DomRect> { q(sel).filter(|e| win().get_computed_style(e).ok().flatten().map(|s| s.get_property_value("visibility").unwrap_or_default() != "hidden").unwrap_or(false)).map(|e| e.get_bounding_client_rect()).filter(|r| r.width() > 0.0) }
-fn el(i: usize) -> Option<Element> { match BARS[i].0 { "win" => doc().document_element(), "board" => q("#board"), _ => q("#side") } }
+fn el(i: usize) -> Option<Element> { match BARS[i].0 { "win" => doc().document_element(), "board" => q("#board"), x => q(x) } }
 /// 막대가 놓이는 줄: 시작 (x, y) · 길이. 막대는 이 줄의 안쪽(왼쪽 / 위쪽)에 놓임
 fn track(i: usize) -> Option<(f64, f64, f64)> {
     let (vw, vh) = view::size();
@@ -33,7 +33,7 @@ fn track(i: usize) -> Option<(f64, f64, f64)> {
             let r = seen("#board")?;
             if h { let l = seen(".ltb").map(|l| l.right()).unwrap_or(r.left()); Some((l, r.bottom(), right - l)) } else { Some((right, r.top(), r.height())) }
         }
-        ("side", _) => { let r = seen("#side")?; Some((r.right(), r.top(), r.height())) }
+        (x, _) if x.starts_with('#') => { let r = seen(x)?; Some((r.right(), r.top(), r.height())) }
         _ => None,
     }
 }
@@ -105,7 +105,7 @@ pub fn wire() {
     }
     hub::cap::<web_sys::Event>("scroll", |e| {
         let id = e.target().and_then(|t| t.dyn_into::<Element>().ok()).map(|t| t.id());
-        match id.as_deref() { Some("board") => { show(1); show(2); } Some("side") => show(3), None if info_tab() => show(0), _ => {} }
+        match id.as_deref() { Some("board") => { show(1); show(2); } Some("sdUp") => show(3), Some("lyBody") => show(4), None if info_tab() => show(0), _ => {} }
     });
     hub::cap::<PointerEvent>("pointermove", |e| {
         let now = now_ms();

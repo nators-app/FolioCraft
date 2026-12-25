@@ -8,7 +8,7 @@ use std::cell::Cell;
 
 /// 화면에 그린 줄 하나
 #[derive(Clone)]
-enum Row { Sub(&'static str, Vec<Item>), Act(&'static str), Tab(String), Mine(String) }
+enum Row { Sub(&'static str, Vec<Item>), Act(&'static str), Tab(String), Mine(String), Do(String) }
 struct Lv { el: Element, rows: Vec<Row>, cur: Option<usize>, from: Element }
 thread_local! {
     static ST: RefCell<Vec<Lv>> = const { RefCell::new(Vec::new()) };
@@ -22,6 +22,8 @@ thread_local! {
     static HELD: Cell<bool> = const { Cell::new(false) };
     /// 메뉴 줄을 고른 때 — 바로 뒤에 오는 mouseup · click이 밑에 있던 칸으로 새지 않게 삼킴
     static EAT: Cell<f64> = const { Cell::new(0.0) };
+    /// 오른쪽 클릭 메뉴를 열 때 페이지 화면이 굴러가 있던 자리
+    static SCR: Cell<(i32, i32)> = const { Cell::new((0, 0)) };
 }
 fn names() -> Vec<Element> { qa("#mbar .mt").into_iter().filter(|e| !e.has_attribute("hidden")).collect() }
 pub fn is_open() -> bool { ST.with(|s| !s.borrow().is_empty()) }
@@ -61,6 +63,9 @@ fn build(items: &[Item], label: &str, lv: usize) -> (Element, Vec<Row>) {
                 let key = a.keys.first().map(|k| format!("<kbd>{}</kbd>", esc(k.k))).unwrap_or_default();
                 h += &mi(&mut rows, Row::Act(id), if on.is_none() { "menuitem" } else if one { "menuitemradio" } else { "menuitemcheckbox" }, &more, &if on == Some(true) { format!(r#"<b class="ck">{}</b>"#, mark) } else { mark }, a.name, &key, !w.is_empty());
             }
+            Item::Slot(s) => for (key, n, on) in cx::rows(s) {
+                h += &mi(&mut rows, Row::Do(key.clone()), "menuitem", &format!(r#" data-do="{}""#, esc(&key)), if on { r#"<b class="ck"><i class="dot"></i></b>"# } else { "" }, &n, "", false);
+            },
             Item::Mine => for (n, on) in acts::mine() {
                 h += &mi(&mut rows, Row::Mine(n.clone()), "menuitemradio", &format!(r#" aria-checked="{}""#, on), if on { r#"<b class="ck"><i class="dot"></i></b>"# } else { "" }, &n, "", false);
             },
@@ -100,6 +105,33 @@ fn place(el: &Element, r: &web_sys::DomRect, side: bool) {
     }
     put("left", x); put("top", y);
 }
+/// 마우스 자리에 놓음 (오른쪽 클릭 메뉴). 오른쪽 · 아래에 자리가 모자라면 왼쪽 · 위로
+fn place_at(el: &Element, x: f64, y: f64) {
+    let (z, (w, h)) = (view::uiz(), view::size());
+    if let Some(b) = doc().body() { b.append_child(el).ok(); }
+    css(el, "max-height", &format!("{:.1}px", (h - 12.0) / z));
+    let e = el.get_bounding_client_rect();
+    let l = if x + e.width() > w - 6.0 { (x - e.width()).max(6.0) } else { x };
+    css(el, "left", &format!("{:.1}px", l / z)); css(el, "top", &format!("{:.1}px", y.min(h - 6.0 - e.height()).max(6.0) / z));
+}
+/// 메뉴바 밖에서 여는 메뉴 (오른쪽 클릭 · 목록의 작은 메뉴). 머리 줄에 이름과 색, 그 아래는 메뉴바와 똑같이 움직임
+pub fn open_at(x: f64, y: f64, items: &[Item], name: &str, small: &str, color: &str, dark: &str) {
+    no_timer(); look::hide_tip(); pop_to(0); TOP.with(|t| t.set(None));
+    let (el, rows) = build(items, name, 0);
+    cls(&el, "cxm", true); cls(&el, "cx0", true);
+    el.set_attribute("style", &format!("--zl:{};--zd:{}", color, dark)).ok();
+    let _ = el.insert_adjacent_html("afterbegin", &format!(r#"<div class="mh" role="presentation"><i></i><b>{}</b><small>{}</small></div>"#, esc(name), esc(small)));
+    place_at(&el, x, y);
+    LAST.with(|l| l.set(Some((x, y))));
+    SCR.with(|s| s.set(scrolled()));
+    ST.with(|s| s.borrow_mut().push(Lv { el, rows, cur: None, from: create("i", "") }));
+}
+/// Alt와 함께 누른 글쇠를 다른 곳에서 먼저 씀 (Alt만 톡 누른 것이 아님)
+pub fn alt_used() { ALT.with(|a| a.set(false)); }
+/// 글쇠로 편 메뉴: 첫 줄에 섬
+pub fn first_row() { if is_open() { set_cur(0, 0, true); } }
+/// 페이지 화면이 굴러간 자리
+fn scrolled() -> (i32, i32) { q("#board").map(|b| (b.scroll_left(), b.scroll_top())).unwrap_or((0, 0)) }
 /// 메뉴 줄의 설명 풍선 자리: 줄의 오른쪽, 자리가 없으면 왼쪽
 pub fn tip_at(r: &web_sys::DomRect, w: f64, vw: f64) -> (f64, f64) {
     let x = r.right() + 8.0;
@@ -108,16 +140,19 @@ pub fn tip_at(r: &web_sys::DomRect, w: f64, vw: f64) -> (f64, f64) {
 }
 fn push(items: &[Item], label: &str, from: &Element, side: bool) {
     let (el, rows) = build(items, label, depth());
+    if TOP.with(|t| t.get()).is_none() { cls(&el, "cxm", true); } // 오른쪽 클릭 메뉴에서 펴진 것
     place(&el, &from.get_bounding_client_rect(), side);
     cls(from, "open", true); from.set_attribute("aria-expanded", "true").ok();
     ST.with(|s| s.borrow_mut().push(Lv { el, rows, cur: None, from: from.clone() }));
 }
 fn pop_to(n: usize) {
+    let any = depth() > 0;
     while depth() > n {
         let Some(m) = ST.with(|s| s.borrow_mut().pop()) else { break };
         cls(&m.from, "open", false); m.from.set_attribute("aria-expanded", "false").ok();
         m.el.remove();
     }
+    if n == 0 && any { cx::gone(); }
 }
 fn open_top(i: usize, first: bool) {
     no_timer(); look::hide_tip(); bar::close_more(); acts::close_pops(""); pop_to(0);
@@ -176,13 +211,16 @@ fn fire(lv: usize, n: usize) {
     match row_at(lv, n) {
         Some(Row::Sub(..)) => { open_sub(lv, n, true); }
         Some(Row::Tab(t)) => { close(); info::show_tab(&t); }
+        Some(Row::Do(k)) => { let c = cx::now(); close(); if k.starts_with("ly:") { edit::act(&k); } else if let Some(c) = c { cx::pick(&c, &k); } }
         Some(Row::Mine(n)) => { close(); edit::act(&format!("dock:mine:{}", n)); }
         Some(Row::Act(id)) => {
             let t = acts::table();
             let Some(a) = t.act(id) else { return };
             let w = acts::why(a);
             if !w.is_empty() { toast(w); return; } // 메뉴는 그대로 두고 까닭만
-            close(); acts::run(id);
+            let c = cx::now();
+            close();
+            match c { Some(c) => cx::run(&c, id), None => acts::run(id) }
         }
         None => {}
     }
@@ -280,6 +318,7 @@ fn key(e: &KeyboardEvent) -> bool {
         "Enter" | " " => if let Some(c) = cur { fire(lv, c); },
         "Escape" => if lv > 0 { pop_to(lv); if let Some(c) = cur_at(lv - 1) { set_cur(lv - 1, c, true); } } else { let i = top; close(); if let Some(i) = i { on_bar(i); } },
         "Tab" => close(),
+        _ if !ctrl && !e.is_composing() => { let v: Vec<String> = (0..len_at(lv)).map(|i| row_el(lv, i).and_then(|r| r.query_selector(".nm").ok().flatten()).and_then(|n| n.text_content()).unwrap_or_default()).collect(); if let Some(i) = keys::jump(&v, cur, e) { set_cur(lv, i, true); } }
         _ => {}
     }
     use_it()
@@ -304,9 +343,7 @@ pub fn wire_keys() {
             if e.button() != 0 { return; }
             let i = names().iter().position(|x| *x == b).unwrap_or(0);
             if TOP.with(|t| t.get()) == Some(i) { close(); } else { open_top(i, false); }
-            return;
-        }
-        close();
+        } // 다른 곳을 눌러 닫는 것은 away.rs 한 곳에서
     });
     // 메뉴를 누를 때 포커스가 옮겨 가지 않게 (쓰던 글의 커서 · 고른 글이 남음)
     hub::cap::<MouseEvent>("mousedown", |e| { if closest(&e.target(), "#mbar, .mn").is_some() { e.prevent_default(); e.stop_immediate_propagation(); } });
@@ -321,6 +358,8 @@ pub fn wire_keys() {
     for ev in ["mouseup", "click"] { hub::cap::<MouseEvent>(ev, move |e| { if e.is_trusted() && now_ms() - EAT.with(|x| x.get()) < 400.0 { if ev == "click" { EAT.with(|x| x.set(0.0)); } e.prevent_default(); e.stop_immediate_propagation(); } }); }
     for ev in ["click", "contextmenu", "dblclick"] { hub::cap::<MouseEvent>(ev, |e| { if closest(&e.target(), "#mbar, .mn").is_some() { e.stop_immediate_propagation(); if e.type_() == "contextmenu" { e.prevent_default(); } } }); }
     hub::cap::<WheelEvent>("wheel", |e| { ALT.with(|a| a.set(false)); if is_open() && closest(&e.target(), ".mn").is_none() { close(); } });
+    // 오른쪽 클릭 메뉴는 누른 자리의 것이라 페이지가 (글쇠 · 스크롤 막대로) 굴러가면 닫음
+    hub::cap::<web_sys::Event>("scroll", |e| if cx::now().is_some() && closest(&e.target(), ".mn").is_none() { let (a, b) = (SCR.with(|s| s.get()), scrolled()); if (a.0 - b.0).abs() + (a.1 - b.1).abs() > 2 { close(); } });
     listen::<web_sys::Event>(win().as_ref(), "blur", None, |_| { ALT.with(|a| a.set(false)); HELD.with(|h| h.set(false)); close(); });
     listen::<web_sys::Event>(win().as_ref(), "resize", None, |_| close());
 }

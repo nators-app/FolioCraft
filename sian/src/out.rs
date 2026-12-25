@@ -39,8 +39,9 @@ pub fn wire_out() {
         if let Some(p) = go.parent_node() { p.insert_before(&n, Some(&go)).ok(); }
     }
     pdfout::wire();
+    chk2::wire();
     if let Some(b) = q("#bOut") {
-        listen::<MouseEvent>(&b, "click", None, |_| { if let Some(p) = q("#outPop") { let on = !has(&p, "on"); cls(&p, "on", on); } });
+        listen::<MouseEvent>(&b, "click", None, |_| { if let Some(p) = q("#outPop") { let on = !has(&p, "on"); cls(&p, "on", on); if on { chk2::line(); } } });
     }
     if let Some(b) = q("#outGo") {
         listen::<MouseEvent>(&b, "click", None, |_| {
@@ -68,9 +69,12 @@ pub(crate) async fn wait_img(im: &HtmlImageElement) -> Result<(), JsValue> {
         im2.set_onload(Some(ok.unchecked_ref()));
         im2.set_onerror(Some(bad.unchecked_ref()));
     });
-    JsFuture::from(p).await.map(|_| ())
+    let r = JsFuture::from(p).await.map(|_| ());
+    // 한 번만 부를 수 있는 함수라 떼어 둠 (화면의 그림이 주소를 바꾸면 다시 불려 오류가 남)
+    im.set_onload(None); im.set_onerror(None);
+    r
 }
-fn canvas(w: u32, h: u32) -> Result<(HtmlCanvasElement, CanvasRenderingContext2d), JsValue> {
+pub(crate) fn canvas(w: u32, h: u32) -> Result<(HtmlCanvasElement, CanvasRenderingContext2d), JsValue> {
     let c: HtmlCanvasElement = doc().create_element("canvas")?.dyn_into()?;
     c.set_width(w); c.set_height(h);
     let ctx: CanvasRenderingContext2d = c.get_context("2d")?.ok_or("캔버스 없음")?.dyn_into()?;
@@ -99,7 +103,7 @@ pub(crate) fn img_data(src: &HtmlImageElement, mm_w: f64, mm_h: f64, dpi: f64, p
 /// 지금 화면 몸의 클래스에서 화면 전용(어두움 · 보기 품질 · 일하는 방식 …)을 뺀 것 + 덧붙일 것
 pub(crate) fn out_classes(add: &str) -> String {
     let now = doc().body().map(|b| b.class_name()).unwrap_or_default();
-    let keep = |c: &&str| !c.starts_with("m-") && !c.starts_with("q-") && !["dark", "xp", "prt", "sidehide", "stamping", "hand", "handon", "stamp-hide", "clean", "xpw"].contains(c);
+    let keep = |c: &&str| !c.starts_with("m-") && !c.starts_with("q-") && !["dark", "lz", "xp", "prt", "sidehide", "stamping", "hand", "handon", "stamp-hide", "clean", "xpw"].contains(c);
     now.split_whitespace().filter(keep).chain([add]).collect::<Vec<_>>().join(" ")
 }
 /// 고른 범위(쪽 · 묶음 · 탭 · 전체)의 페이지들 — 지운 묶음은 언제나 빠지고, 뺀 묶음은 「묶음」과 「뺀 묶음」 탭에서만
@@ -114,12 +118,13 @@ pub(crate) fn sheets_of(scope: &str, cur: usize) -> Vec<Element> {
 }
 async fn render_sheet(sh: &Element, css_text: &str, wmm: f64, hmm: f64, dpi: f64, clean: bool) -> Result<HtmlCanvasElement, JsValue> {
     let (wp, hp) = ((wmm / 25.4 * dpi).round() as u32, (hmm / 25.4 * dpi).round() as u32);
+    lazy::some(std::slice::from_ref(sh));
     let mm_per_px = wmm / sh.get_bounding_client_rect().width().max(1.0);
     let clone: Element = sh.clone_node_with_deep(true)?.dyn_into()?;
     // 그림 짝은 무엇을 빼기 전에 맞춤 — 뺀 칸(.gone) 안 그림을 먼저 지우면 순서가 밀려 그림이 서로 바뀌어 나왔음
     let src_imgs = qa_in(sh, "img");
     let dst_imgs = qa_in(&clone, "img");
-    for x in qa_in(&clone, ".gridov, .swap, .rzh, .kill, .blk.gone, .stamps") { x.remove(); }
+    for x in qa_in(&clone, ".gridov, .swap, .rzh, .kill, .blk.gone, .stamps, .gdr, .gdl") { x.remove(); }
     cls(&clone, "cur", false);
     let _ = he(&clone).style().remove_property("--z");
     css(&clone, "transform", "none"); css(&clone, "margin", "0");

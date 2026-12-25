@@ -19,12 +19,14 @@ fn lib() -> Value {
         l.borrow().clone()
     })
 }
+/// 새로 저장한 것을 다시 켜지 않고도 목록에 (v2.6.24)
+pub fn put(p: &Value) { let mut l = lib(); if let Some(v) = l["레이아웃"].as_array_mut() { v.push(p.clone()); } LIB.with(|x| *x.borrow_mut() = l); }
 pub fn items() -> Vec<Value> { lib()["레이아웃"].as_array().cloned().unwrap_or_default() }
 pub fn find(id: &str) -> Option<Value> { items().into_iter().find(|p| p["id"] == id) }
 /// 기본 레이아웃(옛 칸 견본 · 쪽 레이아웃)이 파일로 들어왔는지 — 들어왔으면 코드 안 것은 안 씀
 pub fn has_base() -> bool { items().iter().any(|p| matches!(p["종류"].as_str(), Some("칸묶음") | Some("쪽"))) }
 
-fn slots_of(p: &Value) -> Vec<Slot> {
+pub fn slots_of(p: &Value) -> Vec<Slot> {
     p["슬롯"].as_array().cloned().unwrap_or_default().iter().filter_map(|s| { let s = s.as_array()?; Some((sv(&s[0]), s[1].as_i64()?, s[2].as_i64()?, s[3].as_i64()?, s[4].as_i64()?)) }).collect()
 }
 /// 프리셋 정의 + 값 → 복합 칸 자료 (정의도 함께 담아 다른 PC · CLI에서도 다시 나눌 수 있게)
@@ -56,7 +58,7 @@ pub fn pats() -> (Vec<Pat>, Vec<Pat>) {
             Some(k @ ("칸묶음" | "쪽")) => {
                 let slots = slots_of(&p);
                 if slots.is_empty() { continue; }
-                base.push(mk_pat(name, slots, k == "쪽", if k == "쪽" { "쪽 레이아웃" } else { "칸 견본" }));
+                base.push(mk_pat(name, slots, k == "쪽", if k == "쪽" { "페이지 레이아웃" } else { "칸 견본" }));
             }
             _ => {}
         }
@@ -101,7 +103,7 @@ pub fn panel_html(d: &Value) -> String {
     let vals = &d["프리셋"]["값"];
     let mut h = format!(r#"<details class="kdat kpre" open><summary>칸 프리셋 · {}</summary><div class="sd-note">{} · {}{}</div>"#,
         esc(&sv(&def["이름"])), esc(&sv(&def["묶음"])), esc(&sv(&def["분류"])),
-        def["출처"]["쪽"].as_i64().map(|n| format!(" · 원본 {}쪽", n)).unwrap_or_default());
+        def["출처"]["쪽"].as_i64().map(|n| format!(" · 원본 {}페이지", n)).unwrap_or_default());
     if d["프리셋"]["나눔손봄"].as_bool().unwrap_or(false) { h += r#"<div class="sd-note warn">「칸 안 나누기 편집」으로 나눔을 직접 바꿨습니다. 아래 값을 바꾸면 프리셋 나눔으로 다시 나뉩니다 (같은 자리의 그림 · 글 · 조각 설정은 남음).</div>"#; }
     if let Some(pv) = find(&sv(&def["id"])).and_then(|p| p["미리보기"].as_str().map(|s| s.to_string())) { h += &format!(r#"<img class="kpre-pv" src="{}" title="원본 PDF에서 오린 모양">"#, pv); }
     let full = core::with_auto(&def);

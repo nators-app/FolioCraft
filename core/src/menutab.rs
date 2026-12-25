@@ -2,7 +2,7 @@
 //! 이름 · 자리 · 단축키 · 조건은 표에서, 일은 화면의 acts.rs가. 여기는 읽기만 함.
 use std::collections::HashMap;
 
-pub const TABLE: &str = include_str!("../../v9/PAS_메뉴표.txt");
+pub static TABLE: &str = include_str!("../../v9/PAS_메뉴표.txt");
 
 /// 단축키 하나 (글쇠, 글을 쓰는 중에도 되는지)
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,16 +21,20 @@ pub struct Act {
 }
 impl Act { pub fn label(&self) -> &'static str { self.name.trim_end_matches('…') } }
 #[derive(Clone, Debug)]
-pub enum Item { Line, Sub(&'static str, Vec<Item>), Act(&'static str), Tabs, Mine }
+pub enum Item { Line, Sub(&'static str, Vec<Item>), Act(&'static str), Tabs, Mine, Slot(&'static str) }
 #[derive(Clone, Debug)]
 pub struct Menu { pub name: &'static str, pub key: char, pub items: Vec<Item> }
+/// 오른쪽 클릭 메뉴의 영역 하나 (이름 · 밝은 화면 색 · 어두운 화면 색)
+#[derive(Clone, Debug)]
+pub struct Zone { pub key: &'static str, pub name: &'static str, pub color: &'static str, pub dark: &'static str, pub items: Vec<Item> }
 /// 아이콘줄 묶음 하나. `els` = (단추 자리, 동작 번호)
 #[derive(Clone, Debug)]
 pub struct Group { pub name: &'static str, pub ord: i32, pub right: bool, pub els: Vec<(&'static str, &'static str)> }
 #[derive(Clone, Debug, Default)]
-pub struct Table { pub why: HashMap<&'static str, &'static str>, pub acts: Vec<Act>, pub menus: Vec<Menu>, pub bar: Vec<Group>, pub bad: Vec<String> }
+pub struct Table { pub why: HashMap<&'static str, &'static str>, pub acts: Vec<Act>, pub menus: Vec<Menu>, pub bar: Vec<Group>, pub zones: Vec<Zone>, pub bad: Vec<String> }
 
 impl Table {
+    pub fn zone(&self, key: &str) -> Option<&Zone> { self.zones.iter().find(|z| z.key == key) }
     pub fn act(&self, id: &str) -> Option<&Act> { self.acts.iter().find(|a| a.id == id) }
     pub fn by_key(&self, k: &str) -> Option<(&Act, bool)> { self.acts.iter().filter(|a| !a.off).find_map(|a| a.keys.iter().find(|x| x.k == k).map(|x| (a, x.typing))) }
 }
@@ -51,6 +55,10 @@ pub fn tidy(v: Vec<Item>, off: &[&str]) -> Vec<Item> {
     }
     if matches!(out.last(), Some(Item::Line)) { out.pop(); }
     out
+}
+/// 메뉴 한 줄: 줄표 · 저절로 채우는 자리(@) · 하위 메뉴(>) · 동작 번호
+fn row_of(s: &'static str) -> Item {
+    if s == "-" { Item::Line } else if s == "@탭" { Item::Tabs } else if s == "@내 것" { Item::Mine } else if let Some(x) = s.strip_prefix('@') { Item::Slot(x) } else if let Some(x) = s.strip_prefix('>') { Item::Sub(x.trim(), vec![]) } else { Item::Act(s) }
 }
 pub fn parse(text: &'static str) -> Table {
     let mut t = Table::default();
@@ -78,10 +86,13 @@ pub fn parse(text: &'static str) -> Table {
                 if d == 0 {
                     match s.rsplit_once(' ').and_then(|(a, k)| k.chars().next().map(|k| (a, k))) { Some((name, key)) => { t.menus.push(Menu { name, key, items: vec![] }); true } None => false }
                 } else {
-                    let it = if s == "-" { Item::Line } else if s == "@탭" { Item::Tabs } else if s == "@내 것" { Item::Mine } else if let Some(x) = s.strip_prefix('>') { Item::Sub(x.trim(), vec![]) } else { Item::Act(s) };
-                    t.menus.last_mut().map(|m| put(&mut m.items, d - 1, it)).unwrap_or(false)
+                    t.menus.last_mut().map(|m| put(&mut m.items, d - 1, row_of(s))).unwrap_or(false)
                 }
             }
+            "오른쪽 클릭" => match (l.len() - l.trim_start().len()) / 2 {
+                0 => { t.zones.push(Zone { key: g(0), name: g(1), color: g(2), dark: g(3), items: vec![] }); f.len() == 4 && [g(2), g(3)].iter().all(|c| c.starts_with('#')) }
+                d => t.zones.last_mut().map(|z| put(&mut z.items, d - 1, row_of(s))).unwrap_or(false),
+            },
             "아이콘줄" => if s == "~" { right = true; true } else {
                 let els = g(2).split_whitespace().filter(|x| x.starts_with('#')).map(|x| x.split_once('=').unwrap_or((x, ""))).collect();
                 t.bar.push(Group { name: g(0), ord: g(1).parse().unwrap_or(0), right, els });
@@ -121,7 +132,19 @@ mod t {
         for k in &v { assert_eq!(v.iter().filter(|x| x == &k).count(), 1, "단축키 겹침 {}", k); }
         for k in ["Ctrl+S", "Ctrl+Shift+S", "Ctrl+O", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z", "Ctrl+C", "Ctrl+X", "Ctrl+V", "Ctrl+Shift+V", "Ctrl+D", "Ctrl+H", "Ctrl+F", "Ctrl+G", "Ctrl+Alt+G", "Ctrl+Shift+G", "Ctrl+Alt+C", "Ctrl+Alt+V", "Delete", "Ctrl+]", "Ctrl+[", "Ctrl+Shift+]", "Ctrl+Shift+[", "Alt+L", "Alt+T", "Ctrl+B", "Ctrl+I", "Ctrl+U", "F1", "F2", "F4", "F9", "Ctrl+0", "Ctrl++", "Ctrl+-", "Ctrl+Alt+Z", "Ctrl+Alt+Shift+Z", "Ctrl+Alt+H"] { assert!(v.contains(&k), "빠진 단축키 {}", k); }
         assert_eq!(t.by_key("Ctrl+F").map(|x| (x.0.id, x.1)), Some(("edit.find", true)));
-        assert!(t.by_key("Ctrl+,").is_none()); // 설정 창이 생기면 켜짐
+        assert_eq!(t.by_key("Ctrl+,").map(|x| (x.0.id, x.1)), Some(("file.set", true)));
+    }
+    #[test] fn right_click_zones() {
+        let t = parse(TABLE);
+        assert_eq!(t.zones.iter().map(|z| z.key).collect::<Vec<_>>(), ["머리", "꼬리", "여백", "칸"]);
+        for z in &t.zones {
+            let mut v = vec![]; walk(&z.items, &mut v);
+            for id in &v { assert!(t.act(id).is_some(), "동작이 없음 {}", id); assert_eq!(v.iter().filter(|x| x == &id).count(), 1, "{} 메뉴에 두 번 {}", z.name, id); }
+            assert!(z.items.iter().filter(|i| !matches!(i, Item::Line)).count() <= 17, "첫 단이 김 {}", z.name);
+        }
+        // 예전 오른쪽 클릭 메뉴에 있던 것은 칸 메뉴에 모두 있음
+        let mut v = vec![]; walk(&t.zone("칸").unwrap().items, &mut v);
+        for id in ["pn.all", "tx.font", "tx.para", "edit.cut", "edit.copy", "edit.lookc", "edit.lookp", "edit.paste", "edit.del", "or.f", "or.u", "or.d", "or.b", "im.l", "im.r", "im.180", "gp.do", "gp.un", "in.reg", "pg.up", "pg.down", "pg.new", "pg.dup", "pg.del", "pg.list"] { assert!(v.contains(&id), "빠진 항목 {}", id); }
     }
     /// 표에 적힌 일 · 조건 · 상태 · 그림이 코드에 모두 있는지
     #[test] fn code_has_everything() {

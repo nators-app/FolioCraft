@@ -45,6 +45,8 @@ fn elems(s: &Sel) -> Vec<Element> {
     out
 }
 /// v2.6.13 엑셀 붙여넣기 자리: 고른 셀 범위의 왼쪽 위 (개요식 표는 빼고)
+/// 골라 둔 셀들 (칸, 셀, 개요식?)
+pub fn selection() -> Option<(String, Vec<(usize, usize)>, bool)> { SEL.with(|s| s.borrow().clone()).map(|s| (s.k.clone(), cells(&s), s.sr)) }
 pub fn anchor() -> Option<(String, usize, usize)> { SEL.with(|s| s.borrow().clone()).filter(|s| !s.sr).map(|s| (s.k.clone(), s.a.0.min(s.b.0), s.a.1.min(s.b.1))) }
 pub fn clear() {
     for e in qa(".csel") { cls(&e, "csel", false); }
@@ -101,7 +103,7 @@ fn apply(key: &str, v: Value) {
         a.snap();
         a.s.dat.insert(s.k.clone(), d2);
         if let Some(el) = blk(&s.k) { if let Some(x) = el.query_selector(":scope > .dat").ok().flatten() { x.remove_attribute("data-sig").ok(); } }
-        a.render_all(); a.save();
+        a.commit();
         let mut val = serde_json::Map::new();
         val.insert(key.to_string(), v);
         log::push(json!({"명령": "표.셀꾸밈", "칸": s.k, "셀": cs.iter().map(|(r, c)| json!([r, c])).collect::<Vec<_>>(), "값": if key == "*" { json!(null) } else { Value::Object(val) }}));

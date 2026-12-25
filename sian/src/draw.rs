@@ -8,7 +8,7 @@ use super::cwords as c;
 fn r3(v: f64) -> f64 { (v * 1000.0).round() / 1000.0 }
 fn free(a: &App, k: &str) -> bool { hub::lock_of(&a.s, k, a.page_of(k)) == "자유" }
 fn picked(a: &App) -> Vec<String> { multi::targets(a).into_iter().filter(|k| free(a, k)).collect() }
-fn finish(a: &mut App) { a.render_all(); a.save(); kan::draw_prop(a); edit::update_ftb(a); }
+fn finish(a: &mut App) { a.commit(); kan::draw_prop(a); edit::update_ftb(a); }
 fn label(a: &App, k: &str) -> String { chk::name_of(a, k) }
 
 // ───────────────────────── 뒤집기 ─────────────────────────
@@ -221,7 +221,7 @@ pub fn select_like(how: &str) {
         if a.mode != Mode::Blk { a.set_mode(Mode::Blk); }
         let cur = multi::targets(a);
         let p = match cur.first() { Some(k) => a.page_of(k), None => { a.cur_visible(); a.cur } };
-        let all = a.page_keys(p);
+        let all: Vec<String> = a.page_keys(p).into_iter().filter(|k| !lyr::hidden(a, k)).collect(); // 숨긴 칸은 빼고
         let kind = |a: &App, k: &str| if a.img_of(k).is_some() { "그림".to_string() } else { a.s.dat.get(k).filter(|d| !note::is_lead(d)).map(|d| sv(&d["종류"])).filter(|s| !s.is_empty()).unwrap_or_else(|| if kan::text_of(a, k).trim().is_empty() { "빈".into() } else { "글".into() }) };
         let sig = |a: &App, k: &str| match how {
             "SAMEKIND" => kind(a, k),

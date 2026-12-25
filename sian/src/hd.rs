@@ -43,8 +43,8 @@ fn has_head(s: &St, p: usize) -> bool {
 }
 fn inserted(s: &St, p: usize) -> bool { hv(s, p)["넣기"].as_bool() == Some(true) }
 /// v2.6.8 머리 없는 쪽에 넣은 머리 — 판의 머리 자리(머리 위 여백 ~ 칸 영역 위)에 빈 머리를 만들거나, 넣기를 끄면 뺌
-fn ensure_inserted(a: &App, pe: &Value) {
-    for sh in qa(".sheet[data-p]") {
+fn ensure_inserted(a: &App, pe: &Value, sheets: &[Element]) {
+    for sh in sheets {
         let p: usize = data(&sh, "p").parse().unwrap_or(0);
         let ex = sh.query_selector(".hdA").ok().flatten();
         let want = inserted(&a.s, p);
@@ -129,10 +129,11 @@ fn orig_of(h: &Element) -> Value {
 /// 머리 칸 그리기 (render_all 끝마다)
 pub fn apply(a: &App) {
     let pe = a.pan_eff();
-    ensure_inserted(a, &pe);
+    let sheets = lazy::heads(a);
+    ensure_inserted(a, &pe, &sheets);
     let sel = selected();
     let active = doc().active_element();
-    for sh in qa(".sheet[data-p]") {
+    for sh in sheets {
         let p: usize = data(&sh, "p").parse().unwrap_or(0);
         let Some(h) = sh.query_selector(".hdA").ok().flatten() else { continue };
         let o = orig_of(&h);
@@ -230,20 +231,21 @@ pub fn draw_panel(a: &App, p: usize) {
     let col = |f: &str, lab: &str, def: &str| { let c = v[f].as_str().unwrap_or(""); format!(r#"<label class="pf2">{}<input type="color" data-hd="{}" value="{}"><button class="clr" data-hdv="{}|" title="처음대로">{}</button></label>"#, lab, f, if c.is_empty() { def } else { c }, f, if c.is_empty() { "기본" } else { "↺" }) };
     let (mt, bot) = (fv(&pe["mt"]), fv(&pe["h"]) - fv(&pe["mb"]));
     let note = match tops(a, p) {
-        Some((_, mt2, _)) => format!("칸 영역 위: {:.1}mm → <b>{:.1}mm</b> · 칸 높이 ×{:.2} (이 쪽 칸이 {}로 밀림)", mt, mt2, (bot - mt2) / (bot - mt), if mt2 > mt { "아래" } else { "위" }),
-        None => if fitm == "겹침" && (hgt - fv(&pe["머리높이"])).abs() > 0.01 { format!("칸은 그대로 — 머리가 칸 위에 {:.1}mm {}", (hgt - fv(&pe["머리높이"])).abs(), if hgt > fv(&pe["머리높이"]) { "겹침" } else { "비켜 남" }) } else { format!("칸 영역 위: {:.1}mm (판 설정 그대로)", mt) },
+        Some((_, mt2, _)) => format!("칸 영역 위: {:.1}mm → <b>{:.1}mm</b> · 칸 높이 ×{:.2} (이 페이지 칸이 {}로 밀림)", mt, mt2, (bot - mt2) / (bot - mt), if mt2 > mt { "아래" } else { "위" }),
+        None => if fitm == "겹침" && (hgt - fv(&pe["머리높이"])).abs() > 0.01 { format!("칸은 그대로 — 머리가 칸 위에 {:.1}mm {}", (hgt - fv(&pe["머리높이"])).abs(), if hgt > fv(&pe["머리높이"]) { "겹침" } else { "비켜 남" }) } else { format!("칸 영역 위: {:.1}mm (페이지 설정 그대로)", mt) },
     };
     let mut so = String::from(r#"<option value="">(없음)</option>"#);
     for s in style::list() { let n = sv(&s["이름"]); so += &format!(r#"<option{}>{}</option>"#, if v["ts"].as_str() == Some(n.as_str()) { " selected" } else { "" }, esc(&n)); }
     let pno = sheet_of(p).and_then(|s| s.closest(".pwrap").ok().flatten()).and_then(|w| w.query_selector(".pcap b").ok().flatten()).and_then(|b| b.text_content()).unwrap_or_default();
-    let h = format!(r#"<div class="kp-h"><b>머리 칸</b><small>{} 쪽 · {} — 대제목 · 작은 줄 · 쪽 이름</small></div>
+    let h = format!(r#"<div class="kp-h"><b>머리 칸</b><small>{} 쪽 · {} — 대제목 · 작은 줄 · 페이지 이름</small></div>
+<section class="kps"><div class="pg2"><button class="sdbtn pri" data-hed="enter">머리말 편집</button></div></section>
 <section class="kps"><div class="kp-sec">글 <small>머리에서 두 번 눌러 바로 써도 됨</small></div>
 <label class="pf2 wide">대제목<input data-hd="글" value="{}"></label>
 <label class="pf2 wide">작은 줄 (이름 · 경로)<input data-hd="부" value="{}"></label>
 <label class="pf2 wide">쪽 이름<input data-hd="쪽" value="{}"></label></section>
 <section class="kps"><div class="kp-sec">높이 · 칸</div>
 <div class="pg2"><label class="pf2">머리 높이<input type="number" step="0.5" min="0" max="80" data-hd="높이" value="{}"><i>mm</i></label></div>
-<div class="pg2 seg3"><span class="sl">칸은</span><button class="sdbtn{}" data-hdv="맞춤|칸" title="이 쪽 칸 영역을 머리 아래부터 다시 나눔">칸 맞추기</button><button class="sdbtn{}" data-hdv="맞춤|겹침" title="칸은 그대로 두고 머리만">겹쳐 두기</button></div>
+<div class="pg2 seg3"><span class="sl">칸은</span><button class="sdbtn{}" data-hdv="맞춤|칸" title="이 페이지 칸 영역을 머리 아래부터 다시 나눔">칸 맞추기</button><button class="sdbtn{}" data-hdv="맞춤|겹침" title="칸은 그대로 두고 머리만">겹쳐 두기</button></div>
 <div class="hdnote">{}</div>
 <div class="pg2 seg3"><span class="sl">정렬</span><button class="sdbtn{}" data-hdv="정렬|왼쪽">왼쪽</button><button class="sdbtn{}" data-hdv="정렬|가운데">가운데</button><button class="sdbtn{}" data-hdv="정렬|오른쪽">오른쪽</button></div>
 <div class="pg2 chk"><label><input type="checkbox" data-hd="숨김"{}> 이 쪽 머리 숨기기</label></div>
@@ -253,11 +255,11 @@ pub fn draw_panel(a: &App, p: usize) {
 <label class="pf2 wide">글자 스타일 (대제목)<select data-hd="ts">{}</select></label>
 <div class="pg2"><button class="sdbtn" data-act="tsman">글자 스타일 관리…</button></div></section>
 <section class="kps"><div class="kp-sec">잠금 <small>이 쪽 모든 칸 · 머리</small></div>{}</section>
-<div class="pg2"><button class="sdbtn" data-hdv="reset|">이 쪽 머리 처음대로</button></div>"#,
+<div class="pg2"><button class="sdbtn" data-hdv="reset|">이 페이지 머리 처음대로</button></div>"#,
         esc(&pno), esc(&sv(&a.plan["쪽"][p]["이름"])), esc(&val("글")), esc(&val("부")), esc(&val("쪽")), r2(hgt),
         on(fitm != "겹침"), on(fitm == "겹침"), note, on(al == "왼쪽"), on(al == "가운데"), on(al == "오른쪽"),
         if v["숨김"].as_bool().unwrap_or(false) { " checked" } else { "" }, rule::head_options(v["틀"].as_str().unwrap_or(""), true), line_html(&v, inserted(&a.s, p)),
-        col("바탕", "바탕", "#FFFFFF"), col("글색", "글씨", "#1B272B"), so, hub::lock_html(&a.s, &format!("p{}", p), "이 쪽"));
+        col("바탕", "바탕", "#FFFFFF"), col("글색", "글씨", "#1B272B"), so, hub::lock_html(&a.s, &format!("p{}", p), "이 페이지"));
     box_.set_inner_html(&h);
 }
 
@@ -298,7 +300,7 @@ pub fn wire() {
         if closest(&t, "[contenteditable=\"true\"]").is_some() { return; }
         let Some(h) = closest(&t, ".hdA") else {
             // 다른 곳(쪽 안 · 칸)을 누르면 머리 고르기를 풂
-            if selected().is_some() && closest(&t, "#side, #ctx, #dlg, #bdlg, header.top, #ftb, #rtb").is_none() { unselect_quiet(); with(|a| kan::draw_prop(a)); }
+            if selected().is_some() && closest(&t, "#side, .mn, #dlg, #bdlg, header.top, #ftb, #rtb").is_none() { unselect_quiet(); with(|a| kan::draw_prop(a)); }
             return;
         };
         if with(|a| a.mode == Mode::View).unwrap_or(true) { return; }
@@ -374,7 +376,7 @@ pub fn wire() {
         let (f, v) = s.split_once('|').unwrap_or((&s, ""));
         let (f, v) = (f.to_string(), v.to_string());
         with(|a| {
-            if f == "reset" { a.snap(); a.s.hd.remove(&p.to_string()); a.render_all(); a.save(); draw_panel(a, p); toast("이 쪽 머리를 처음대로 돌렸습니다"); return; }
+            if f == "reset" { a.snap(); a.s.hd.remove(&p.to_string()); a.render_all(); a.save(); draw_panel(a, p); toast("이 페이지 머리를 처음대로 돌렸습니다"); return; }
             let pal = a.pan_eff()["머리"]["정렬"].as_str().unwrap_or("오른쪽").to_string();
             let val = if v.is_empty() || (f == "맞춤" && v == "칸") || (f == "정렬" && v == pal) { Value::Null } else { json!(v) };
             set(a, p, &f, val);

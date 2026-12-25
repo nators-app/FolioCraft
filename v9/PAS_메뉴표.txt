@@ -34,6 +34,11 @@
 풀림 | 잠긴 칸입니다. 「수정 → 잠금」에서 풀어 주세요
 글풀림 | 글이 잠긴 칸입니다. 「수정 → 잠금」에서 풀어 주세요
 머리없음 | 이 페이지에는 이미 머리가 있습니다
+머리말 | 이 페이지에는 머리말이 없습니다. 「이 페이지에 머리 넣기」를 먼저 하세요
+머리정렬 | 이 머리 틀은 대제목 자리가 정해져 있습니다. 「머리말 편집」의 머리 틀을 바꾸면 쓸 수 있습니다
+머리따로 | 이 페이지의 머리말은 이미 공통 머리말과 같습니다
+머리고침 | 이 페이지의 머리말은 처음 그대로입니다
+꼬리글 | 이 문서의 꼬리말은 페이지 번호만 있습니다. 「꼬리말 편집」에서 꼬리말 글을 먼저 넣으세요
 엑셀 | 엑셀에서 읽은 표를 고르세요
 실행 | PAS_포트폴리오.exe로 연 화면에서 됩니다
 
@@ -41,13 +46,14 @@
 ; ── 파일
 file.open | 열기… | click #bLoad | Ctrl+O! | | open | | PAS 문서 · 예전 저장 파일 · 자동 저장 5칸에서 엶
 file.html | HTML 문서 열기… | click #ldHtml | | 실행 | | | 글 · 그림 · 표 · 도형을 칸으로 바꿔 새 문서로 엶
+file.web | 웹 모드로 열기… | click #ldWeb | | 실행 | | | HTML을 바꾸지 않고 원본 모양 그대로 열어 봄. PC · 태블릿 · 폰 너비로
 file.save | 저장 | do save | Ctrl+S! | | save | | 저장 창 없이 바로 저장. 앞서 저장한 파일은 그대로 둠
 file.saveas | 다른 이름으로 저장… | click #bSave | Ctrl+Shift+S! | | save | | 이름 · 폴더 · 자동 저장 정하기
 file.plan | 배치표 내보내기 | click #svExp | | | | | 손본 배치를 배치표 파일로
 file.check | 검사 | click #bChk | | | check | |
 file.export | 내보내기… | click #bOut | Ctrl+E! | | export | | PDF · PNG · JPG, 범위와 해상도를 고름
 file.print | 인쇄용 PDF… | click #bPrint | Ctrl+P! | | print | | 글자가 살아 있는 PDF
--file.set | 설정… | do setwin | Ctrl+,! | | | | 화면 · 저장 · 내보내기 · 단축키 · 업데이트
+file.set | 설정… | do setwin | Ctrl+,! | | | | 화면 · 저장 · 업데이트 · AI · 단축키
 file.reset | 처음 배치로 돌리기… | click #bReset | | | reset | | 손본 것을 모두 버림. 한 번 묻고, 되돌리기로 살릴 수 있음
 info.set | 페이지 배분 | info i-set | | | | 하나 sec:i-set | 묶음 · 장수 · 차례
 info.rule | 페이지 규칙 (머리 · 페이지 번호) | info i-set#i-rule | | | | | 모든 페이지에 같이 쓰는 규칙
@@ -64,6 +70,7 @@ info.reset | 설정 처음으로 | click #sReset | | | reset | | 이 시안을 �
 ; ── 편집
 edit.undo | 되돌리기 | do undo | Ctrl+Z | 되돌림 | undo | |
 edit.redo | 다시 하기 | do redo | Ctrl+Y, Ctrl+Shift+Z | 다시 | redo | |
+edit.hist | 되돌리기 목록… | do undos | Ctrl+Shift+H | 되돌림 | undo | | 무엇을 바꿨는지 보고 여러 단계를 한 번에
 edit.again | 다시 변형 | do again | Ctrl+D | 칸1+변형 | | |
 edit.cut | 잘라내기 | act cut | Ctrl+X | 칸1+풀림 | cut | |
 edit.copy | 복사 | act copy | Ctrl+C | 칸1 | copy | |
@@ -73,10 +80,10 @@ edit.lookc | 모양 복사 | act lookc | Ctrl+Alt+C | 칸1 | | |
 edit.lookp | 모양 입히기 | act lookp | Ctrl+Alt+V | 칸1+모양+풀림 | brush | |
 edit.eye | 스포이트 | cmd EYEDROPPER | | 칸1+풀림 | pipette | |
 edit.del | 지우기 | act del | Delete | 칸1+풀림 | trash | |
-edit.find | 찾아 바꾸기… | do find | Ctrl+H!, Ctrl+F! | | find | |
+edit.find | 찾아 바꾸기… | do find | Ctrl+H!, Ctrl+F!, F3! | | find | |
 sel.all | 모두 고르기 | cmd SELECTALL | Ctrl+A | 페이지 | | |
 sel.inv | 반대로 고르기 | cmd INVERT | | 페이지 | | |
-sel.none | 고르기 풀기 | cmd DESELECT | | 칸1 | | |
+sel.none | 고르기 풀기 | cmd DESELECT | Ctrl+Shift+A | 칸1 | | |
 sel.mq | 긁어 고르기 | cmd MARQUEE | | 페이지 | marquee | |
 sel.kind | 종류가 같은 칸 | cmd SAMEKIND | | 칸1 | | |
 sel.fill | 바탕색이 같은 칸 | cmd SAMEFILL | | 칸1 | | |
@@ -127,10 +134,10 @@ or.d | 뒤로 | act down | Ctrl+[ | 칸1+풀림 | down1 | |
 or.b | 맨 뒤로 | act back | Ctrl+Shift+[ | 칸1+풀림 | toback | |
 gp.do | 그룹으로 묶기 | act group | Ctrl+G | 칸2+풀림 | group | |
 gp.un | 그룹 풀기 | act ungroup | Ctrl+Alt+G | 그룹 | ungroup | |
-lk.0 | 자유 | cmd LOCK F | | 칸1 | unlock | 하나 lock:자유 | 무엇이든 고칠 수 있음
+lk.0 | 자유 | cmd LOCK F | Ctrl+Alt+L | 칸1 | unlock | 하나 lock:자유 | 무엇이든 고칠 수 있음
 lk.1 | 꾸밈만 고치기 | cmd LOCK S | | 칸1 | | 하나 lock:꾸밈만 | 자리 · 크기 · 글은 그대로 지킴
 lk.2 | 글만 고치기 | cmd LOCK T | | 칸1 | | 하나 lock:글만 | 자리 · 크기 · 꾸밈은 막음
-lk.3 | 모두 잠금 | cmd LOCK L | | 칸1 | lock | 하나 lock:잠김 | 아무것도 못 고침
+lk.3 | 모두 잠금 | cmd LOCK L | Ctrl+L | 칸1 | lock | 하나 lock:잠김 | 아무것도 못 고침
 lk.p0 | 이 페이지: 자유 | lockp 자유 | | 페이지 | | 하나 plock:자유 |
 lk.p1 | 이 페이지: 꾸밈만 | lockp 꾸밈만 | | 페이지 | | 하나 plock:꾸밈만 |
 lk.p2 | 이 페이지: 글만 | lockp 글만 | | 페이지 | | 하나 plock:글만 |
@@ -197,6 +204,19 @@ in.line | 선 | cmd LINE | | 페이지 | line | |
 in.tbl | 표… | cmd TABLE | | 페이지 | tablei | |
 in.lead | 꺾쇠 주기 | cmd LEADER | | 페이지 | leadg | 켬 lead |
 in.head | 이 페이지에 머리 넣기 | do head | | 페이지+머리없음 | | | 머리 자리를 만들고 머리 틀을 고름
+in.headedit | 머리말 편집 | do headedit | | 페이지+머리말 | pen | | 머리말의 글 · 선 · 꾸밈을 고치고 적용 범위를 고름 (Esc로 나감)
+hd.one | 이 페이지만 | do head-one | | 페이지+머리말 | | | 고친 선 · 꾸밈이 이 페이지에만 들어감
+hd.same | 이 머리말을 쓰는 페이지 | do head-same | | 페이지+머리말 | | | 똑같은 머리말을 쓰는 페이지에 함께 들어감
+hd.all | 모든 페이지 | do head-all | | 페이지+머리말 | | | 머리말이 있는 모든 페이지에 함께 들어감
+hd.hide | 이 페이지 머리말 숨기기 | do head-hide | | 페이지+머리말 | | 켬 hdhide |
+hd.l | 대제목 왼쪽 | do head-l | | 페이지+머리말+머리정렬 | alignl | 하나 hdal:왼쪽 | 이 페이지만
+hd.c | 대제목 가운데 | do head-c | | 페이지+머리말+머리정렬 | alignc | 하나 hdal:가운데 | 이 페이지만
+hd.r | 대제목 오른쪽 | do head-r | | 페이지+머리말+머리정렬 | alignr | 하나 hdal:오른쪽 | 이 페이지만
+hd.com | 공통 머리말로 되돌리기 | do head-common | | 페이지+머리말+머리따로 | | | 이 페이지의 선 · 꾸밈을 다른 페이지와 같게
+hd.reset | 이 페이지 머리말 처음대로 | do head-reset | | 페이지+머리말+머리고침 | reset | | 글과 꾸밈을 문서를 열었을 때로
+ft.edit | 꼬리말 편집 | do footedit | | 페이지 | pen | | 꼬리말의 글 · 페이지 번호 · 자리를 고침 (Esc로 나감)
+ft.hide | 이 페이지 꼬리말 숨기기 | do foot-hide | | 페이지+꼬리글 | | 켬 fthide |
+ft.none | 모든 페이지 꼬리말 숨기기 | do foot-none | | 페이지+꼬리글 | | 켬 ftnone |
 in.pat | 칸 견본 · 레이아웃… | side add | | 페이지 | plusbox | | 견본 서랍에서 골라 넣음
 in.comp | 등록한 칸 넣기… | cmd INSERT | | 페이지+견본 | | |
 in.reg | 칸으로 등록… | act reg | Ctrl+Shift+G | 칸1 | plusbox | |
@@ -207,18 +227,18 @@ in.tray | 그림 서랍 | side img | | 페이지 | image | |
 tx.b | 굵게 | rt b | Ctrl+B! | 글 | | 켬 b |
 tx.i | 기울임 | rt i | Ctrl+I! | 글 | | 켬 i |
 tx.u | 밑줄 | rt u | Ctrl+U! | 글 | | 켬 u |
-tx.up | 글자 크게 | rt pt+ | | 글 | textup | | 0.5pt씩
-tx.dn | 글자 작게 | rt pt- | | 글 | textdown | | 0.5pt씩
+tx.up | 글자 크게 | rt pt+ | Ctrl+Shift+>! | 글 | textup | | 0.5pt씩
+tx.dn | 글자 작게 | rt pt- | Ctrl+Shift+<! | 글 | textdown | | 0.5pt씩
 tx.fs | 글자 크기… | cmd FONTSIZE | | 글 | | |
 tx.fc | 글자색… | cmd TEXTCOLOR | | 글 | | |
 tx.ff | 글꼴 고르기… | do fontpick | | 글 | | | 이 PC의 글꼴을 보고 고름
 tx.tr | 자간… | cmd TRACKING | | 글 | | |
 tx.lh | 줄 간격… | cmd LEADING | | 글 | | |
 tx.in | 안쪽 여백… | cmd INSET | | 글 | | |
-tx.tl | 왼쪽 정렬 | cmd JUSTIFY L | | 글 | alignl | 하나 ta:왼쪽 |
-tx.tc | 가운데 정렬 | cmd JUSTIFY C | | 글 | alignc | 하나 ta:가운데 |
-tx.tr2 | 오른쪽 정렬 | cmd JUSTIFY R | | 글 | alignr | 하나 ta:오른쪽 |
-tx.tj | 양쪽 정렬 | cmd JUSTIFY J | | 글 | alignj | 하나 ta:양쪽 |
+tx.tl | 왼쪽 정렬 | cmd JUSTIFY L | Ctrl+Shift+L | 글 | alignl | 하나 ta:왼쪽 |
+tx.tc | 가운데 정렬 | cmd JUSTIFY C | Ctrl+Shift+C | 글 | alignc | 하나 ta:가운데 |
+tx.tr2 | 오른쪽 정렬 | cmd JUSTIFY R | Ctrl+Shift+R | 글 | alignr | 하나 ta:오른쪽 |
+tx.tj | 양쪽 정렬 | cmd JUSTIFY J | Ctrl+Shift+J | 글 | alignj | 하나 ta:양쪽 |
 tx.vt | 칸 위쪽에 | cmd VALIGN T | | 글 | | 하나 va:위 |
 tx.vm | 칸 가운데에 | cmd VALIGN M | | 글 | | 하나 va:가운데 |
 tx.vb | 칸 아래쪽에 | cmd VALIGN B | | 글 | | 하나 va:아래 |
@@ -230,18 +250,18 @@ tx.sty | 글자 스타일 관리… | do tsman | | | | | 글자 스타일을 만
 ; ── 페이지
 pg.next | 다음 페이지 | cmd PAGE + | | 페이지 | down | |
 pg.prev | 앞 페이지 | cmd PAGE - | | 페이지 | up | |
-pg.go | 번호로 가기… | cmd PAGE | | 페이지 | | |
+pg.go | 번호로 가기… | cmd PAGE | Ctrl+J | 페이지 | | |
 pg.list | 페이지 차례… | cmd PAGELIST | | | pages | |
-pg.new | 새 페이지 | page new | | 페이지+실행 | plus | | 지금 페이지 다음에
+pg.new | 새 페이지 | page new | Ctrl+Shift+P | 페이지+실행 | plus | | 지금 페이지 다음에
 pg.dup | 이 페이지 복제 | page dup | | 페이지+실행 | copy | |
 pg.up | 한 칸 앞으로 | page up | | 페이지+실행 | | | 이 페이지를 앞 페이지와 바꿈
 pg.down | 한 칸 뒤로 | page down | | 페이지+실행 | | | 이 페이지를 뒤 페이지와 바꿈
 pg.del | 이 페이지 빼기 | page del | | 페이지+실행 | trash | |
 pg.pan | 페이지 여백 · 칸 간격 | side pan | | 페이지 | frame | |
 ; ── 보기
-v.view | 보기만 | cmd MODE V | | 페이지 | eye | 하나 mode:view | 고치지 않고 넘겨 봄
-v.img | 그림 손보기 | cmd MODE I | | 페이지 | image | 하나 mode:img | 그림을 끌어 보이는 범위를 옮기고 휠로 확대
-v.blk | 칸 손보기 | cmd MODE B | | 페이지 | layout | 하나 mode:blk | 칸 옮기기 · 크기 · 꾸미기
+v.view | 보기만 | cmd MODE V | Ctrl+1 | 페이지 | eye | 하나 mode:view | 고치지 않고 넘겨 봄
+v.img | 그림 손보기 | cmd MODE I | Ctrl+2 | 페이지 | image | 하나 mode:img | 그림을 끌어 보이는 범위를 옮기고 휠로 확대
+v.blk | 칸 손보기 | cmd MODE B | Ctrl+3 | 페이지 | layout | 하나 mode:blk | 칸 옮기기 · 크기 · 꾸미기
 v.in | 확대 | do zin | Ctrl++ | 페이지 | zoomin | |
 v.out | 축소 | do zout | Ctrl+- | 페이지 | zoomout | |
 v.fit | 한 페이지 맞춤 | do zfit | Ctrl+0 | 페이지 | fitpg | |
@@ -259,13 +279,19 @@ v.ltb | 왼쪽 도구 모음 | do ltb | | | | 켬 ltb |
 ; 작업공간 · AI 연결 줄은 그 창이 프로그램에 들어 있을 때만 저절로 보임
 v.ws1 | 간단 | act dock:간단 | | | | 하나 ws:간단 | 자주 쓰는 것만 보임
 v.ws2 | 자세히 | act dock:자세히 | | | | 하나 ws:자세히 | 패널의 모든 항목
+v.ly | 레이어 창 | act ly:pane | F7! | 페이지 | | 켬 layer | 지금 페이지의 칸을 줄로 보고 켜고 끄고 차례를 바꿈
+; 레이어 줄의 오른쪽 클릭 (줄 차례는 lyr.rs의 menu_items)
+ly.name | 이름 바꾸기… | act ly:name | | 칸1 | pen | | 레이어 줄에서 바로 고침
+ly.eye | 보이기 | act ly:eye | | 칸1+풀림 | eye | 켬 lyeye | 끄면 화면 · PDF · 인쇄에 나오지 않음
+ly.only | 이것만 보기 | act ly:only | | 칸1 | | 켬 lyonly | 화면에서만 다른 칸을 가림. 문서와 PDF는 그대로
+ly.dup | 바로 위에 복제 | act ly:dup | | 칸1 | copy | | 같은 자리에 하나 더
 v.wsf | 패널 떼어 놓기 | act dock:float | | | | 켬 float | 다시 누르면 붙음
 v.wsr | 패널 처음 모양으로 | act dock:reset | | | | |
 v.wss | 지금 모양을 이름 붙여 저장… | act dock:save | | | | | 다음부터 이 메뉴에서 고름
 v.wfi | 값 찾기 | act dock:find | Ctrl+K | | | | 패널 항목을 이름으로 찾음
 v.side | 오른쪽 패널 | do side | F4! | | | 켬 side |
 v.dock | 명령어 창 아래에 붙이기 | do dock | | | terminal | 켬 cldock |
-v.log | 지난 명령 기록 | do cllog | F2! | | | 켬 cllog |
+v.log | 지난 명령 기록 | do cllog | F2!, Shift+F2! | | | 켬 cllog | 글이 든 칸을 골랐을 때 F2는 그 글을 고침
 v.th0 | 밝게 | set pas-theme:light | | | | 하나 pas-theme:light |
 v.th1 | 다크모드 | set pas-theme:dark | | | | 하나 pas-theme:dark |
 v.th2 | 컴퓨터 설정대로 | set pas-theme:auto | | | | 하나 pas-theme:auto |
@@ -278,18 +304,20 @@ v.u2 | 크게 | set pas-ui:l | | | | 하나 pas-ui:l |
 ; ── AI
 ai.prop | AI 제안 보기 | click #bProp | | | inbox | | 제안을 보고 받거나 버림
 ai.conn | AI 연결… | do aiconn | | 실행 | | | Claude 등 이 PC의 AI 앱에 PAS를 이어 줌
--ai.chat | AI와 대화 | do chat | | 실행 | | |
--ai.map | 데이터 지도 | do dmap | | | | |
--ai.mem | 기억 | do mem | | 실행 | | | AI가 기억해 둔 것을 보고 고침
+ai.chat | AI와 대화 | do chat | | 실행 | | | 화면 안에서 AI에게 바로 부탁함. 고친 것은 제안으로 들어옴
+ai.eye | AI에게 화면 맡기기… | do aibar | | 실행 | | | AI가 화면을 보기만 할지 · 직접 움직일지 · 못 보게 할지 정하고 멈춤
+ai.ext | 바깥 프로그램… | do aiext | | 실행 | | | AI가 함께 쓸 PhotoCraft · CadCraft 등을 켜고 끔
+ai.map | 데이터 지도 | do dmap | | 실행 | | | 어느 그림이 어디 쓰였나 · 안 쓴 자료 · 낱말 찾기
+ai.mem | 기억 | do mem | | 실행 | | | 프로젝트별 결정 · 도장 답 · 사실 값을 보고 고침
 ai.stamp | 검수 도장 찍기 | click #bStamp | | | stamp | 켬 stamping | 페이지에 도장을 찍고 AI에게 할 말을 적음
 ai.stdel | 도장 모두 지우기 | stamp all | | 도장 | trash | | 되돌리기 됨
 ; ── 도움말
 h.how | 도움말 | do how | F1! | | help | | 사용법을 보고 낱말로 찾음
 h.cmd | 모든 명령 | cmd HELP | | | terminal | |
-h.key | 단축키 모두 보기 | do keys | | | | | 이 표에서 저절로 만듦
+h.key | 단축키 모두 보기 | do keys | Ctrl+/! | | | | 이 표에서 저절로 만듦
 h.alias | 명령어 표 고치기 | cmd ALIASEDIT | | 실행 | | |
--h.report | 문제 알리기… | do report | | 실행 | | | 언제 무엇을 했는지 모아 파일로 만듦
--h.upd | 업데이트 확인 | do update | | 실행 | | |
+h.report | 문제 알리기… | do report | | 실행 | | | 담길 내용을 보고 폴더에 저장. 인터넷으로 보내지 않음
+h.upd | 업데이트 확인 | do update | | 실행 | | | 새 버전이 들어왔는지 지금 봄
 h.about | PAS 정보 | do about | | | | | 버전 · 문서 · 폴더 자리
 ; 아이콘줄에만 있는 것
 b.zoom | 보는 크기 | widget #z | | | | |
@@ -299,6 +327,7 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
 파일 F
   file.open
   file.html
+  file.web
   -
   file.save
   file.saveas
@@ -328,6 +357,7 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
 편집 E
   edit.undo
   edit.redo
+  edit.hist
   edit.again
   -
   edit.cut
@@ -503,6 +533,23 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
   in.tray
   -
   in.head
+  in.headedit
+  > 머리말 꾸미기
+    hd.one
+    hd.same
+    hd.all
+    -
+    hd.l
+    hd.c
+    hd.r
+    -
+    hd.hide
+    hd.com
+    hd.reset
+  ft.edit
+  > 꼬리말 숨기기
+    ft.hide
+    ft.none
 글자 C
   tx.b
   tx.i
@@ -579,6 +626,13 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
     v.wsr
   v.ltb
   v.side
+  > 레이어
+    v.ly
+    -
+    ly.name
+    ly.eye
+    ly.only
+    ly.dup
   v.wfi
   v.dock
   v.log
@@ -604,7 +658,9 @@ AI A
   ai.map
   ai.mem
   -
+  ai.eye
   ai.conn
+  ai.ext
 도움말 H
   h.how
   h.cmd
@@ -615,6 +671,187 @@ AI A
   h.report
   h.upd
   h.about
+
+[오른쪽 클릭]
+; 영역 | 메뉴 머리에 보일 이름 | 밝은 화면 색 | 어두운 화면 색. 그 아래 줄은 [메뉴]와 같은 방법
+; @셀 · @줄열 = 누른 표 셀에 할 수 있는 일, @겹친 칸 = 누른 자리에 겹친 칸들. 할 수 없는 종류의 묶음은 저절로 숨음
+머리 | 머리말 | #D6322A | #FF7B72
+  in.headedit
+  > 고칠 범위를 정해 편집
+    hd.one
+    hd.same
+    hd.all
+  > 대제목 정렬
+    hd.l
+    hd.c
+    hd.r
+  > 이 머리말 선
+    edit.copy
+    edit.del
+  -
+  hd.hide
+  hd.com
+  hd.reset
+  -
+  info.rule
+  edit.paste
+  > 이 페이지
+    pg.new
+    pg.dup
+    pg.up
+    pg.down
+    pg.del
+    -
+    pg.list
+꼬리 | 꼬리말 | #2463D6 | #7DB0FF
+  ft.edit
+  -
+  ft.hide
+  ft.none
+  -
+  info.rule
+  edit.paste
+  > 이 페이지
+    pg.new
+    pg.dup
+    pg.up
+    pg.down
+    pg.del
+    -
+    pg.list
+여백 | 본문 여백 | #D9760B | #FFB057
+  pg.pan
+  edit.paste
+  edit.place
+  -
+  > 여기에 넣기
+    in.text
+    in.img
+    in.tbl
+    in.rect
+    in.ell
+    in.line
+    in.lead
+    -
+    in.pat
+    in.comp
+  > 페이지 넣기 · 옮기기
+    pg.new
+    pg.dup
+    -
+    pg.up
+    pg.down
+    -
+    pg.del
+    -
+    pg.list
+  > 그리드
+    sn.t
+    sn.fitp
+  > 머리말 · 꼬리말
+    in.head
+    in.headedit
+    hd.hide
+    -
+    ft.edit
+    ft.hide
+  > 페이지 잠금
+    lk.p0
+    lk.p1
+    lk.p2
+    lk.p3
+  -
+  sel.all
+  pn.list
+칸 | 본문 오브젝트 | #1E8E3E | #62D083
+  @셀
+  -
+  edit.cut
+  edit.copy
+  edit.paste
+  edit.del
+  -
+  > 표
+    @줄열
+    -
+    tb.edit
+    tb.xl
+  > 그림
+    im.swap
+    im.cover
+    im.cont
+    -
+    im.l
+    im.r
+    im.180
+    -
+    im.over
+    im.orig
+  > 도형
+    sh.edit
+  > 글자 · 문단
+    tx.font
+    tx.para
+    -
+    tx.b
+    tx.i
+    tx.u
+    tx.up
+    tx.dn
+    -
+    tx.tl
+    tx.tc
+    tx.tr2
+    tx.tj
+  > 모양
+    edit.lookc
+    edit.lookp
+    -
+    st.bg
+    st.ln
+    st.rnd
+    st.op
+    -
+    st.same
+  > 앞뒤 순서
+    or.f
+    or.u
+    or.d
+    or.b
+  > 정렬 · 크기
+    al.l
+    al.c
+    al.r
+    -
+    al.t
+    al.m
+    al.b
+    -
+    mod.size
+    mod.fitm
+    mod.fitp
+  > 그룹 · 등록
+    gp.do
+    gp.un
+    -
+    in.reg
+  > 잠금
+    lk.0
+    lk.1
+    lk.2
+    lk.3
+  > 겹친 칸 고르기
+    @겹친 칸
+  > 이 페이지
+    pg.new
+    pg.dup
+    pg.up
+    pg.down
+    pg.del
+    -
+    pg.list
+  -
+  pn.all
 
 [아이콘줄]
 ; 묶음 | 넘어가는 차례(큰 것부터 「더 보기」로, 0 = 맨 나중에) | 단추들

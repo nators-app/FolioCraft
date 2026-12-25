@@ -7,6 +7,8 @@ use std::cell::Cell;
 
 thread_local! {
     static LAST: RefCell<Option<St>> = RefCell::new(None);
+    /// 방금 셈한 바뀐 칸 (그리고 바로 보관할 때 두 번 견주지 않게)
+    static CH: RefCell<Option<HashSet<String>>> = const { RefCell::new(None) };
     static REDO: RefCell<Vec<String>> = RefCell::new(vec![]);
     static QUIET: Cell<bool> = Cell::new(false);
 }
@@ -46,7 +48,8 @@ fn page_of(s: &St, plan_pages: usize, k: &str) -> usize {
 }
 fn keys(p: &St, c: &St) -> Vec<String> {
     let mut v: Vec<String> = vec![];
-    let mut add = |it: &mut dyn Iterator<Item = &String>| for k in it { if !v.contains(k) { v.push(k.clone()); } };
+    let mut had: HashSet<String> = HashSet::new();
+    let mut add = |it: &mut dyn Iterator<Item = &String>| for k in it { if had.insert(k.clone()) { v.push(k.clone()); } };
     add(&mut p.geo.keys()); add(&mut c.geo.keys()); add(&mut p.del.keys()); add(&mut c.del.keys());
     add(&mut p.sty.keys()); add(&mut c.sty.keys()); add(&mut p.dat.keys()); add(&mut c.dat.keys());
     add(&mut p.txt.keys()); add(&mut c.txt.keys()); add(&mut p.rt.keys()); add(&mut c.rt.keys());
@@ -91,13 +94,13 @@ fn dat_cmds(k: &str, p: Option<&Value>, c: Option<&Value>) -> Vec<Value> {
     vec![json!({"명령": "칸.자료", "칸": k, "자료": c})]
 }
 /// 앞 상태 → 지금 상태 차이를 명령으로
-fn diff(p: &St, c: &St) -> Vec<Value> {
+fn diff(p: &St, c: &St, ch: &HashSet<String>) -> Vec<Value> {
     let mut out: Vec<Value> = vec![];
     for (k, a) in &c.add { if !p.add.contains_key(k) {
         let g = c.geo.get(k).copied().unwrap_or([0, 1, 0, 1]);
         out.push(json!({"명령": "칸.넣기", "쪽": a.p, "종류": a.kind, "자리": g, "이름": a.label, "칸": k}));
     } }
-    for k in keys(p, c) {
+    for k in keys(p, c).into_iter().filter(|k| ch.contains(k)) { // 바뀐 칸만 (나머지는 적을 것이 없음)
         let new_now = c.add.contains_key(&k) && !p.add.contains_key(&k);
         let gone = (!is_orig(&k) && p.add.contains_key(&k) && !c.add.contains_key(&k)) || (c.del.get(&k).copied().unwrap_or(false) && !p.del.get(&k).copied().unwrap_or(false));
         if gone { out.push(json!({"명령": "칸.빼기", "칸": k})); continue; }
@@ -188,24 +191,39 @@ fn guard(a: &mut App, p: &St) -> usize {
 pub fn accept_sty(a: &App, keys: &[String]) {
     LAST.with(|l| if let Some(p) = l.borrow_mut().as_mut() { for k in keys { match a.s.sty.get(k) { Some(v) => { p.sty.insert(k.clone(), v.clone()); } None => { p.sty.remove(k); } } } });
 }
+/// 마지막으로 저장(보관)한 뒤 바뀐 칸들 — 그 칸만 다시 그리게. 판 · 머리처럼 칸 밖이 바뀌었으면 None
+/// 바로 뒤에 (고치지 않고) 보관해야 함
+pub fn touched(a: &App) -> Option<HashSet<String>> {
+    let ch = LAST.with(|l| l.borrow().as_ref().and_then(|p| super::changed_keys(p, &a.s)));
+    CH.with(|c| *c.borrow_mut() = ch.clone());
+    ch
+}
 /// 저장 직전 (App::save 처음): 잠금 검사 → 기록
-pub fn on_save(a: &mut App) {
-    let Some(prev) = LAST.with(|l| l.borrow_mut().take()) else { init(a); return };
+/// 돌려줌: 바뀐 칸들 (칸 밖이 바뀌었거나 모르면 None)
+pub fn on_save(a: &mut App) -> Option<HashSet<String>> {
+    let Some(prev) = LAST.with(|l| l.borrow_mut().take()) else { init(a); return None };
+    let mut known = CH.with(|c| c.borrow_mut().take());
     if !is_quiet() {
         let n = guard(a, &prev);
         if n > 0 {
+            known = None;
             a.render_all();
             kan::draw_prop(a);
             toast(&format!("잠긴 칸이라 바꾸지 않았습니다 ({}칸) — 풀려면 칸을 고르고 오른쪽 「잠금」에서 「자유」", n));
         }
     }
-    let cmds = diff(&prev, &a.s);
+    let some = known.is_some();
+    let ch = known.unwrap_or_else(|| super::changed_cells(&prev, &a.s));
+    let cmds = diff(&prev, &a.s, &ch);
     if !cmds.is_empty() {
         // 하나의 기록(log.rs)에 — AI 제안을 받는 중이면 그쪽이 이미 남겼으므로 건너뜀
         if log::actor() == "화면" { log::push_many("화면", cmds); }
         if !is_quiet() { REDO.with(|r| r.borrow_mut().clear()); }
     }
-    LAST.with(|l| *l.borrow_mut() = Some(a.s.clone()));
+    let whole = !some && super::beyond_cells(&prev, &a.s);
+    let now = if whole { a.s.clone() } else { super::follow(prev, &a.s, &ch) };
+    LAST.with(|l| *l.borrow_mut() = Some(now));
+    if whole { None } else { Some(ch) }
 }
 /// 편집 상태(St) 밖의 바뀜(글꼴 · 글자 스타일 같은 통합정보)도 같은 기록에
 pub fn log(cmd: Value) { log::push_by(&log::actor(), cmd); }

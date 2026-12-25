@@ -32,6 +32,12 @@ pub mod shapefit;
 pub mod shapes; // v2.6.27 도형 거르기 · 화살촉 · 해치 · 그라데이션
 pub mod unbake;
 pub mod menutab; // v2.6.21 메뉴표
+pub mod dmap; // v2.6.28 데이터 지도
+pub mod memo; // v2.6.28 프로젝트 기억
+pub mod toc; // v2.6.27 목차 번호
+pub mod tfit; // v2.6.27 글자 스타일을 서식 든 글에
+pub mod imgrid; // v2.6.24 레이아웃 그림 → 칸
+pub mod imgfill;
 
 pub use doc::PasDoc;
 

@@ -34,6 +34,7 @@ window.__pasCrash = why => {
     const s = el('button', b + 'border:1px solid #9aa7aa;background:#fff;color:#1B272B', T.saved);
     s.onclick = () => reload(true); row.append(s);
   }
+  if (window.__pasReport) { const r = el('button', b + 'border:1px solid #9aa7aa;background:#fff;color:#1B272B', '문제 알리기'); r.onclick = () => window.__pasReport(); row.append(r); }
   w.append(row); box.append(w); document.body.append(box); go.focus();
   try { // 까닭 한 줄씩
     const l = JSON.parse(localStorage.getItem('pas-crash-log') || '[]');

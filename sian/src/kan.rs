@@ -71,7 +71,7 @@ pub fn put_sty_dat(a: &App, k: &str, o: &mut Map<String, Value>) {
     }
     match a.s.dat.get(k) {
         Some(d) => {
-            let mut d = super::pool::full(d);
+            let mut d = super::pool::lean(d);
             if let Some(ps) = d.get_mut("칸").and_then(|v| v.as_array_mut()) {
                 for p in ps.iter_mut() {
                     let src = p.get("src").and_then(|v| v.as_str()).map(|s| s.to_string());
@@ -163,6 +163,21 @@ pub fn fit_of(a: &App, k: &str) -> Option<String> {
 }
 
 // ───────────────────────── 판 (간격 · 여백 · 머리 · 색) ─────────────────────────
+/// 격자 그림 (판 설정대로)
+pub fn grid_html(a: &App, p: &Value, ov: &Element) {
+    let mut h = String::new();
+    for cc in 0..a.g.cols { for r in 0..a.g.rows { h += &format!(r#"<i style="left:{}mm;top:{}mm;width:{}mm;height:{}mm"></i>"#, a.g.x(cc), a.g.y(r), a.g.cw, a.g.rh); } }
+    match p["머리줄높이"].as_array().filter(|x| !x.is_empty()) {
+        // v2.6.4 머리 규칙: 머리도 12열 × 줄 칸으로 보여 줌
+        Some(ls) => {
+            let mut y = fv(&p["hdrTop"]);
+            for l in ls { let lh = fv(l); for cc in 0..a.g.cols { h += &format!(r#"<i class="hc" style="left:{}mm;top:{}mm;width:{}mm;height:{}mm"></i>"#, a.g.x(cc), fmt_mm(y), a.g.cw, fmt_mm(lh)); } y += lh + fv(&p["머리줄사이"]); }
+        }
+        None => h += &format!(r#"<b class="hdov" style="left:{}mm;right:{}mm;top:{}mm;height:{}mm"></b>"#, fmt_mm(fv(&p["ml"])), fmt_mm(fv(&p["mr"])), fmt_mm(fv(&p["hdrTop"])), fmt_mm(fv(&p["머리높이"]))),
+    }
+    // v2.6.18 그리드가 그대로면 다시 만들지 않음 (30페이지 × 144칸)
+    if ov.get_attribute("data-gk").as_deref() != Some(h.as_str()) { ov.set_inner_html(&h); ov.set_attribute("data-gk", &h).ok(); }
+}
 pub fn apply_pan_dom(a: &App) {
     let p = a.pan_eff();
     let c = &p["색"];
@@ -184,18 +199,7 @@ pub fn apply_pan_dom(a: &App) {
         if let Some(t) = sh.query_selector(".ttlsrc").ok().flatten() { css(&t, "top", &format!("{}mm", fmt_mm(fv(&p["mt"]) - 3.2))); css(&t, "right", &format!("{}mm", fmt_mm(fv(&p["mr"])))); }
         if let Some(f) = sh.query_selector(".foot").ok().flatten() { css(&f, "top", &format!("{}mm", fmt_mm(fv(&p["footY"])))); }
         if let Some(ov) = sh.query_selector(".gridov").ok().flatten() {
-            let mut h = String::new();
-            for cc in 0..a.g.cols { for r in 0..a.g.rows { h += &format!(r#"<i style="left:{}mm;top:{}mm;width:{}mm;height:{}mm"></i>"#, a.g.x(cc), a.g.y(r), a.g.cw, a.g.rh); } }
-            match p["머리줄높이"].as_array().filter(|x| !x.is_empty()) {
-                // v2.6.4 머리 규칙: 머리도 12열 × 줄 칸으로 보여 줌
-                Some(ls) => {
-                    let mut y = fv(&p["hdrTop"]);
-                    for l in ls { let lh = fv(l); for cc in 0..a.g.cols { h += &format!(r#"<i class="hc" style="left:{}mm;top:{}mm;width:{}mm;height:{}mm"></i>"#, a.g.x(cc), fmt_mm(y), a.g.cw, fmt_mm(lh)); } y += lh + fv(&p["머리줄사이"]); }
-                }
-                None => h += &format!(r#"<b class="hdov" style="left:{}mm;right:{}mm;top:{}mm;height:{}mm"></b>"#, fmt_mm(fv(&p["ml"])), fmt_mm(fv(&p["mr"])), fmt_mm(fv(&p["hdrTop"])), fmt_mm(fv(&p["머리높이"]))),
-            }
-            // v2.6.18 그리드가 그대로면 다시 만들지 않음 (30페이지 × 144칸)
-            if ov.get_attribute("data-gk").as_deref() != Some(h.as_str()) { ov.set_inner_html(&h); ov.set_attribute("data-gk", &h).ok(); }
+            grid_html(a, &p, &ov);
         }
     }
 }
@@ -236,7 +240,7 @@ fn draw_pan_in(a: &App) {
 <div class="sd-note">칸 영역 위 = 위 여백 + 머리 높이 + 머리–칸 간격. 머리 칸은 격자(칸 · 레이아웃)에서 점선 띠로 보입니다. 머리를 칸 줄(12×2)로 보기 · 전체 줄 수 · 머리 틀 · 쪽번호는 <b>통합정보 2-1 판 규칙</b>에서.</div>
 <div class="sd-k2">색</div>
 <div class="pg2">{}{}{}{}{}</div>
-<button id="panReset" class="sdbtn">판 설정 처음대로</button>"#,
+<button id="panReset" class="sdbtn">페이지 설정 처음대로</button>"#,
         num("gut", "칸 간격 가로", "0.5"), num("rgut", "칸 간격 세로", "0.5"), gap_effect(&p0, &p),
         num("ml", "왼쪽 여백", "0.5"), num("mr", "오른쪽 여백", "0.5"), num("hdrTop", "위 여백", "0.5"), num("mb", "아래 여백", "0.5"), num("머리높이", "머리 높이", "0.5"), num("머리간격", "머리–칸 간격", "0.5"),
         hd["메타pt"].as_f64().map(|v| v.to_string()).unwrap_or(sv(&a.plan["글자위계"][1]["p"]).replace("null", "")),
@@ -773,10 +777,13 @@ pub fn draw_prop(a: &App) {
     super::num::fold_back(a);
     super::num::enhance(a);
     super::num::back(h);
+    super::lyr::soon(); // 레이어 창도 맞춤
 }
 fn draw_prop_in(a: &App) {
     super::tools::draw(a);
     let Some(box_) = q("#kanProp") else { return };
+    if super::hed::on() { super::hed::panel(a, &box_); return; } // v2.6.23 머리말 편집
+    if super::foot::on() { super::foot::panel(a, &box_); return; } // 꼬리말 편집
     if let Some(p) = super::hd::selected() { super::hd::draw_panel(a, p); return; } // 머리 칸 (v2.6.3)
     let Some(k) = a.sel.clone().filter(|k| a.live(k) && a.s.geo.contains_key(k)) else {
         box_.set_inner_html(&format!(r#"<div class="kp0">칸을 <b>한 번 누르면</b> 여기서 꾸밉니다.<br><small>오른쪽 클릭 = 메뉴(앞뒤 · 글자 모양 · 문단 모양 · 복사 · 붙여넣기)</small></div>{}"#, super::hd::add_btn(a) + &super::lay::html(a)));
@@ -1208,9 +1215,9 @@ fn draw_builder() {
 <div class="bgrid{}" id="bGrid" style="aspect-ratio:{:.4};width:min(100%, calc(58vh * {:.4}))">{}{}{}{}<div class="bprev" id="bPrev"></div></div>{}
 <div class="sd-note">보이는 모양이 실제 칸 모양입니다(프리셋 자리 그대로). 빈 곳을 끌어 사각형을 그리면 고른 종류의 조각이 생깁니다 · 조각을 누르면 지금 고른 종류로 바뀜 · ×로 지움. {}</div>
 <div class="brow"><input id="bName" placeholder="견본 이름 (예: 도면 + 면적표 + 설명)" value="{}">
-<button class="sdbtn pri" id="bSave">내 견본으로 저장</button><button class="sdbtn" id="bPut">지금 쪽에 넣기</button>{}</div></div>"#,
+<button class="sdbtn pri" id="bSave">내 견본으로 저장</button><button class="sdbtn" id="bPut">지금 페이지에 넣기</button>{}</div></div>"#,
         if BNUM.with(|c| c.get()) { " on" } else { "" }, if b.mix { " selected" } else { "" }, if b.mix { "" } else { " selected" }, b.n, b.m, b.gap, kinds, if BNUM.with(|c| c.get()) { " nums" } else { "" }, ratio, ratio, cells, look, parts, handles, trk,
-        if b.mix { "새로 그리는 조각은 격자에 맞춥니다. 글 · 그림 · 꾸밈은 조각을 지우지 않는 한 그대로 남습니다." } else { "묶음은 쪽 격자 그대로 — 각 사각형이 쪽의 칸 하나가 됩니다." },
+        if b.mix { "새로 그리는 조각은 격자에 맞춥니다. 글 · 그림 · 꾸밈은 조각을 지우지 않는 한 그대로 남습니다." } else { "묶음은 페이지 격자 그대로 — 각 사각형이 쪽의 칸 하나가 됩니다." },
         esc(&b.name), if b.target.is_some() { r#"<button class="sdbtn" id="bApply">고른 칸에 적용</button>"# } else { "" }));
     // 실제 크기(mm)로 그린 모양을 창 너비에 맞게 줄임
     if let (Some(g), Some(lk)) = (q("#bGrid"), q("#bLook > .dat")) {
@@ -1373,7 +1380,7 @@ fn wire_builder(el: &Element) {
                             let i = a.cat.len() - 1;
                             a.snap(); a.insert_group(i, p, c, r); a.cat.pop();
                             a.render_all(); a.save();
-                            toast(&format!("「{}」을 지금 쪽에 넣었습니다", name));
+                            toast(&format!("「{}」을 지금 페이지에 넣었습니다", name));
                         }
                         _ => {
                             let Some(k) = b.target.clone() else { return };
@@ -1493,15 +1500,16 @@ pub fn wire_tools() {
         }
         if let Some(rm) = closest(&t, ".lrm") {
             let u = data(&rm, "u");
-            with(|a| {
+            // 되돌리기가 없는 일이라 한 번 묻기
+            super::ui::confirm("내 견본에서 지울까요?", "지운 견본은 되돌릴 수 없습니다. (문서의 칸은 그대로입니다)", "지우기", true, move || { with(|a| {
                 for kind in ["칸", "레이아웃"] { if let Some(arr) = a.lib[kind].as_array_mut() { arr.retain(|x| sv(&x["id"]) != u); } }
                 refresh_lib(a);
                 toast("내 견본에서 지웠습니다");
-            });
+            }); });
             return;
         }
         match tel.id().as_str() {
-            "panReset" => with(|a| { a.snap(); a.s.pan = Value::Null; a.regeom(); a.save(); draw_pan(a); toast("판 설정을 배치표 처음 값으로 돌렸습니다"); }).unwrap_or(()),
+            "panReset" => with(|a| { a.snap(); a.s.pan = Value::Null; a.regeom(); a.save(); draw_pan(a); toast("페이지 설정을 배치표 처음 값으로 돌렸습니다"); }).unwrap_or(()),
             "kpTsvGo" => {
                 let text = q("#kpTsv").and_then(|e| e.dyn_into::<web_sys::HtmlTextAreaElement>().ok()).map(|t| t.value()).unwrap_or_default();
                 let rows = parse_tsv(&text);
@@ -1533,7 +1541,7 @@ pub fn wire_tools() {
             "lbSave" => with(|a| {
                 a.cur_visible(); let p = a.cur;
                 let ks = a.page_keys(p);
-                if ks.is_empty() { toast("지금 쪽에 칸이 없습니다"); return; }
+                if ks.is_empty() { toast("지금 페이지에 칸이 없습니다"); return; }
                 let name = { let n = inv("#lbName"); if n.trim().is_empty() { format!("{} 레이아웃", sv(&a.plan["쪽"][p]["이름"])) } else { n.trim().to_string() } };
                 let cat = selv("#lbCat");
                 let (mut sl, dt, st) = page_slots(a, p, &ks);
@@ -1550,7 +1558,7 @@ pub fn wire_tools() {
                 a.snap();
                 for k in &ks { a.remove_block(k); }
                 a.render_all(); a.save();
-                toast(&format!("지금 쪽의 칸 {}개를 비웠습니다 — 견본을 넣어 새로 짜고 「저장」하세요 (되돌리기로 복구)", ks.len()));
+                toast(&format!("지금 페이지의 칸 {}개를 비웠습니다 — 견본을 넣어 새로 짜고 「저장」하세요 (되돌리기로 복구)", ks.len()));
             }).unwrap_or(()),
             "lbExp" => {
                 let Some(text) = with(|a| serde_json::to_string_pretty(&a.lib).unwrap()) else { return };

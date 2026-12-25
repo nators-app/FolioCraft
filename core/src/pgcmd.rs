@@ -120,7 +120,10 @@ pub fn run(doc: &mut PasDoc, c: &Value) -> Result<(Value, String), String> {
     let pages: Vec<Pg> = (0..doc.page_count()).map(|p| page(doc, p)).collect();
     let mut o = steps(&pages, std::slice::from_ref(c))?;
     let (before, n) = (doc.plan().clone(), pages.len());
+    let from = crate::bake::bake(doc, &|_| None).0;
     crate::pages::arrange(&mut doc.v["배치표"], &o.list)?;
+    let fresh: Vec<usize> = o.list.iter().enumerate().filter(|(_, x)| x["빈"].is_u64()).map(|(i, _)| i).collect();
+    crate::pages::give_head_lines(&mut doc.v["배치표"], &from, &fresh);
     let now = doc.plan().clone();
     crate::pages::recount(&mut doc.v["통합정보"], &before, &now);
     // 편집: 원래 쪽 → 새 쪽 (두 번 나오면 앞의 것이 원래 것, 뒤의 것은 복제)

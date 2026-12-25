@@ -9,29 +9,33 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::{pdfr, tabread};
+use crate::{lite, lite::Pic, pdfr, tabread};
 
-pub const VERSION: &str = "P-002 v2.6.21 (Rust+WASM)";
+pub const VERSION: &str = "P-002 v2.6.24 (Rust+WASM)";
 /// 머리줄에 보이는 판 이름
-pub const SHOW_VER: &str = "v2.6.21 · 시안 v9.21";
+pub const SHOW_VER: &str = "v2.6.24 · 시안 v9.24";
 const ADD_DPI: f64 = 300.0; // v2.6.14 작가님이 넣은 그림은 더 곱게 (A3 출력)
 const EMBED_DPI: f64 = 150.0; // 시안에 넣는 그림 해상도(블록 실제 크기 기준)
 const SRC_DPI: f64 = 300.0; // 원본을 300dpi로 보고 배율을 잰다(가이드 009 §9)
-const TEMPLATE: &str = include_str!("../v9/시안틀.html");
-const MENU_CSS: &str = include_str!("../v9/메뉴.css");
+static TEMPLATE: &str = include_str!("../v9/시안틀.html");
+static MENU_CSS: &str = concat!(include_str!("../v9/메뉴.css"), include_str!("../v9/웹모드.css"));
 /// 시안 손보기 화면(Rust → WASM) — sian/ 크레이트를 wasm-bindgen 으로 묶은 결과
-const SIAN_WASM: &[u8] = include_bytes!("../sian/pkg/pas_sian_bg.wasm");
+/// 실행 파일을 작게: build.rs 가 눌러 담고, 처음 쓸 때 한 번 풂
+static SIAN_WASM_Z: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pas_sian.wasm.z"));
 /// v2.6.14 글꼴을 화면 안에 넣음 (Pretendard Variable, OFL) — 어느 PC에서 열어도 · PDF로 내보내도 같은 글자
-const FONT_WOFF2: &[u8] = include_bytes!("../v9/글꼴/PretendardVariable.woff2");
+pub static FONT_WOFF2: &[u8] = include_bytes!("../v9/글꼴/PretendardVariable.woff2");
 /// v2.6.14 「HTML 들여오기」 (화면 안에서 HTML 문서를 PAS 칸으로 바꿈)
-const HTML_IN: &str = include_str!("../v9/html들여오기.js");
-const SIAN_GLUE: &str = include_str!("../sian/pkg/pas_sian.js");
+static HTML_IN: &str = include_str!("../v9/html들여오기.js");
+/// 웹 모드 (HTML을 원본 모양 그대로 열기)
+static WEB_MODE: &str = concat!(include_str!("../v9/웹모드.js"), "\n", include_str!("../v9/웹모드_고치기.js"), "\n", include_str!("../v9/웹모드_표시.js"), "\n", include_str!("../v9/웹모드_제안.js"));
+static SIAN_GLUE: &str = include_str!("../sian/pkg/pas_sian.js");
 /// 이 실행 파일에 든 화면의 지문 (같은 판 안에서 고친 것도 구별)
 pub fn build_mark() -> String {
     let mut h: u64 = 0xcbf29ce484222325;
-    for b in TEMPLATE.as_bytes().iter().chain(SIAN_WASM.iter()).chain(SIAN_GLUE.as_bytes().iter()).chain(HTML_IN.as_bytes().iter()) { h ^= *b as u64; h = h.wrapping_mul(0x100000001b3); }
+    for b in TEMPLATE.as_bytes().iter().chain(SIAN_WASM_Z.iter()).chain(SIAN_GLUE.as_bytes().iter()).chain(HTML_IN.as_bytes().iter()).chain(WEB_MODE.as_bytes().iter()) { h ^= *b as u64; h = h.wrapping_mul(0x100000001b3); }
     format!("{:08x}", h as u32)
 }
 
@@ -94,12 +98,14 @@ impl Geom {
 }
 
 // ───────────────────────── 그림 자르기 ─────────────────────────
+/// 자른 결과를 기억하는 이름: 그림 정보 · 폭 · 높이 · 추가 그림인가 · 원본 그대로 넣기를 먼저 보는가
+type CropKey = (String, u64, u64, bool, bool);
 struct Cropper {
     src: PathBuf,
     cache: PathBuf,
     #[allow(dead_code)]
     poppler: Option<PathBuf>,
-}
+    later: bool, done: std::sync::Mutex<HashMap<CropKey, Result<(Pic, i64, i64), String>>> }
 fn md5hex(s: &str) -> String {
     let mut h = Md5::new();
     h.update(s.as_bytes());
@@ -109,7 +115,7 @@ fn join_rel(root: &Path, rel: &str) -> PathBuf {
     if Path::new(rel).is_absolute() { return PathBuf::from(rel); } // PAS 문서 제안 미리보기: 그림 폴더를 절대 경로로 줌
     rel.split('/').fold(root.to_path_buf(), |p, s| p.join(s))
 }
-fn open_oriented(path: &Path) -> Result<DynamicImage, String> {
+pub(crate) fn open_oriented(path: &Path) -> Result<DynamicImage, String> {
     let rd = ImageReader::open(path).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?;
     let mut dec = rd.into_decoder().map_err(|e| e.to_string())?;
     let ori = dec.orientation().ok();
@@ -130,21 +136,72 @@ fn oriented_dims(path: &Path) -> Result<(u32, u32), String> {
     })
 }
 
+/// 문서가 쓰는 그림을 여러 갈래로 나누어 미리 자름 (처음 여는 큰 문서). 결과는 차례로 만들 때 pick 이 씀
+fn crop_ahead(cr: &Cropper, plan: &Value, q: &Geom, plan_dir: &Path) {
+    let mut jobs: Vec<(&Value, f64, f64, Option<&Path>, bool)> = vec![];
+    for b in arr(&plan["쪽"]).iter().flat_map(|p| arr(&p["블록"])) {
+        let (w, h) = match pas_core::doc::mm_of(&b["mm"]) { Some(m) => (m[2], m[3]), None => (q.w(f(&b["n"])), q.h(f(&b["m"]))) };
+        let root = |sp: &Value| if sp["추가"].as_bool().unwrap_or(false) { Some(plan_dir) } else { None };
+        let sp = &b["그림"];
+        if sp.is_object() {
+            let (gw, gh) = match b.get("보기") { Some(v) => { let s = w.max(h) * f(&v["z"]).clamp(1.0, 20.0); (s, s) } None => (w, h) };
+            jobs.push((sp, gw, gh, root(sp), true));
+        }
+        for pt in arr(&b["자료"]["칸"]) {
+            let sp = &pt["그림"];
+            if sp.is_object() { jobs.push((sp, w * f(&pt["w"]).max(0.05), h * f(&pt["h"]).max(0.05), root(sp), false)); }
+        }
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 8).min(jobs.len());
+    std::thread::scope(|sc| for _ in 0..n {
+        sc.spawn(|| while let Some(j) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::SeqCst)) {
+            // 이상한 그림에서 멈춰도 나머지는 이어 가고, 그 그림은 차례가 왔을 때 까닭을 적음
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = cr.pick(j.0, j.1, j.2, j.3, j.4); }));
+        });
+    });
+}
+
+/// 자르기 → 화소 자리: ((왼쪽, 위), (폭, 높이))
+fn cut_box(c: &[f64], iw: u32, ih: u32) -> ((u32, u32), (u32, u32)) {
+    let (w, h) = (iw as f64, ih as f64);
+    let (cx0, cy0) = ((c[0] * w).round().max(0.0) as u32, (c[1] * h).round().max(0.0) as u32);
+    let (cx1, cy1) = (((c[2] * w).round() as u32).min(iw), ((c[3] * h).round() as u32).min(ih));
+    ((cx0, cy0), (cx1.saturating_sub(cx0).max(1), cy1.saturating_sub(cy0).max(1)))
+}
+/// 칸 크기에 맞춰 줄인 화소 수 (이미 작으면 None)
+fn shrink_to(spec: &Value, iw: u32, ih: u32, tw: i64, th: i64) -> Option<(u32, u32)> {
+    let (iw, ih) = (iw as f64, ih as f64);
+    let (a, b) = (tw as f64 / iw, th as f64 / ih);
+    let sc = if spec.get("맞춤").and_then(|v| v.as_str()).unwrap_or("cover") == "cover" { a.max(b) } else { a.min(b) }.min(1.0);
+    if sc < 1.0 { Some((((iw * sc).round() as u32).max(1), ((ih * sc).round() as u32).max(1))) } else { None }
+}
+
 impl Cropper {
+    /// 원본 그대로(raw 를 볼 때) 또는 자른 것. 한 번 구한 것은 기억함
+    fn pick(&self, spec: &Value, w_mm: f64, h_mm: f64, root: Option<&Path>, raw: bool) -> Result<(Pic, i64, i64), String> {
+        let k = (spec.to_string(), w_mm.to_bits(), h_mm.to_bits(), root.is_some(), raw);
+        if let Some(r) = self.done.lock().ok().and_then(|d| d.get(&k).cloned()) { return r; }
+        let r = match root.filter(|_| raw).and_then(|d| self.raw(spec, w_mm, h_mm, d)) { Some(r) => Ok(r), None => self.get(spec, w_mm, h_mm, root) };
+        if let Ok(mut d) = self.done.lock() { d.insert(k, r.clone()); }
+        r
+    }
     /// v2.6.14 추가 그림을 다시 줄이지 않고 원본 그대로 넣을 수 있으면 그 바이트 (자르기 · 돌리기 없음, 화소가 칸 크기의 300dpi를 크게 넘지 않음)
-    fn raw(&self, spec: &Value, w_mm: f64, h_mm: f64, root: &Path) -> Option<(Vec<u8>, i64, i64, &'static str)> {
+    fn raw(&self, spec: &Value, w_mm: f64, h_mm: f64, root: &Path) -> Option<(Pic, i64, i64)> {
         let c = crop_of(spec);
         if c != [0.0, 0.0, 1.0, 1.0] || spec.get("돌리기").and_then(|v| v.as_i64()).unwrap_or(0) != 0 { return None; }
         let path = join_rel(root, &sv(&spec["파일"]));
-        let b = fs::read(&path).ok()?;
-        let kind = if b.starts_with(&[0xff, 0xd8]) { "jpeg" } else if b.starts_with(b"\x89PNG") { "png" } else if b.len() > 12 && &b[8..12] == b"WEBP" { "webp" } else { return None };
+        let len = fs::metadata(&path).ok()?.len();
+        let mut b = [0u8; 12];
+        std::io::Read::read_exact(&mut fs::File::open(&path).ok()?, &mut b).ok()?;
+        if !(b.starts_with(&[0xff, 0xd8]) || b.starts_with(b"\x89PNG") || &b[8..12] == b"WEBP") { return None; }
         let rd = ImageReader::open(&path).ok()?.with_guessed_format().ok()?;
         let mut dec = rd.into_decoder().ok()?;
         if !matches!(dec.orientation(), Ok(image::metadata::Orientation::NoTransforms)) { return None; }
         let (w, h) = dec.dimensions();
         let (tw, th) = (w_mm / 25.4 * SRC_DPI * 1.15, h_mm / 25.4 * SRC_DPI * 1.15);
-        if (w as f64 > tw && h as f64 > th) || (b.len() > 6_000_000) { return None; }
-        Some((b, w as i64, h as i64, kind))
+        if (w as f64 > tw && h as f64 > th) || (len > 6_000_000) { return None; }
+        Some((lite::pic(&path).ok()?, w as i64, h as i64))
     }
     fn page_png(&self, pdf: &Path, page: i64, dpi: i64) -> Result<PathBuf, String> {
         let key = md5hex(&format!("{}|{}|{}", pdf.display(), page, dpi));
@@ -154,14 +211,14 @@ impl Cropper {
         }
         // v2.4: poppler 대신 순수 Rust(hayro)로 그림 — 바깥 프로그램 설치가 필요 없음
         let png = pdfr::render_png(pdf, page.max(1) as usize, dpi as f64)?;
-        fs::write(&out, png).map_err(|e| e.to_string())?;
+        lite::write_file(&out, |w| w.write_all(&png)).map_err(|e| e.to_string())?;
         Ok(out)
     }
     fn pdf_page_mm(&self, pdf: &Path, page: i64) -> Option<(f64, f64)> {
         pdfr::page_mm(pdf, page.max(1) as usize).ok()
     }
-    /// spec → (jpeg bytes, 원본 기준 px 폭, 높이). root: 자료소스 대신 읽을 폴더(추가 그림)
-    fn get(&self, spec: &Value, w_mm: f64, h_mm: f64, root: Option<&Path>) -> Result<(Vec<u8>, i64, i64), String> {
+    /// spec → (자른 그림 파일, 원본 기준 px 폭, 높이). root: 자료소스 대신 읽을 폴더(추가 그림)
+    fn get(&self, spec: &Value, w_mm: f64, h_mm: f64, root: Option<&Path>) -> Result<(Pic, i64, i64), String> {
         let path = join_rel(root.unwrap_or(&self.src), &sv(&spec["파일"]));
         let mut stamp = String::new();
         if root.is_some() {
@@ -195,8 +252,16 @@ impl Cropper {
             ph = ((y1 - y0) * fh as f64).round() as i64;
             mm = (0.0, 0.0);
         }
-        if out.exists() {
-            return Ok((fs::read(&out).map_err(|e| e.to_string())?, pw, ph));
+        // 만들어 둔 것이 있으면 그것 (쓰다 꺼져 깨진 것이면 다시 만듦)
+        if let Some(p) = Some(&out).filter(|p| p.exists()).and_then(|p| lite::pic(p).ok()) { return Ok((p, pw, ph)); }
+        if self.later && !is_pdf {
+            let (iw, ih) = { let (fw, fh) = oriented_dims(&path)?; let (w, h) = if swap { (fh, fw) } else { (fw, fh) }; let (_, (a, b)) = cut_box(&c, w, h); (a, b) };
+            let (nw, nh) = shrink_to(spec, iw, ih, tw, th).unwrap_or((iw, ih));
+            let (src, cache, sp, rt) = (self.src.clone(), self.cache.clone(), spec.clone(), root.map(|r| r.to_path_buf()));
+            return Ok((lite::later(&out, nw, nh, move || {
+                let cr = Cropper { src: src.clone(), cache: cache.clone(), poppler: None, later: false, done: Default::default() };
+                cr.get(&sp, w_mm, h_mm, rt.as_deref()).map(|_| ())
+            }), pw, ph));
         }
         let mut im = if is_pdf {
             // 렌더 dpi: 잘라 낸 조각이 블록 크기 × 150dpi 이상이 되도록, 넘치지 않게
@@ -212,15 +277,10 @@ impl Cropper {
             180 | -180 => im.rotate180(),
             _ => im,
         };
-        let (w, h) = (im.width() as f64, im.height() as f64);
-        let (cx0, cy0) = ((x0 * w).round().max(0.0) as u32, (y0 * h).round().max(0.0) as u32);
-        let (cx1, cy1) = (((x1 * w).round() as u32).min(im.width()), ((y1 * h).round() as u32).min(im.height()));
-        let mut im = im.crop_imm(cx0, cy0, (cx1.saturating_sub(cx0)).max(1), (cy1.saturating_sub(cy0)).max(1));
-        let fit = spec.get("맞춤").and_then(|v| v.as_str()).unwrap_or("cover");
-        let (iw, ih) = (im.width() as f64, im.height() as f64);
-        let sc = if fit == "cover" { (tw as f64 / iw).max(th as f64 / ih) } else { (tw as f64 / iw).min(th as f64 / ih) }.min(1.0);
-        if sc < 1.0 {
-            let (nw, nh) = (((iw * sc).round() as u32).max(1), ((ih * sc).round() as u32).max(1));
+        let ((cx0, cy0), (cw, ch)) = cut_box(&c, im.width(), im.height());
+        let mut im = im.crop_imm(cx0, cy0, cw, ch);
+        if let Some((nw, nh)) = shrink_to(spec, im.width(), im.height(), tw, th) {
+            let sc = nw as f64 / im.width() as f64;
             if sc < 0.25 {
                 // 아주 크게 줄일 때: 먼저 빠르게 두 배 크기까지 줄이고 마지막만 곱게
                 im = im.thumbnail_exact(nw * 2, nh * 2);
@@ -232,14 +292,14 @@ impl Cropper {
             let mut data = std::io::Cursor::new(vec![]);
             im.write_to(&mut data, image::ImageFormat::Png).map_err(|e| e.to_string())?;
             let data = data.into_inner();
-            fs::write(&out, &data).map_err(|e| e.to_string())?;
-            return Ok((data, pw, ph));
+            lite::write_file(&out, |w| w.write_all(&data)).map_err(|e| e.to_string())?;
+            return Ok((lite::pic(&out)?, pw, ph));
         }
         let rgb = im.to_rgb8();
         let mut data = vec![];
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, if root.is_some() { 94 } else { 80 }).encode_image(&rgb).map_err(|e| e.to_string())?;
-        fs::write(&out, &data).map_err(|e| e.to_string())?;
-        Ok((data, pw, ph))
+        lite::write_file(&out, |w| w.write_all(&data)).map_err(|e| e.to_string())?;
+        Ok((lite::pic(&out)?, pw, ph))
     }
 }
 
@@ -366,7 +426,7 @@ fn budget_html(plan: &Value, projs: &Value, manifest: &Value) -> String {
             rows += &format!(r#"<tr class="cm"><td></td><td>{}</td><td></td><td class="n">{}</td><td>{}</td><td></td></tr>"#, if sec == "C" { "공통" } else { "마무리" }, names.len(), esc(&names.join(" → ")));
         }
     }
-    format!(r#"<table class="bd"><tr><th></th><th>프로젝트</th><th>선정이유</th><th>쪽</th><th>쪽 순서</th><th>자료소스에 있는 것 (자료 목록)</th></tr>{}<tr class="tot"><td></td><td>합계</td><td></td><td class="n">{}</td><td colspan="2">PAS 목표 15~30쪽 안</td></tr></table>"#,
+    format!(r#"<table class="bd"><tr><th></th><th>프로젝트</th><th>선정이유</th><th>페이지</th><th>페이지 순서</th><th>자료소스에 있는 것 (자료 목록)</th></tr>{}<tr class="tot"><td></td><td>합계</td><td></td><td class="n">{}</td><td colspan="2">PAS 목표 15~30페이지 안</td></tr></table>"#,
         rows, arr(&plan["쪽"]).len())
 }
 
@@ -380,13 +440,59 @@ pub fn read_json(p: &Path) -> Result<Value, String> {
     serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| format!("{}: {}", p.display(), e))
 }
 
+/// 시안 HTML(혼자 열리는 것) · 편집기 JSON · 점검 글을 모두 써 놓음 (명령줄)
 pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, tail: &str, poppler: Option<PathBuf>) -> Result<Out, String> {
+    let m = compose(src_root, work_dir, out_dir, plan_arg, tail, poppler, false)?;
+    m.write()?;
+    Ok(m.out)
+}
+/// 만든 시안: 그림 · 큰 도형 자리는 표만 있음 (lite.rs)
+pub struct Made { pub out: Out, html: String, ejson: String, log: String, pics: Vec<Pic>, mark: String, sig: String, nonce: String }
+impl Made {
+    /// 본체가 켠 화면에 보내는 HTML — 그림은 /img/ 에서 필요할 때, 큰 도형은 이름만
+    pub fn screen(&self) -> Result<String, String> {
+        let mut o = Vec::with_capacity(self.html.len() + self.pics.len() * 64);
+        // 손보기 프로그램도 글로 싣지 않고 파일로 받음 (브라우저가 받으면서 바로 준비함)
+        lite::fill_marks(&self.html, &self.mark, false, &mut o, |n, w| match (n, self.pic(n)) {
+            ("바탕지문", _) => w.write_all(self.sig.as_bytes()),
+            ("가벼운화면", _) => write!(w, "<script nonce=\"{}\">window.__pasLite=fetch('/pas.wasm?v={}');</script>", self.nonce, build_mark()),
+            (_, Some(p)) => write!(w, r#"src="/img/{}" loading="lazy" data-w="{}" data-h="{}""#, p.id, p.w, p.h),
+            _ => Ok(()),
+        }).map_err(|e| e.to_string())?;
+        String::from_utf8(o).map_err(|e| e.to_string())
+    }
+    /// 아직 자르지 않은 그림을 뒤에서 만듦 (두 갈래만 — 그동안 손보는 화면이 느려지지 않게)
+    pub fn make_pics(&self) {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|sc| for _ in 0..2 { sc.spawn(|| while let Some(p) = self.pics.get(next.fetch_add(1, std::sync::atomic::Ordering::SeqCst)) { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.make())); }); });
+    }
+    fn pic(&self, n: &str) -> Option<&Pic> { n.parse::<usize>().ok().and_then(|i| self.pics.get(i)) }
+    /// 혼자 열리는 파일들
+    pub fn write(&self) -> Result<(), String> {
+        let e = |e: std::io::Error| e.to_string();
+        lite::write_file(&self.out.html, |w| lite::fill_marks(&self.html, &self.mark, true, w, |n, w| match (n, self.pic(n)) {
+            ("프로그램", _) => w.write_all(base64::engine::general_purpose::STANDARD.encode(wasm()).as_bytes()),
+            (_, Some(p)) => { w.write_all(b"src=\"")?; lite::data_url(p, w)?; w.write_all(b"\"") }
+            _ => Ok(()),
+        })).map_err(e)?;
+        lite::write_file(&self.out.json, |w| lite::fill_marks(&self.ejson, &self.mark, false, w, |n, w| match self.pic(n) { Some(p) => lite::data_url(p, w), None => Ok(()) })).map_err(e)?;
+        fs::write(&self.out.txt, &self.log).map_err(e)
+    }
+}
+pub fn wasm() -> &'static [u8] {
+    static W: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    W.get_or_init(|| miniz_oxide::inflate::decompress_to_vec(SIAN_WASM_Z).expect("화면 프로그램 풀기"))
+}
+
+/// later = 자르지 않은 그림은 크기만 셈하고, 화면이 부를 때 만듦
+pub fn compose(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, tail: &str, poppler: Option<PathBuf>, later: bool) -> Result<Made, String> {
     let plan_path = if Path::new(plan_arg).is_absolute() || (Path::new(plan_arg).components().count() > 1 && Path::new(plan_arg).exists()) { PathBuf::from(plan_arg) } else { work_dir.join(plan_arg) };
     let plan_dir = plan_path.parent().map(|p| p.to_path_buf()).unwrap_or(PathBuf::from("."));
     let plan_name = plan_path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let mut plan = read_json(&plan_path)?;
     let doc_pages = if plan.get("PAS문서").is_some() { &plan["배치표"]["쪽"] } else { &plan["쪽"] };
     if !plan.is_object() || !doc_pages.is_array() { return Err("배치표에 「쪽」이 없습니다".into()); }
+    lite::collapse(&mut plan);
     let mut pas_log: Vec<String> = vec![];
     // v2.6.3: PAS 문서(.pas.json) — 편집을 배치표에 굳혀서 그대로 그림 (추가 그림은 문서 옆 그림\ 에서)
     if plan.get("PAS문서").is_some() {
@@ -396,7 +502,9 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
         pas_core::unbake::restore_views(&ed, &mut plan); // v2.6.20 굳힌 자르기 → 원본 + 보이는 범위
         pas_log.push(format!("  ▣ PAS 문서 {}판을 읽음 (편집을 배치표에 굳힘 · 추가 그림 {}장은 그림 폴더에서)", sv(&plan["PAS문서판"]), n));
     }
-    let manifest = read_json(&work_dir.join("자료목록.json"))?;
+    // 막 만든 폴더에는 자료목록이 아직 없음
+    let mf = work_dir.join("자료목록.json");
+    let manifest = if mf.exists() { read_json(&mf)? } else { json!({"프로젝트": []}) };
     let mut prep_log: Vec<String> = pas_log;
     // 시안 「저장하기」 파일: 편집상태(손보기 화면이 다시 열 때 쓰는 것)는 빼고,
     // 파일 안에 담아 온 추가 그림은 배치표 옆 추가그림\ 에 없을 때만 풀어 놓음 (있는 파일은 건드리지 않음)
@@ -422,9 +530,10 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
     let plan = plan;
     let cache = work_dir.join("크롭");
     fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
-    let cropper = Cropper { src: src_root.to_path_buf(), cache, poppler };
+    let cropper = Cropper { src: src_root.to_path_buf(), cache, poppler, later, done: Default::default() };
     let g = &plan["판"];
     let q = Geom::new(g);
+    crop_ahead(&cropper, &plan, &q, &plan_dir);
     let projs = &plan["프로젝트"];
     let mut roles: HashMap<String, Value> = HashMap::new();
     for r in arr(&plan["글자위계"]) { roles.insert(sv(&r["id"]), r.clone()); }
@@ -441,6 +550,8 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
     let preset_json = crate::preset_io::embed_json(work_dir, &mut prep_log);
     let mut report: Vec<String> = prep_log;
     let mut imgs_editor = Map::new();
+    let mut pics: Vec<Pic> = vec![];
+    let mark: String = { let mut r = [0u8; 16]; crate::inst::random(&mut r); r.iter().map(|b| format!("{:02x}", b)).collect() };
     let mut pages_editor = vec![];
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for k in ["그림", "자료있음", "준비필요", "글슬롯", "역할확인"] { counts.insert(k, 0); }
@@ -513,12 +624,9 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
                 }
                 // v2.6.20 보이는 범위를 화면이 자르는 칸: 확대한 만큼 촘촘하게 싣기
                 let (gw, gh) = match b.get("보기") { Some(v) => { let s = w_mm.max(h_mm) * f(&v["z"]).clamp(1.0, 20.0); (s, s) } None => (w_mm, h_mm) };
-                let got = match if added { cropper.raw(sp, gw, gh, &plan_dir) } else { None } {
-                    Some(r) => Ok(r),
-                    None => cropper.get(sp, gw, gh, if added { Some(&plan_dir) } else { None }).map(|(d, w, h)| { let k = if d.starts_with(b"\x89PNG") { "png" } else { "jpeg" }; (d, w, h, k) }),
-                };
+                let got = cropper.pick(sp, gw, gh, if added { Some(&plan_dir) } else { None }, true);
                 // v2.6.20 그림 하나를 못 읽어도 문서는 열고, 그 칸에 무엇이 없는지 보임
-                let (data, pw, ph, kind) = match got {
+                let (pic, pw, ph) = match got {
                     Ok(x) => x,
                     Err(e) => {
                         report.push(format!("  ! 「{}」 그림을 읽지 못함: {} — 칸을 비워 둠", label, e));
@@ -528,10 +636,11 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
                         continue;
                     }
                 };
-                let url = format!("data:image/{};base64,{}", kind, base64::engine::general_purpose::STANDARD.encode(&data));
+                let url = format!("⟦{}:{}⟧", mark, pics.len());
+                pics.push(pic);
                 let fit = sp.get("맞춤").and_then(|v| v.as_str()).filter(|v| ["cover", "contain", "fill", "none", "scale-down"].contains(v)).unwrap_or("cover").to_string();
                 let pos = sp.get("위치").and_then(|v| v.as_str()).filter(|v| plain(v)).unwrap_or("50% 50%").to_string();
-                inner += &format!(r#"<img class="fill" data-src="{}_{}" src="{}" style="object-fit:{};object-position:{}">"#, pi, bi, url, fit, pos);
+                inner += &format!(r#"<img class="fill" data-src="{}_{}" {} style="object-fit:{};object-position:{}">"#, pi, bi, url, fit, pos);
                 cls.push("hasimg".into());
                 has_img = true;
                 let (pwm, phm) = (pw as f64 / SRC_DPI * 25.4, ph as f64 / SRC_DPI * 25.4);
@@ -587,9 +696,10 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
                     let file = sv(&sp["파일"]);
                     if added && !join_rel(&plan_dir, &file).exists() { report.push(format!("  ! 「{}」 복합 칸 {}번 추가 그림 없음: {}", label, j + 1, file)); continue; }
                     let (pw_mm, ph_mm) = (w_mm * f(&pt["w"]).max(0.05), h_mm * f(&pt["h"]).max(0.05));
-                    match cropper.get(sp, pw_mm, ph_mm, if added { Some(&plan_dir) } else { None }) {
-                        Ok((data, _, _)) => {
-                            inner += &format!(r#"<img class="part0" data-src="{}_{}_{}" src="data:image/jpeg;base64,{}">"#, pi, bi, j, base64::engine::general_purpose::STANDARD.encode(&data));
+                    match cropper.pick(sp, pw_mm, ph_mm, if added { Some(&plan_dir) } else { None }, false) {
+                        Ok((pic, _, _)) => {
+                            inner += &format!(r#"<img class="part0" data-src="{}_{}_{}" ⟦{}:{}⟧>"#, pi, bi, j, mark, pics.len());
+                            pics.push(pic);
                             report.push(format!("  ● 복합 칸 「{}」 {}번 ← {}", label, j + 1, file.rsplit('/').next().unwrap_or("")));
                         }
                         Err(e) => report.push(format!("  ! 복합 칸 「{}」 {}번 그림 못 넣음: {}", label, j + 1, e)),
@@ -695,12 +805,16 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
     let nonce: String = rnd.iter().map(|b| format!("{:02x}", b)).collect();
     let tpl = tpl.replace("<script", &format!("<script nonce=\"{}\"", nonce)).replacen("<head>", &format!("<head>\n<meta name=\"pas-nonce\" content=\"{}\">", nonce), 1).replace("/*DARK*/", &dark);
     let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let light = serde_json::to_string(&plan).map_err(|e| e.to_string())?;
     // 틀 채우기는 한 번에: 문서 속 「{{배치표}}」 같은 글이 다시 바뀌지 않게
     let html_out = fill(&tpl, &[
         ("WASM_GLUE", SIAN_GLUE.to_string()),
-        ("WASM_B64", b64(SIAN_WASM)),
+        ("WASM_B64", format!("⟦{}:프로그램⟧", mark)),
+        ("바탕지문", format!("⟦{}:바탕지문⟧", mark)),
+        ("가벼운화면", format!("⟦{}:가벼운화면⟧", mark)),
         ("글꼴", b64(FONT_WOFF2)),
         ("HTML들여오기", HTML_IN.to_string()),
+        ("웹모드", WEB_MODE.to_string()),
         ("판가로", pyfmt(f(&g["w"]))), ("판세로", pyfmt(f(&g["h"]))),
         ("만든때", now.format("%Y-%m-%d %H:%M").to_string()),
         ("버전", SHOW_VER.to_string()),
@@ -709,13 +823,12 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
         ("탭", tabs),
         ("생성근거", why),
         ("쪽들", sheets.join("\n")),
-        ("배치표", script_json(&serde_json::to_string(&plan).map_err(|e| e.to_string())?)),
+        ("배치표", script_json(&light)),
         ("라이브러리", script_json(&newest_lib(work_dir, &plan_dir))),
         ("칸프리셋", script_json(&preset_json)),
         ("배치표이름", esc(&plan_name).replace('\\', "").replace(['\n', '\r'], " ")),
     ]);
     let hp = out_dir.join(format!("010_PAS-Project_배치시안{}.html", tail));
-    fs::write(&hp, html_out).map_err(|e| e.to_string())?;
     // 2) 편집기 v1.1 JSON
     let mut eprojs = Map::new();
     let cname = sv(&projs["C"]["이름"]);
@@ -731,8 +844,8 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
     let cur = pages_editor.first().map(|p| p["id"].clone()).unwrap_or(json!(""));
     let edoc = json!({"plan": g, "hdr": "A", "roles": roles_e, "projs": eprojs, "pages": pages_editor, "tpls": {}, "cur": cur});
     let jp = out_dir.join(format!("010_PAS-Project_편집기v1.1_불러오기{}.json", tail));
-    fs::write(&jp, serde_json::to_string(&json!({"version": "PAS 포트폴리오 레이아웃 편집기 v1.1 (P-002 배치조립으로 만듦)",
-        "saved": now.format("%Y-%m-%dT%H:%M:%S").to_string(), "doc": edoc, "imgs": imgs_editor})).unwrap()).map_err(|e| e.to_string())?;
+    let ejson = serde_json::to_string(&json!({"version": "PAS 포트폴리오 레이아웃 편집기 v1.1 (P-002 배치조립으로 만듦)",
+        "saved": now.format("%Y-%m-%dT%H:%M:%S").to_string(), "doc": edoc, "imgs": imgs_editor})).map_err(|e| e.to_string())?;
     // 3) 점검
     let tp = out_dir.join(format!("010_PAS-Project_배치점검{}.txt", tail));
     let mut lines = vec![
@@ -745,8 +858,8 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
         for l in log { lines.push(format!("  · {}", sv(l))); }
     }
     lines.extend(report);
-    fs::write(&tp, lines.join("\n") + "\n").map_err(|e| e.to_string())?;
-    Ok(Out { html: hp, json: jp, txt: tp, summary })
+    let sig = lite::screen_sig(&light).unwrap_or_default();
+    Ok(Made { out: Out { html: hp, json: jp, txt: tp, summary }, html: html_out, ejson, log: lines.join("\n") + "\n", pics, mark, sig, nonce })
 }
 
 /// <script> 안에 넣는 JSON: 「<」를 모두 \u003c 로 (글자 값은 그대로, 태그로 읽히지 않음)
@@ -852,6 +965,13 @@ pub fn plans(work: &Path, exp: &Path) -> Vec<PathBuf> {
     }
     let rest = all.iter().map(|x| x.2.clone()).filter(|p| Some(p) != first.as_ref()).collect::<Vec<_>>();
     first.into_iter().chain(rest).collect()
+}
+/// 이름에 적힌 저장 시각이 지금보다 하루 넘게 뒤이면 그 시각을 읽기 좋게 (하루까지는 다른 나라에서 저장한 것)
+pub fn ahead(p: &Path) -> Option<String> {
+    let t = name_time(&p.file_name()?.to_string_lossy());
+    let lim = (Local::now() + chrono::Duration::days(1)).format("%Y%m%d-%H%M%S").to_string();
+    if t.is_empty() || t <= lim { return None; }
+    Some(format!("{}년 {}월 {}일 {}:{}", t.get(..4)?, t.get(4..6)?.trim_start_matches('0'), t.get(6..8)?.trim_start_matches('0'), t.get(9..11)?, t.get(11..13)?))
 }
 /// 이름 끝의 `_YYYYMMDD-HHMMSS` (없으면 빈 글)
 fn name_time(name: &str) -> String {

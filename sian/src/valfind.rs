@@ -40,14 +40,14 @@ fn draw() {
     }).collect::<String>()).unwrap_or_default();
     l.set_inner_html(&h);
 }
-fn close() { if let Some(f) = q("#dkFind") { f.remove(); cline::focus(); } }
+pub fn close() { if let Some(f) = q("#dkFind") { f.remove(); cline::focus(); } }
 fn go(i: usize) {
     let t = val();
     let (_, n) = split(&t);
     let Some(d) = hits(&t).get(i).copied() else { return };
     if !n.is_empty() {
         let cur = with(|a| vals::common(a, d.id)).flatten().unwrap_or(0.0);
-        let Some(how) = vals::parse(&n, cur) else { toast(w::V_BAD); return };
+        let Some(how) = vals::parse_in(&n, cur, d.unit) else { toast(w::V_BAD); return };
         if let vals::How::To(Some(v)) = how { if v < d.lo || v > d.hi { toast(&w::num_lim(Some(d.lo), Some(d.hi))); } }
         if with(|a| vals::apply(a, d, how, false)).unwrap_or(0) > 0 { with(|a| edit::update_ftb(a)); }
         close(); return;
@@ -95,7 +95,6 @@ pub fn wire() {
         if closest(&e.target(), "[contenteditable=\"true\"]").is_some() { return; }
         e.prevent_default(); e.stop_propagation(); if !e.repeat() { open(); }
     });
-    hub::cap::<PointerEvent>("pointerdown", |e| if q("#dkFind").is_some() && closest(&e.target(), "#dkFind").is_none() { close(); });
 }
 #[cfg(test)]
 mod tests {

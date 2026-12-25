@@ -1,4 +1,4 @@
-//! 통합정보 인적사항 (D1) — 항목 추가 · 숨기기(「이 판에서 안 씀」으로 접힘) · 끌어서 순서 · 이름 바꾸기 · 값
+//! 통합정보 인적사항 (D1) — 항목 추가 · 숨기기(「이 문서에서 안 씀」으로 접힘) · 끌어서 순서 · 이름 바꾸기 · 값
 //! 통합정보.인적사항항목 = [{키, 이름, 숨김}] (없으면 배치표 「인적사항칸」에서 만듦) · 통합정보.인적사항 = {키: 값}
 use super::*;
 
@@ -20,7 +20,7 @@ pub fn item_raw(c: &Value) -> Result<String, String> {
                 else if pos.is_some() { Err(format!("「{}」 항목은 이미 있습니다", key)) }
                 else { a.push(json!({"키": key, "이름": if name.trim().is_empty() { key.clone() } else { name.clone() }, "숨김": false})); Ok(format!("인적사항 항목 「{}」을 더했습니다 — 글 안에 {{{}}}로 넣을 수 있습니다", key, key)) }
             }
-            "숨김" | "보임" => match pos { Some(i) => { a[i]["숨김"] = json!(what == "숨김"); Ok(if what == "숨김" { format!("「{}」을 「이 판에서 안 씀」으로 접었습니다", key) } else { format!("「{}」을 다시 씁니다", key) }) } None => Err(format!("「{}」 항목이 없습니다", key)) },
+            "숨김" | "보임" => match pos { Some(i) => { a[i]["숨김"] = json!(what == "숨김"); Ok(if what == "숨김" { format!("「{}」을 「이 문서에서 안 씀」으로 접었습니다", key) } else { format!("「{}」을 다시 씁니다", key) }) } None => Err(format!("「{}」 항목이 없습니다", key)) },
             "이름" => match pos { Some(i) => { a[i]["이름"] = json!(name); Ok(format!("「{}」 이름을 「{}」로 바꿨습니다", key, name)) } None => Err(format!("「{}」 항목이 없습니다", key)) },
             "빼기" => match pos { Some(i) => { a.remove(i); Ok(format!("「{}」 항목을 뺐습니다 (값은 남음)", key)) } None => Err(format!("「{}」 항목이 없습니다", key)) },
             "순서" => {
@@ -105,13 +105,13 @@ pub fn draw() {
         let tall = v.lines().count() > 1 || matches!(k, "프로필" | "그밖업무" | "도구" | "기타현상" | "기타실무" | "맺음말");
         format!(r#"<div class="pirow{}" data-pk="{}"><div class="pihd"><span class="piGrip" title="끌어서 순서 바꾸기">⠿</span><input class="piName" value="{}" title="항목 이름 (보이는 이름만 바뀜 · 키는 그대로)"><code title="글 안에 이렇게 쓰면 이 값이 들어감">{{{}}}</code><small>{}</small><button class="piHide" title="{}">{}</button></div><textarea class="pIn" data-k="{}" rows="{}">{}</textarea></div>"#,
             if hid { " hid" } else { "" }, esc(k), esc(n), esc(k), if cnt > 0 { format!("쓰는 곳 {}", cnt) } else { "아직 안 씀".into() },
-            if hid { "다시 이 판에 씀" } else { "이 판에서 안 씀 — 아래 「이 판에서 안 씀」으로 접힘 (값은 남음)" }, if hid { "다시 쓰기" } else { "숨기기" }, esc(k), if tall { 4 } else { 1 }, esc(&v))
+            if hid { "다시 이 문서에 씀" } else { "이 문서에서 안 씀 — 아래 「이 문서에서 안 씀」으로 접힘 (값은 남음)" }, if hid { "다시 쓰기" } else { "숨기기" }, esc(k), if tall { 4 } else { 1 }, esc(&v))
     };
-    let mut h = String::from(r#"<div class="mut" style="margin-bottom:8px">여기 적은 것은 표지 · 프로필 · 수행 범위 · 마무리 쪽의 해당 칸에 바로 들어갑니다. 어느 글에든 <code>{이름}</code>처럼 <b>{키}</b>를 넣으면(글을 고칠 때 「인적사항 넣기 ▾」) 그 자리에 값이 보이고, 여기서 값을 고치면 모든 쪽이 함께 바뀝니다. ⠿를 끌면 순서, 이름 칸에서 이름을 바꿉니다. 공개할 범위는 작가님이 정해 주세요.</div><div class="pilist">"#);
+    let mut h = String::from(r#"<div class="mut" style="margin-bottom:8px">여기 적은 것은 표지 · 프로필 · 수행 범위 · 마무리 페이지의 해당 칸에 바로 들어갑니다. 어느 글에든 <code>{이름}</code>처럼 <b>{키}</b>를 넣으면(글을 고칠 때 「인적사항 넣기 ▾」) 그 자리에 값이 보이고, 여기서 값을 고치면 모든 쪽이 함께 바뀝니다. ⠿를 끌면 순서, 이름 칸에서 이름을 바꿉니다. 공개할 범위는 작가님이 정해 주세요.</div><div class="pilist">"#);
     for (k, n, hid) in &its { if !hid { h += &row(k, n, false); } }
     h += "</div>";
     let nh = its.iter().filter(|x| x.2).count();
-    h += &format!(r#"<details class="pihid"{}><summary>이 판에서 안 씀 ({})</summary><div class="pilist2">"#, if nh > 0 && q("#personEd details.pihid[open]").is_some() { " open" } else { "" }, nh);
+    h += &format!(r#"<details class="pihid"{}><summary>이 문서에서 안 씀 ({})</summary><div class="pilist2">"#, if nh > 0 && q("#personEd details.pihid[open]").is_some() { " open" } else { "" }, nh);
     for (k, n, hid) in &its { if *hid { h += &row(k, n, true); } }
     if nh == 0 { h += r#"<div class="mut">없음 — 항목의 「숨기기」를 누르면 여기로 접힙니다.</div>"#; }
     h += "</div></details>";
