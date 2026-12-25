@@ -4,7 +4,7 @@
 //! 쓰는 법: PAS_포트폴리오.exe [--폴더 "C:\Dev\포트폴리오"] [--시안 <이미 만든 시안.html>]
 use std::path::PathBuf;
 
-pub const VERSION: &str = "PAS v2.6.25";
+pub const VERSION: &str = "PAS v2.6.26";
 
 /// 업데이터가 「PAS 화면 프로그램」인지 알아보는 표시 (src/upd.rs is_screen)
 static MARK: &str = "PAS-WEB-EXE:v1;";

@@ -39,11 +39,14 @@ mod win {
         fn IsIconic(w: P) -> i32;
         fn ShowWindow(w: P, n: i32) -> i32;
         fn SetForegroundWindow(w: P) -> i32;
+        fn GetForegroundWindow() -> P;
+        fn GetWindowRect(w: P, r: *mut [i32; 4]) -> i32;
     }
     #[link(name = "shell32")]
     extern "system" {
         fn Shell_NotifyIconW(m: u32, d: *mut Nid) -> i32;
         fn ExtractIconW(i: P, exe: *const u16, n: u32) -> P;
+        fn SHCreateItemFromParsingName(p: *const u16, ctx: P, iid: *const Guid, out: *mut P) -> i32;
         fn SHGetPathFromIDListW(id: P, out: *mut u16) -> i32;
         fn SHGetKnownFolderPath(id: *const Guid, flags: u32, token: P, out: *mut *mut u16) -> i32;
     }
@@ -159,6 +162,52 @@ mod win {
         unsafe fn text(&self, n: usize, v: &[u16]) -> i32 { let f: unsafe extern "system" fn(P, *const u16) -> i32 = std::mem::transmute(self.at(n)); f(self.0, v.as_ptr()) }
         unsafe fn query(&self, iid: &Guid) -> Option<Com> { let f: unsafe extern "system" fn(P, *const Guid, *mut P) -> i32 = std::mem::transmute(self.at(0)); let mut o = std::ptr::null_mut(); if f(self.0, iid, &mut o) >= 0 && !o.is_null() { Some(Com(o)) } else { None } }
     }
+    const FILE_OPEN: Guid = Guid(0xDC1C5A9C, 0xE88A, 0x4DDE, [0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7]);
+    const I_FILE_OPEN: Guid = Guid(0xD57C7288, 0xD4AD, 0x4768, [0xBE, 0x02, 0x9D, 0x96, 0x95, 0x32, 0xD9, 0x60]);
+    const I_ITEM: Guid = Guid(0x43826D1E, 0xE718, 0x42EE, [0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE]);
+    /// 윈도우 폴더 고르기 창. None = 취소
+    pub fn pick_dir(title: &str, at: &Path) -> Result<Option<PathBuf>, String> {
+        unsafe {
+            SetProcessDPIAware();
+            let init = CoInitializeEx(std::ptr::null_mut(), 2);
+            // 브라우저 창 뒤에 숨지 않게: 보이지 않는 「늘 위」 창을 주인으로 (브라우저 창을 주인으로 삼으면 창이 떠 있는 동안 브라우저가 굳음)
+            let mut r = [0i32; 4]; GetWindowRect(GetForegroundWindow(), &mut r);
+            let own = CreateWindowExW(0x8 | 0x80, w("STATIC").as_ptr(), w("PAS").as_ptr(), 0x8000_0000, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), GetModuleHandleW(std::ptr::null()), std::ptr::null_mut());
+            if !own.is_null() { ShowWindow(own, 5); SetForegroundWindow(own); }
+            let out = (|| {
+                let fail = |n: i32| format!("윈도우 폴더 창을 띄우지 못했습니다 ({:08X})", n);
+                let mut o = std::ptr::null_mut();
+                let c = CoCreateInstance(&FILE_OPEN, std::ptr::null_mut(), 1, &I_FILE_OPEN, &mut o);
+                if c < 0 || o.is_null() { return Err(fail(c)); }
+                let d = Com(o);
+                // IFileDialog: 3 Show · 9 SetOptions · 10 GetOptions · 12 SetFolder · 17 SetTitle · 18 SetOkButtonLabel · 20 GetResult
+                let get: unsafe extern "system" fn(P, *mut u32) -> i32 = std::mem::transmute(d.at(10));
+                let set: unsafe extern "system" fn(P, u32) -> i32 = std::mem::transmute(d.at(9));
+                let mut f = 0; get(d.0, &mut f);
+                let c = set(d.0, f | 0x20 | 0x40 | 0x800 | 0x8); // 폴더만 · 진짜 파일 자리만 · 있는 것만
+                if c < 0 { return Err(fail(c)); }
+                d.text(17, &w(title)); d.text(18, &w("이 폴더로"));
+                let mut it = std::ptr::null_mut();
+                if SHCreateItemFromParsingName(w(at.to_string_lossy().trim_start_matches(r"\\?\")).as_ptr(), std::ptr::null_mut(), &I_ITEM, &mut it) >= 0 && !it.is_null() { let it = Com(it); let sf: unsafe extern "system" fn(P, P) -> i32 = std::mem::transmute(d.at(12)); sf(d.0, it.0); }
+                let show: unsafe extern "system" fn(P, P) -> i32 = std::mem::transmute(d.at(3));
+                let c = show(d.0, own);
+                if c as u32 == 0x8007_04C7 { return Ok(None); }
+                if c < 0 { return Err(fail(c)); }
+                let res: unsafe extern "system" fn(P, *mut P) -> i32 = std::mem::transmute(d.at(20));
+                let mut it = std::ptr::null_mut(); let c = res(d.0, &mut it);
+                if c < 0 || it.is_null() { return Err(fail(c)); }
+                let it = Com(it);
+                let name: unsafe extern "system" fn(P, u32, *mut *mut u16) -> i32 = std::mem::transmute(it.at(5));
+                let mut s = std::ptr::null_mut(); let c = name(it.0, 0x8005_8000, &mut s);
+                if c < 0 || s.is_null() { return Err("이 자리는 폴더 길이 없어 쓸 수 없습니다. 내 컴퓨터의 폴더를 골라 주세요".into()); }
+                let p = from_w(s); CoTaskMemFree(s as P);
+                Ok(Some(p))
+            })();
+            if !own.is_null() { DestroyWindow(own); }
+            if init >= 0 { CoUninitialize(); }
+            out
+        }
+    }
     fn with_link<R>(f: impl FnOnce(&Com, &Com) -> Option<R>) -> Option<R> {
         unsafe {
             let init = CoInitializeEx(std::ptr::null_mut(), 2);
@@ -218,11 +267,13 @@ mod win {
     pub fn open_dir(d: &Path) -> std::io::Result<()> { super::note(&format!("[탐색기] {}", d.display())); if std::env::var_os("PAS_NO_BROWSER").is_some() { return Ok(()); } std::process::Command::new("xdg-open").arg(d).spawn().map(|_| ()) }
     pub fn hide_console() { super::note(&format!("[검은 창 숨김]")); }
     pub fn bring_front(_: &str) -> bool { false }
+    /// 시험: PAS_PICK_DIR 에 적힌 폴더를 고른 것으로 (없으면 취소)
+    pub fn pick_dir(title: &str, at: &Path) -> Result<Option<PathBuf>, String> { super::note(&format!("[폴더 창] {} ({})", title, at.display())); Ok(std::env::var_os("PAS_PICK_DIR").and_then(|f| std::fs::read_to_string(f).ok()).map(|t| PathBuf::from(t.trim())).filter(|p| !p.as_os_str().is_empty())) }
     pub fn folder(s: Spot) -> Option<PathBuf> { std::env::var_os("PAS_FAKE_LINKS").map(|p| PathBuf::from(p).join(if s == Spot::Desktop { "바탕화면" } else { "시작" })) }
     pub fn write_link(at: &Path, exe: &Path) -> bool { std::fs::write(at, exe.to_string_lossy().as_bytes()).is_ok() }
     pub fn read_link(at: &Path) -> Option<PathBuf> { std::fs::read_to_string(at).ok().map(PathBuf::from) }
 }
-pub use win::{bring_front, drop_console, hide_console, open_dir, reveal, say, Tray};
+pub use win::{bring_front, drop_console, hide_console, open_dir, pick_dir, reveal, say, Tray};
 
 /// 한 줄 알림. println! 은 적을 곳이 가득 차면 프로그램을 멈춤
 pub fn note(s: &str) { use std::io::Write; let _ = writeln!(std::io::stdout(), "{}", s); }

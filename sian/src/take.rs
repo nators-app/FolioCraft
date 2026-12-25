@@ -69,7 +69,8 @@ async fn bring(sp: &Value) -> Result<(String, bool), String> {
 pub async fn pics(it: &mut Item) -> Result<(), String> {
     for c in it.cmds.iter_mut() {
         if c["그림"].is_object() { let (id, new) = bring(&c["그림"]).await?; if new { it.pics.push(id.clone()); } c["그림"] = json!(id); }
-        for p in c.get_mut("자료").and_then(|d| d["칸"].as_array_mut()).into_iter().flatten() {
+        // get_mut 로만: d["칸"] 으로 찾으면 없는 열쇠가 「칸: null」로 생겨, 도형 · 표만 든 제안이 값 검사에서 떨어짐 (v2.6.26)
+        for p in c.get_mut("자료").and_then(|d| d.get_mut("칸")).and_then(|x| x.as_array_mut()).into_iter().flatten() {
             if !p["그림"].is_object() || p["src"].is_string() { continue; }
             let (id, new) = bring(&p["그림"]).await?;
             if new { it.pics.push(id.clone()); }

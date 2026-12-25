@@ -163,7 +163,7 @@ fn vals(c: &Value) -> Result<(), String> {
         "칸.그림" => file(&c["그림"]["파일"])?,
         "칸.자료" => if let Some(d) = c["자료"].as_object() {
             if let Some(t) = d.get("표") { table(t)?; }
-            if d.get("칸").map(|x| !x.as_array().map(|a| a.len() <= 200 && a.iter().all(|p| p.is_object())).unwrap_or(false)).unwrap_or(false) { return Err("「자료」의 「칸」은 조각 묶음 { } 의 목록(200개까지)입니다".into()); }
+            if d.get("칸").filter(|x| !x.is_null()).map(|x| !x.as_array().map(|a| a.len() <= 200 && a.iter().all(|p| p.is_object())).unwrap_or(false)).unwrap_or(false) { return Err("「자료」의 「칸」은 조각 묶음 { } 의 목록(200개까지)입니다".into()); }
             for p in d.get("칸").and_then(|x| x.as_array()).into_iter().flatten() { file(&p["그림"]["파일"])?; }
             if d.get("svg").map(|x| !x.is_string()).unwrap_or(false) { return Err("「svg」는 글이어야 합니다".into()); }
         },
@@ -276,6 +276,12 @@ mod tests {
         assert!(d.info()["프로젝트정보"]["01"]["설명"] == "x" && d.info()["프로젝트정보"].get("1").is_none());
     }
     /// 화면에서 건 잠금이 저장본을 다시 읽어도 남음 (17-02)
+    /// 도형 · 표만 든 자료: 「칸」이 없거나 비어(null) 있어도 됨 (v2.6.26 — 화면이 null을 만들어 제안이 모두 떨어졌음)
+    #[test]
+    fn shape_without_pieces_is_fine() {
+        for d in [json!({"종류": "도형", "vb": [0, 0, 9, 9], "svg": "<g/>"}), json!({"종류": "도형", "vb": [0, 0, 9, 9], "svg": "<g/>", "칸": null}), json!({"종류": "복합", "칸": []})] { vals(&json!({"명령": "칸.자료", "칸": "1_1", "자료": d})).unwrap(); }
+        assert!(vals(&json!({"명령": "칸.자료", "칸": "1_1", "자료": {"종류": "복합", "칸": "x"}})).is_err());
+    }
     #[test]
     fn lock_survives_reload() {
         let mut p = doc().plan().clone();

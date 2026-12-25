@@ -284,12 +284,13 @@ impl Hub {
     }
     /// 10초마다 두드림 + 2초마다 문서 파일이 바깥에서 바뀌었나 봄
     pub fn tick(self: &std::sync::Arc<Self>, exp: PathBuf) {
-        *lk(&self.exp) = exp.clone();
+        *lk(&self.exp) = exp;
         let h = self.clone();
         std::thread::spawn(move || { let (mut n, mut props) = (0u32, None); loop {
             std::thread::sleep(Duration::from_secs(2)); n += 1;
             if n % 45 == 0 { h.mend_links(); }
             // 새 제안이 오면 화면이 바로 다시 읽음 (30초 기다리지 않게)
+            let exp = lk(&h.exp).clone();
             let now = sig(&exp.join("제안"));
             if props.replace(now).map(|o| o != now).unwrap_or(false) { h.tell_all(&json!({"꼴": "제안옴"})); }
             let ws: Vec<(String, std::sync::Arc<Win>)> = lk(&h.wins).iter().map(|(k, w)| (k.clone(), w.clone())).collect();
@@ -307,6 +308,8 @@ impl Hub {
             }
         } });
     }
+    /// 문서 폴더가 바뀜
+    pub fn set_exp(&self, p: &std::path::Path) { *lk(&self.exp) = p.to_path_buf(); }
     /// 화면이 스스로 쓴 파일은 「바깥에서 바뀜」이 아님
     pub fn wrote(&self, p: &std::path::Path) { if let Some(s) = sig(p) { lk(&self.files).insert(p.to_path_buf(), s); } }
 }

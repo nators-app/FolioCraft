@@ -69,7 +69,7 @@ pub fn file_url(p: &Path) -> String {
     }
     o
 }
-fn frag(range: &str) -> String {
+pub fn frag(range: &str) -> String {
     let mut o = String::new();
     for b in range.bytes() { if b.is_ascii_alphanumeric() || b":-_.".contains(&b) { o.push(b as char); } else { o.push_str(&format!("%{:02X}", b)); } }
     o

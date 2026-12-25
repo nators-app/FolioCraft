@@ -51,7 +51,7 @@ file.save | 저장 | do save | Ctrl+S! | | save | | 저장 창 없이 바로 저
 file.saveas | 다른 이름으로 저장… | click #bSave | Ctrl+Shift+S! | | save | | 이름 · 폴더 · 자동 저장 정하기
 file.plan | 배치표 내보내기 | click #svExp | | | | | 손본 배치를 배치표 파일로
 file.check | 검사 | click #bChk | | | check | |
-file.export | 내보내기… | click #bOut | Ctrl+E! | | export | | PDF · PNG · JPG, 범위와 해상도를 고름
+file.export | 내보내기… | click #bOut | Ctrl+E! | | export | | PDF · PNG · JPG · 파워포인트 · 인디자인 · SVG, 범위와 해상도를 고름
 file.print | 인쇄용 PDF… | click #bPrint | Ctrl+P! | | print | | 글자가 살아 있는 PDF
 file.paper | 편집용지 설정… | do paper | Ctrl+Alt+P | | frame | | 용지 크기 · 가로 세로 · 여백 · 칸 간격
 file.set | 설정… | do setwin | Ctrl+,! | | | | 화면 · 저장 · 업데이트 · AI · 단축키

@@ -15,6 +15,7 @@ pub mod export;
 pub mod pdfcheck;
 pub mod firstpage; // 문서가 없는 폴더의 첫 화면
 pub mod pdfjob;
+pub mod interop; // v2.6.26 파워포인트 · 인디자인 · 일러스트레이터와 연결
 pub mod uiset; // v2.6.21 화면 설정
 pub mod hub; // v2.6.23 AI의 눈과 손 (화면과 AI를 잇는 곳)
 pub mod chat; // AI와 대화 (17번)

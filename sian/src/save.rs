@@ -98,6 +98,26 @@ pub fn doc_name(n: &str) -> String {
 }
 fn base_name(n: &str) -> String { let x = doc_name(n); x[..x.rfind('_').unwrap_or(x.len())].to_string() }
 fn set_dir_label(t: &str) { for id in ["#expDir", "#svDir"] { if let Some(e) = q(id) { e.set_text_content(Some(t)); } } }
+/// 지금 문서 폴더의 이름과 전체 길을 보임 (본체가 있을 때)
+pub async fn show_dir() {
+    let Some(v) = call("dirNow", &[]).await.ok().and_then(|v| v.as_string()).and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return };
+    set_dir_label(&format!("→ {}", sv(&v["이름"])));
+    if let Some(p) = q("#svPath") { p.set_inner_html(&format!("{}{}", esc(&sv(&v["길"])), if v["처음"] == json!(true) { "" } else { r#" <button class="sm" id="svBase">원래 폴더로</button>"# })); }
+}
+/// 윈도우 폴더 창으로 문서 폴더 바꾸기. 바꿨으면 참
+pub async fn pick_server(to: &str) -> bool {
+    thread_local! { static ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    if ON.with(|o| o.replace(true)) { toast("폴더 창이 이미 떠 있습니다. 다른 창 뒤에 있는지 봐 주세요"); return false; }
+    if to.is_empty() { toast("윈도우 폴더 창을 띄웁니다…"); }
+    let r = call("pickDir", &[to.into()]).await;
+    ON.with(|o| o.set(false));
+    show_dir().await;
+    match r {
+        Ok(v) if v.as_string().is_some() => { propose::poke(); toast(&format!("이제 「{}」 폴더에 저장하고, 불러오기 · AI 제안도 그 폴더에서 봅니다", v.as_string().unwrap_or_default())); true }
+        Ok(_) => { toast("폴더를 바꾸지 않았습니다"); false }
+        Err(e) => { toast(&format!("폴더를 바꾸지 못했습니다. {}", js_sys::Error::from(e).message().as_string().unwrap_or_default())); false }
+    }
+}
 /// 추가 그림 → 파일 조각 (그림/<파일>)
 pub async fn pic_files(files: &[(String, String)], arr: &Array) -> usize {
     let mut n = 0;
@@ -419,6 +439,7 @@ fn open_save() {
     if let Some(i) = q("#svAuto").and_then(|e| e.dyn_into::<HtmlInputElement>().ok()) { i.set_checked(auto_on()); }
     if let Some(e) = q("#svPrev") { e.set_text_content(Some(&format!("저장될 이름: {}", doc_name(&cur_doc_name())))); }
     if let Some(e) = q("#svLast") { e.set_text_content(Some(&ls().and_then(|s| s.get_item("pas-last-save").ok().flatten()).map(|v| { let mut it = v.split('|'); let n = it.next().unwrap_or("").to_string(); let t: f64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0.0); format!("마지막 저장: {} ({})", n, hm(t)) }).unwrap_or("아직 저장 안 함".into()))); }
+    if pg::server() { spawn_local(show_dir()); }
     cls(&p, "on", true);
 }
 async fn draw_load() {
@@ -472,6 +493,7 @@ pub fn wire() {
 <div class="row"><span>문서 이름</span><input id="svName" placeholder="포트폴리오"></div>
 <div class="mut" id="svPrev"></div>
 <div class="row"><span>폴더</span><b id="svDir">· 처음 저장할 때 고름</b><button id="svPick" class="sm">폴더 바꾸기</button></div>
+<div class="mut" id="svPath"></div>
 <div class="mut">PAS 문서(<b>.folc</b>) 하나에 손본 것 · 통합정보(페이지 배분 · 인적사항 · 묶음 빼기) · 내 견본 · 기록이 들어가고, 추가 그림은 같은 폴더 <b>그림</b> 폴더에 파일로 저장됩니다. 다른 시안 · 다른 PC에서 「불러오기」로 그대로 엽니다. 저장할 때마다 새 이름(덮어쓰지 않음).</div>
 <div class="arow">AUTOROW</div>
 <div class="mut" id="svLast"></div><div class="mut" id="autoNote"></div>
@@ -508,6 +530,7 @@ pub fn wire() {
     if let Some(b) = q("#svExp") { listen::<MouseEvent>(&b, "click", None, |_| spawn_local(do_export())); }
     let pick = |then_list: bool| {
         spawn_local(async move {
+            if pg::server() { if pick_server("").await && then_list { draw_dir_docs(true).await; } return; }
             match call("pickDir", &[]).await {
                 Ok(v) if v.as_string().as_deref() == Some("blocked") => { set_dir_label("· 폴더 다시 고르기"); toast("「자료소스」는 원본 폴더라 고를 수 없습니다"); }
                 Ok(v) if v.as_string().is_some() => { let n = v.as_string().unwrap(); set_dir_label(&format!("→ {}", n)); toast(&format!("이제 「{}」 폴더를 씁니다", n)); if then_list { draw_dir_docs(true).await; } }
@@ -517,6 +540,7 @@ pub fn wire() {
         });
     };
     if let Some(b) = q("#svPick") { listen::<MouseEvent>(&b, "click", None, move |_| pick(false)); }
+    if let Some(p) = q("#svPath") { listen::<MouseEvent>(&p, "click", None, |e| if closest(&e.target(), "#svBase").is_some() { spawn_local(async { pick_server("처음").await; }); }); }
     if let Some(b) = q("#ldDir") { listen::<MouseEvent>(&b, "click", None, move |_| pick(true)); }
     if let Some(i) = q("#savePop .arow") {
         listen::<web_sys::Event>(&i, "change", None, |e| { auto_change(&e); });

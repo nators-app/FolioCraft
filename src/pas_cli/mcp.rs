@@ -261,7 +261,7 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
             let want = m["params"]["protocolVersion"].as_str().unwrap_or(PROTO);
             let ver = if crate::gate::OLDS.contains(&want) { want } else { PROTO };
             Ok(json!({"protocolVersion": ver, "capabilities": {"tools": {"listChanged": false}},
-                "serverInfo": {"name": "pas", "title": "PAS 포트폴리오", "version": "2.6.25"},
+                "serverInfo": {"name": "pas", "title": "PAS 포트폴리오", "version": "2.6.26"},
                 "instructions": format!("PAS 포트폴리오 문서(.folc · 예전 .pas.json)를 읽고 고치는 도구입니다. 작가님이 「도장 봐 줘」 「검수해 줘」 하면 list_stamps 로 도장(부탁)을 먼저 읽습니다. 고치기 전에 recall 로 작가님이 남긴 기억(결정 · 사실)을 먼저 봅니다. 순서: open_doc(요약) → get_page / preview_page(그림) → apply_commands(기본은 제안: 문서를 바꾸지 않고 제안 파일만, 작가님이 받기) → check → export_pdf. 칸 이름 「3_2」의 3은 0부터 센 쪽. 작가님은 개발자가 아니므로 설명은 쉬운 한국어로.{}", PDF_NOTE)}))
         }
         "ping" => Ok(json!({})),
