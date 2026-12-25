@@ -14,10 +14,11 @@
 
 - **Une mise en page qui reste nette.** Les cellules s’alignent sur la grille quand vous les déplacez. Pour placer un élément librement, réduisez l’aimantation ou désactivez-la.
 - **Images, plans, textes et tableaux** sur une même page, avec vos propres styles de cellule et préréglages de couleurs.
-- **Une ligne de commande dans l’éditeur**, comme en CAO : sélectionnez une cellule, puis tapez `M` et Entrée pour la déplacer, ou `CO` et Entrée pour la copier. Les raccourcis se modifient dans un fichier texte.
-- **Export PDF** avec, par défaut, du vrai texte dans lequel on peut faire une recherche. Exportez une page, un projet ou tout le portfolio.
+- **Une ligne de commande dans l’éditeur**, comme en CAO : sélectionnez une cellule, puis tapez `M` et Entrée pour la déplacer, ou `C` et Entrée pour la copier. Quatre modes de copie sont proposés : simple, au même endroit, à intervalles réguliers ou depuis un point de base. Les raccourcis se modifient dans un fichier texte.
+- **Export PDF** avec, par défaut, du vrai texte dans lequel on peut faire une recherche. L’éditeur crée lui-même le PDF, polices incorporées, sans passer par l’impression du navigateur. La fenêtre de sortie suit la page en cours d’édition et peut ajouter des traits de coupe ou réunir plusieurs pages sur une feuille. Cette fonction est nouvelle et n’a pas encore été vérifiée sur un PC Windows. Exportez une page, un projet ou tout le portfolio.
 - **Export PowerPoint, InDesign et SVG** (`.pptx`, `.idml`, `.svg`). Les textes y restent modifiables et, dans les fichiers PowerPoint et InDesign, les tableaux restent de vrais tableaux. Les fichiers n’ont été vérifiés pour l’instant que dans LibreOffice et Scribus, pas encore dans PowerPoint, InDesign ou Illustrator. L’import de ces formats n’est pas encore possible.
 - **Des mises en page à partir d’une image.** Ajoutez l’image d’une page qui vous plaît : FolioCraft la découpe en cellules que vous pouvez ajuster, placer ou enregistrer comme préréglage.
+- **Un thème à vous.** Donnez à chaque panneau sa couleur, sa luminosité et son motif. Seul l’éditeur change, jamais vos pages ni vos PDF.
 - **Vos fichiers restent sur votre ordinateur.** L’éditeur s’ouvre dans le navigateur, mais il ne fonctionne que sur votre propre machine (127.0.0.1). Pas de compte, pas d’envoi de fichiers. La seule exception est la discussion avec l’IA présentée plus bas, qui est facultative et reste désactivée tant que vous ne l’avez pas configurée.
 
 ## Travailler avec l’IA
@@ -64,6 +65,8 @@ cd examples/sample-portfolio
 ../../target/release/pas export "10_배치표 내보내기/sample.pas.json" --pdf sample.pdf
 ```
 
+Cette commande utilise encore Chrome, Edge ou Chromium en arrière-plan pour créer le PDF.
+
 Le programme est surtout utilisé sous Windows. Les étapes ci-dessus ont aussi été vérifiées sous Linux. Il n’a pas encore été testé sous macOS.
 
 Pour alléger le fichier de l’éditeur, installez `binaryen` avec npm et lancez `WASM_OPT=/path/to/wasm-opt ./build_wasm.sh` à la place de la ligne `NOOPT=1`.
@@ -78,4 +81,4 @@ Le [guide d’utilisation](v9/사용법.md) est en coréen. Questions, signaleme
 
 [Apache License 2.0](LICENSE). Vous pouvez utiliser, modifier, partager et vendre ce logiciel. Si vous le distribuez, joignez la licence, conservez les mentions de droit d’auteur et l’attribution figurant dans [NOTICE](NOTICE), et indiquez les fichiers que vous avez modifiés. Ceci est un résumé ; seul le texte de LICENSE fait foi. La licence n’accorde aucun droit sur le nom FolioCraft, sauf pour indiquer l’origine du logiciel.
 
-La police Pretendard fournie est sous [SIL Open Font License 1.1](v9/글꼴/LICENSE-Pretendard.txt). Les bibliothèques Rust téléchargées à la compilation conservent leurs propres licences.
+La police Pretendard fournie est sous [SIL Open Font License 1.1](v9/글꼴/LICENSE-Pretendard.txt). Le moteur de recherche intégré, cartea-find, est sous [licence MIT](cartea/LICENSE). Les bibliothèques Rust téléchargées à la compilation conservent leurs propres licences.

@@ -14,10 +14,11 @@
 
 - **Rasterlayout, das ordentlich bleibt.** Zellen rasten beim Ziehen am Seitenraster ein. Wer etwas frei platzieren möchte, schwächt das Einrasten ab oder schaltet es aus.
 - **Bilder, Zeichnungen, Texte und Tabellen** auf einer Seite, mit eigenen Zellstilen und Farbvorgaben.
-- **Eine Befehlszeile im Editor**, wie in CAD: Zelle auswählen, dann `M` und Enter zum Verschieben oder `CO` und Enter zum Kopieren. Die Kürzel lassen sich in einer Textdatei ändern.
-- **PDF-Export**, standardmäßig mit echtem, durchsuchbarem Text. Exportieren Sie eine Seite, ein Projekt oder das ganze Portfolio.
+- **Eine Befehlszeile im Editor**, wie in CAD: Zelle auswählen, dann `M` und Enter zum Verschieben oder `C` und Enter zum Kopieren. Dabei gibt es vier Arten: einfach, an derselben Stelle, in gleichen Abständen oder von einem Basispunkt aus. Die Kürzel lassen sich in einer Textdatei ändern.
+- **PDF-Export**, standardmäßig mit echtem, durchsuchbarem Text. Der Editor schreibt das PDF selbst, mit eingebetteten Schriften und ohne Umweg über den Druck im Browser. Das Ausgabefenster richtet sich nach der Seite, die Sie bearbeiten, und kann Schnittmarken setzen oder mehrere Seiten auf ein Blatt bringen. Diese Funktion ist neu und auf einem Windows-PC noch nicht geprüft. Exportieren Sie eine Seite, ein Projekt oder das ganze Portfolio.
 - **Export für PowerPoint, InDesign und SVG** (`.pptx`, `.idml`, `.svg`). Texte bleiben dort bearbeitbar, und in PowerPoint- und InDesign-Dateien bleiben Tabellen echte Tabellen. Geprüft wurden die Dateien bisher nur in LibreOffice und Scribus, noch nicht in PowerPoint, InDesign oder Illustrator. Ein Import dieser Formate ist noch nicht möglich.
 - **Layouts aus einem Bild.** Fügen Sie das Bild einer Seite ein, die Ihnen gefällt, und FolioCraft teilt es in Zellen auf. Diese können Sie anpassen, platzieren oder als Vorlage speichern.
+- **Ein eigenes Farbschema.** Geben Sie jedem Bedienfeld eine eigene Farbe, Helligkeit und Musterung. Das ändert nur den Editor, nicht Ihre Seiten oder PDFs.
 - **Ihre Dateien bleiben auf Ihrem Rechner.** Der Editor öffnet sich im Browser, läuft aber nur auf Ihrem eigenen Rechner (127.0.0.1). Es gibt kein Konto und keinen Upload. Die einzige Ausnahme ist der optionale KI-Chat weiter unten. Er bleibt ausgeschaltet, bis Sie ihn einrichten.
 
 ## Arbeiten mit KI
@@ -64,6 +65,8 @@ cd examples/sample-portfolio
 ../../target/release/pas export "10_배치표 내보내기/sample.pas.json" --pdf sample.pdf
 ```
 
+Dieser Befehl nutzt für das PDF im Hintergrund weiterhin Chrome, Edge oder Chromium.
+
 Genutzt wird das Programm hauptsächlich unter Windows. Die Schritte oben wurden auch unter Linux geprüft. Unter macOS ist es noch nicht getestet.
 
 Für eine kleinere Editor-Datei installieren Sie `binaryen` über npm und führen statt der Zeile mit `NOOPT=1` den Befehl `WASM_OPT=/path/to/wasm-opt ./build_wasm.sh` aus.
@@ -78,4 +81,4 @@ Das [Benutzerhandbuch](v9/사용법.md) ist auf Koreanisch. Fragen, Fehlerberich
 
 [Apache License 2.0](LICENSE). Sie dürfen das Programm nutzen, ändern, weitergeben und verkaufen. Wenn Sie es weitergeben, legen Sie die Lizenz bei, behalten Sie die Urheberrechtshinweise und die Herkunftsangabe in [NOTICE](NOTICE) bei und geben Sie an, welche Dateien Sie geändert haben. Dies ist eine Zusammenfassung, maßgeblich ist der Text in LICENSE. Rechte am Namen FolioCraft sind nicht enthalten, außer um die Herkunft der Software anzugeben.
 
-Die mitgelieferte Schrift Pretendard steht unter der [SIL Open Font License 1.1](v9/글꼴/LICENSE-Pretendard.txt). Rust-Bibliotheken, die beim Bauen heruntergeladen werden, behalten ihre eigenen Lizenzen.
+Die mitgelieferte Schrift Pretendard steht unter der [SIL Open Font License 1.1](v9/글꼴/LICENSE-Pretendard.txt). Die eingebaute Suche cartea-find steht unter der [MIT-Lizenz](cartea/LICENSE). Rust-Bibliotheken, die beim Bauen heruntergeladen werden, behalten ihre eigenen Lizenzen.
