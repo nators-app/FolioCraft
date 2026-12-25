@@ -2,7 +2,7 @@
 name = "pas_sian"
 version = "9.0.0"
 edition = "2021"
-license-file = "../LICENSE"
+license = "Apache-2.0"
 publish = false
 description = "PAS 포트폴리오 배치 시안 — 손보기 화면 (Rust → WASM)"
 

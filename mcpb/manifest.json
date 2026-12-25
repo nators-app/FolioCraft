@@ -40,6 +40,6 @@
     { "name": "open_screen", "description": "편집 화면(웹) 켜기" }
   ],
   "keywords": ["portfolio", "layout", "pdf"],
-  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "license": "Apache-2.0",
   "compatibility": { "claude_desktop": ">=0.10.0", "platforms": ["win32"] }
 }

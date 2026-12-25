@@ -8,19 +8,15 @@ A layout editor for portfolio documents. Arrange pages cell by cell, edit them, 
 
 ## License
 
-Source-available, **not open source**: [PolyForm Strict License 1.0.0](LICENSE).
+Open source under the [Apache License 2.0](LICENSE). You may use, change, redistribute and sell it. If you distribute it, changed or not, you must:
 
-| | |
-|---|---|
-| Research, study, personal noncommercial use | Allowed |
-| Use by schools, nonprofits, public institutions | Allowed |
-| Commercial use | Not allowed |
-| Selling or redistributing it, changed or not | Not allowed |
-| Making modified versions | Not allowed |
+- include a copy of the license,
+- keep the copyright notices and the attribution in [NOTICE](NOTICE),
+- state which files you changed.
 
-This table is a summary; the LICENSE text governs. For anything else, including commercial licensing, ask the copyright holder by opening an issue. Outside code contributions are not accepted for now.
+This is a summary; the LICENSE text governs. The license does not grant rights to the FolioCraft or 포폴쿠키 names beyond describing where the software came from.
 
-The bundled Pretendard font is not covered by this license. It is under the SIL Open Font License 1.1 ([text](v9/글꼴/LICENSE-Pretendard.txt)). Rust libraries downloaded at build time keep their own licenses.
+The bundled Pretendard font is under the SIL Open Font License 1.1 ([text](v9/글꼴/LICENSE-Pretendard.txt)). Rust libraries downloaded at build time keep their own licenses.
 
 ## Build
 
@@ -42,4 +38,4 @@ cargo test -p pas_core
 
 **포폴쿠키**는 포트폴리오 문서를 칸 단위로 짜고, 고치고, 인쇄용 PDF로 뽑는 편집 도구입니다. 해외 이름은 FolioCraft이고, 프로그램 안에는 아직 옛 이름 PAS로 나옵니다.
 
-**라이선스:** [PolyForm Strict 1.0.0](LICENSE). 연구 · 공부 · 개인의 비상업 사용과 학교 · 비영리 단체 · 공공기관의 사용은 됩니다. 상업적 이용, 판매, 다시 나눠 주기, 고친 버전 만들기는 되지 않습니다. 정확한 조건은 LICENSE 원문을 따르며, 그 밖의 사용은 이슈로 저작권자에게 문의해 주세요.
+**라이선스:** [Apache License 2.0](LICENSE). 누구나 쓰고, 고치고, 다시 나눠 주고, 판매할 수 있습니다. 나눠 줄 때는 라이선스 사본을 함께 넣고, 저작권 표시와 [NOTICE](NOTICE)의 출처를 남기고, 고친 파일에는 고쳤다고 적어야 합니다. 정확한 조건은 LICENSE 원문을 따릅니다.
