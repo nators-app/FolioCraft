@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>인쇄 모드 시험</title>
+<style>
+@page { size: 297mm 210mm; margin: 0 }
+html, body { margin: 0; padding: 0; background: #fff }
+.sheet { width: 297mm; height: 210mm; position: relative; overflow: hidden; break-after: page; font-family: sans-serif }
+.sheet:last-child { break-after: auto }
+.b { position: absolute; left: 20mm; top: 30mm; width: 120mm; height: 80mm; background: #2B6F7A }
+.t { position: absolute; left: 160mm; top: 40mm; font-size: 28pt; color: #1B272B }
+.hide { display: none }
+</style></head>
+<body>
+<div class="sheet" data-p="0"><div class="b"></div><div class="t">첫째 쪽 1</div></div>
+<div class="sheet" data-p="1"><div class="b" style="background:#A0522D;left:150mm"></div><div class="t" style="left:20mm">둘째 쪽 2</div></div>
+<script>
+// 시험용 인쇄 모드: #print=all | page:<n> (1부터) → 그 쪽만, 다 그리면 제목에 [준비됨]
+const m = location.hash.match(/print=([^&]+)/);
+if (m) {
+  const r = decodeURIComponent(m[1]);
+  const pg = r.startsWith('page:') ? parseInt(r.slice(5)) : 0;
+  document.querySelectorAll('.sheet').forEach((s, i) => { if (pg && i + 1 !== pg) s.classList.add('hide'); });
+  setTimeout(() => { window.__printReady = true; document.title += ' [준비됨]'; }, 300);
+}
+</script>
+</body></html>

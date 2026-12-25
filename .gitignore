@@ -1,0 +1,38 @@
+# 빌드 결과
+target/
+sian/target/
+sian/pkg/
+undefined/
+node_modules/
+*.exe
+*.mcpb
+*.zip
+*.pdb
+
+# 비밀값 · 개인 설정
+.env
+.env.*
+*.key
+*.pem
+*열쇠*
+*secret*
+설정.json
+화면설정.json
+
+# 작품 자료 · 문서 (이 저장소에는 프로그램만 둡니다)
+자료소스/
+_작가공방/
+0[1-9]_*/
+10_*/
+90_*/
+칸프리셋/
+_Old/
+_Update/
+_System/
+*.pas.json
+*.pdf
+*.dwg
+*.psd
+*.xls
+*.xlsx
+tests/local/

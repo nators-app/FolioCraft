@@ -1,0 +1,34 @@
+[package]
+name = "pas_sian"
+version = "9.0.0"
+edition = "2021"
+license-file = "../LICENSE"
+publish = false
+description = "PAS 포트폴리오 배치 시안 — 손보기 화면 (Rust → WASM)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.100"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+calamine = { version = "0.30", default-features = false }
+pas_core = { path = "../core" }
+
+[dependencies.web-sys]
+version = "0.3"
+features = ["Window","Document","Element","HtmlElement","HtmlImageElement","HtmlInputElement","CssStyleDeclaration","DomRect",
+ "PointerEvent","MouseEvent", "MouseEventInit","WheelEvent","KeyboardEvent","DragEvent","DataTransfer","FileList","File","Blob","Storage","NodeList",
+ "Node","Event","EventTarget","DomTokenList","AddEventListenerOptions","Url","HtmlAnchorElement","ScrollIntoViewOptions",
+ "ScrollBehavior","ScrollLogicalPosition","FocusEvent","DomStringMap","Performance","Selection","HtmlSelectElement","HtmlTextAreaElement",
+ "HtmlCanvasElement","CanvasRenderingContext2d","ImageData","XmlSerializer","BlobPropertyBag","ClipboardEvent","Navigator","Range","HtmlDocument",
+ "MutationObserver","MutationObserverInit","MutationRecord","Text","EventInit","Location","DomParser","SupportedType","HtmlTableCellElement","MediaQueryList","StorageEvent","KeyboardEventInit","FocusOptions"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+
+[workspace]

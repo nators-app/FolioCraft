@@ -1,0 +1,79 @@
+//! v2.6.20 화면의 「인쇄용 PDF」 — 화면이 넘긴 문서(HTML 한 덩어리)를 화면 없는 브라우저로 PDF 파일로 만들어 내보내기 폴더에 둠. 한 번에 하나만.
+use crate::cdp::{with_ctl, Ctl, STOPPED};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+static NOW: Mutex<Option<Arc<Ctl>>> = Mutex::new(None);
+struct Turn;
+impl Drop for Turn { fn drop(&mut self) { if let Ok(mut g) = NOW.lock() { *g = None; } } }
+struct Tmp(PathBuf);
+impl Drop for Tmp { fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); } }
+
+pub fn now() -> String { NOW.lock().ok().and_then(|g| g.as_ref().map(|c| c.now())).unwrap_or_default() }
+pub fn stop() { if let Ok(g) = NOW.lock() { if let Some(c) = g.as_ref() { c.cancel(); } } }
+
+fn clean(n: &str) -> String {
+    let s: String = n.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).take(80).collect();
+    let s = s.trim().trim_matches('.').trim().to_string();
+    if s.is_empty() { "포트폴리오".into() } else { s }
+}
+
+/// exp = 내보내기 폴더, dir = 화면에 보이는 그 이름
+pub fn make(exp: &Path, dir: &str, name: &str, mm: (f64, f64), html: &[u8]) -> Result<Value, (u16, String)> {
+    let e5 = |e: String| (500u16, e);
+    if html.len() < 100 { return Err((400, "내보낼 페이지가 없습니다".into())); }
+    let c = Arc::new(Ctl::default());
+    {
+        let mut g = NOW.lock().map_err(|_| e5("PDF 만들기를 시작하지 못했습니다".into()))?;
+        if g.is_some() { return Err((409, "다른 PDF를 만드는 중입니다. 끝난 뒤 다시 눌러 주세요".into())); }
+        *g = Some(c.clone());
+    }
+    let _turn = Turn;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let tmp = Tmp(std::env::temp_dir().join(format!("pas_pdf_{}_{}.html", std::process::id(), stamp)));
+    std::fs::write(&tmp.0, html).map_err(|e| e5(format!("임시 파일을 쓰지 못했습니다 ({})", e)))?;
+    let mut sub = format!("출력_{}", stamp);
+    for i in 2.. { if !exp.join(&sub).exists() { break; } sub = format!("출력_{}_{}", stamp, i); }
+    let file = format!("{}.pdf", clean(name));
+    let folder = exp.join(&sub);
+    let job = crate::export::Job { html: tmp.0.clone(), range: "all".into(), pdf: Some(folder.join(&file)), png: None, engine: "auto".into(), compare: true, dpi: 96.0, jpg: false,
+        pages: None, sheet_mm: mm, wait_ms: 60_000 };
+    let r = with_ctl(c.clone(), || crate::export::export(&job)).and_then(|r| if r["인쇄모드"].as_bool() == Some(true) { Ok(r) } else { Err("페이지를 다 그리지 못했습니다".into()) });
+    let r = match r {
+        Ok(r) => r,
+        // 취소 · 실패면 반쪽 파일을 남기지 않음 (방금 만든 폴더의 그 파일만)
+        Err(e) => {
+            let _ = std::fs::remove_file(folder.join(&file)); let _ = std::fs::remove_dir(&folder);
+            if c.stopped() { return Err((499, STOPPED.into())); }
+            println!("인쇄용 PDF를 만들지 못했습니다: {}", e); // 자세한 까닭은 검은 창에만
+            return Err(e5(if e.contains("찾지 못했습니다") { "Edge나 Chrome을 찾지 못했습니다".into() } else if e.starts_with("페이지를") { e } else { "브라우저가 PDF로 바꾸지 못했습니다".into() }));
+        }
+    };
+    let size = std::fs::metadata(folder.join(&file)).map(|m| m.len()).unwrap_or(0);
+    let done = r["쪽비교"].as_array().map(|a| !a.is_empty() && a.iter().all(|x| x["다른비율"].is_number())).unwrap_or(false);
+    println!("인쇄용 PDF를 저장했습니다: {}", folder.join(&file).display());
+    Ok(json!({"파일": format!("{}/{}", sub, file), "보임": format!("{}\\{}\\{}", dir, sub, file), "쪽수": r["쪽수"], "크기": size, "쪽비교": r["쪽비교"], "확인필요": r["확인필요"], "비교함": done, "알림": r["알림"]}))
+}
+
+/// 만든 PDF(또는 그 폴더)를 PC의 기본 프로그램으로 엶
+pub fn open(p: &Path, folder: bool) -> std::io::Result<()> {
+    let mut c;
+    if cfg!(windows) {
+        c = std::process::Command::new("explorer.exe");
+        c.arg(if folder { p.parent().unwrap_or(p) } else { p });
+    } else {
+        c = std::process::Command::new("xdg-open");
+        c.arg(if folder { p.parent().unwrap_or(p) } else { p });
+    }
+    c.spawn().map(|_| ())
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn file_name_is_safe() {
+        assert_eq!(super::clean("a/b:c"), "a_b_c");
+        assert_eq!(super::clean(" .. "), "포트폴리오");
+        assert_eq!(super::clean("내 문서"), "내 문서");
+    }
+}

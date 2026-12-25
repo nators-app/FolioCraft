@@ -1,0 +1,110 @@
+//! v2.6.18 하던 작업 이어서 — 작가 12-25: 「업데이트 전에 자동저장 돌리고 업데이트가 끝나면 자동저장한걸 불러오는 기능」
+//! 화면을 새로 만들면(새 버전 · 다시 켜기) 브라우저 보관 이름이 달라져 저장하지 않은 작업이 화면에서 사라지던 것을 고침
+//! - 새 버전으로 바꾼 뒤 처음 켜짐: 바꾸기 바로 앞의 자동 저장을 저절로 불러옴
+//! - 그냥 다시 켰는데 자동 저장이 마지막 저장보다 새것: 「이어서 하기」를 물어봄
+use super::*;
+use super::words as w;
+
+thread_local! { static HAD: std::cell::Cell<bool> = const { std::cell::Cell::new(true) }; }
+const POS: &str = "pas-pos";
+const SKIP: &str = "pas-resume-skip";
+
+fn ls() -> Option<web_sys::Storage> { win().local_storage().ok().flatten() }
+/// 시작할 때: 이 화면에 이미 보관된 작업이 있나 (있으면 그대로 씀). 남은 보관 정리는 keep.js
+pub fn note(key: &str) { HAD.with(|h| h.set(ls().and_then(|s| s.get_item(key).ok().flatten()).is_some() && !keep::missed())); }
+
+/// 창을 다시 불러오기 직전: 보던 페이지와 자리
+pub fn keep_pos() {
+    let _ = with(|a| {
+        let Some(sh) = sheet_of(a.cur) else { return };
+        let v = json!({"p": a.cur, "y": sh.get_bounding_client_rect().top(), "t": now_ms()});
+        if let Ok(Some(s)) = win().session_storage() { let _ = s.set_item(POS, &v.to_string()); }
+    });
+}
+fn go_pos() {
+    let Ok(Some(s)) = win().session_storage() else { return };
+    let Some(v) = s.get_item(POS).ok().flatten().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return };
+    let _ = s.remove_item(POS);
+    if now_ms() - fv(&v["t"]) > 300_000.0 { return; }
+    let p = v["p"].as_u64().unwrap_or(0) as usize;
+    let Some(sh) = sheet_of(p) else { return };
+    if he(&sh).offset_parent().is_none() { return; }
+    let Some(b) = view::board() else { return };
+    b.set_scroll_top(b.scroll_top() + (sh.get_bounding_client_rect().top() - fv(&v["y"])).round() as i32);
+    with(|a| a.set_cur(p));
+}
+
+pub async fn run() {
+    let r = Reflect::get(&win(), &"__pasResume".into()).ok().filter(|v| v.is_object());
+    let print = win().location().hash().unwrap_or_default().starts_with("#print");
+    if print { return; }
+    keep::ready();
+    let take = r.as_ref().and_then(|r| Reflect::get(r, &"take".into()).ok()).map(|v| v.is_truthy()).unwrap_or(false);
+    let (Some(r), false) = (r, HAD.with(|h| h.get())) else {
+        go_pos();
+        if take && keep::went_on() { toast(w::RESUME_DONE); }
+        keep::tell(0.0);
+        return;
+    };
+    let doc_t = Reflect::get(&r, &"docT".into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let Some((slot, t)) = newest().await else { go_pos(); keep::tell(0.0); return };
+    let skip = ls().and_then(|s| s.get_item(SKIP).ok().flatten()).and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
+    if take && t > skip && now_ms() - t < 600_000.0 {
+        if restore(slot).await { toast(w::RESUME_DONE); }
+        go_pos();
+        return;
+    }
+    let ask = t > doc_t + 2000.0 && t > skip;
+    if !keep::tell(if ask { t } else { 0.0 }) && ask { offer(slot, t); }
+}
+async fn newest() -> Option<(f64, f64)> {
+    let r = call("autoList", &[]).await.ok()?;
+    let g = |x: &JsValue, k: &str| Reflect::get(x, &k.into()).ok().and_then(|v| v.as_f64());
+    Array::from(&Reflect::get(&r, &"items".into()).ok()?).iter().filter_map(|x| Some((g(&x, "slot")?, g(&x, "t")?))).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+/// 지금까지의 자동 저장은 다시 묻지 않음
+pub fn skip_now() { if let Some(s) = ls() { let _ = s.set_item(SKIP, &now_ms().to_string()); } }
+/// 아직 파일로 저장한 것은 아님
+fn unsaved() { with(|a| { a.exp_sig.clear(); a.count(); keep::mark(&a.key, !keep::missed()); }); }
+/// v2.6.20 「열기」 목록의 자동 저장: 지금 문서의 것이면 그 위에 얹고(되돌리기 됨), 다른 문서의 것이면 그 문서로 엶
+pub async fn open_auto(slot: f64, text: String) {
+    let base = serde_json::from_str::<Value>(&text).map(|v| sv(&v["바탕"]["지문"])).unwrap_or_default();
+    if !pg::server() || base.is_empty() || with(|a| a.base == base).unwrap_or(true) {
+        save::load_text(text, format!("자동 저장 {}번", slot)).await;
+        unsaved();
+    } else if restore(slot).await { toast(w::RESUME_DONE2); }
+}
+/// 자동 저장 → 화면. 같은 바탕이면 손본 그대로, 다르면 문서로 저장해 그 문서를 엶
+async fn restore(slot: f64) -> bool {
+    let Some(text) = call("autoGet", &[JsValue::from_f64(slot)]).await.ok().and_then(|v| v.as_string()) else { return false };
+    let Ok(v) = serde_json::from_str::<Value>(&text) else { return false };
+    if with(|a| sv(&v["바탕"]["지문"]) == a.base).unwrap_or(false) {
+        save::load_text(text, w::RESUME_FROM.into()).await;
+        info::clear_undo();
+        unsaved();
+        return true;
+    }
+    let files: Vec<(String, String)> = v["그림"].as_object().map(|o| o.keys().map(|k| k.rsplit('/').next().unwrap_or(k).to_string()).collect::<Vec<_>>()).unwrap_or_default().into_iter()
+        .filter_map(|f| with(|a| a.imgs.iter().find(|(_, i)| i.added && i.file == f).map(|(k, _)| k.clone())).flatten().map(|k| (k, f))).collect();
+    let name = save::doc_name(&sv(&v["바탕"]["이름"]));
+    let arr = save::one_file(&name, &text);
+    save::pic_files(&files, &arr).await;
+    let how = call("saveFiles", &["".into(), arr.into()]).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
+    if how.is_empty() || how == "download" || how == "blocked" { toast(w::RESUME_FAIL); return false; }
+    Reflect::set(&win(), &"__pasLeave".into(), &true.into()).ok();
+    pg::open_base(name, None).await;
+    false
+}
+fn offer(slot: f64, t: f64) {
+    let b = create("div", "");
+    b.set_id("resBar");
+    let d = js_sys::Date::new(&JsValue::from_f64(t));
+    b.set_inner_html(&format!(r#"<span>{}</span><button class="on" data-r="1">{}</button><button data-r="0">{}</button>"#, w::resume_ask(d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes()), w::RESUME_YES, w::RESUME_NO));
+    doc().body().unwrap().append_child(&b).ok();
+    listen::<MouseEvent>(&b.clone(), "click", None, move |e| {
+        let Some(x) = closest(&e.target(), "[data-r]") else { return };
+        b.remove();
+        if data(&x, "r") == "1" { spawn_local(async move { if restore(slot).await { toast(w::RESUME_DONE2); } }); }
+        else if let Some(s) = ls() { let _ = s.set_item(SKIP, &t.to_string()); }
+    });
+}

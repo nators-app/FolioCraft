@@ -1,0 +1,189 @@
+//! v2.6.20 인쇄용 PDF를 단추 한 번으로 파일로 — 새 창 · 인쇄 창 · 이름 적기 없이
+//! 지금 화면의 페이지를 그대로(저장하지 않은 고침 포함) 글자가 살아 있는 문서로 본체에 넘기면, 본체가 화면 없는 브라우저로 PDF를 뽑아 내보내기 폴더에 둔다.
+//! 파일로 연 화면(본체 없음)이나 브라우저를 못 찾은 때는 예전처럼 새 창의 인쇄 창으로.
+use super::*;
+use std::cell::Cell;
+
+/// 용도: (이름, 그림 dpi, JPG 품질) — dpi 0 = 원본 그대로
+const USES: [(&str, f64, f64); 3] = [("인쇄용 (그림 원본)", 0.0, 0.0), ("제출용 (그림 200dpi)", 200.0, 0.85), ("메일용 (그림 150dpi)", 150.0, 0.75)];
+thread_local! { static ON: Cell<bool> = Cell::new(false); }
+
+/// 문서 이름 (꼬리 시각 · 확장자 없이) — PDF 제목 · 파일 이름
+pub fn doc_title() -> String {
+    let saved = q("#docNm").and_then(|e| e.text_content()).and_then(|t| t.split_once("문서 ").map(|x| x.1.rsplit_once(" (").map(|y| y.0).unwrap_or(x.1).to_string())).filter(|t| !t.trim().is_empty());
+    let n = saved.or_else(|| with(|a| a.plan_name.clone())).unwrap_or_default();
+    let n = save::doc_name(n.rsplit(['/', '\\']).next().unwrap_or(&n));
+    n[..n.rfind('_').unwrap_or(n.len())].to_string()
+}
+
+/// 내보내기 창: 용도 고르기 · 형식에 맞는 줄만 보임
+pub fn wire() {
+    if let Some(r) = q("#oFmt").and_then(|f| f.closest(".row").ok().flatten()) {
+        let d = create("div", "row");
+        d.set_id("oUseRow");
+        d.set_inner_html(&format!(r#"<span>용도</span><select id="oUse">{}</select>"#, USES.iter().enumerate().map(|(i, u)| format!(r#"<option value="{}">{}</option>"#, i, u.0)).collect::<String>()));
+        if let Some(p) = r.parent_node() { p.insert_before(&d, r.next_sibling().as_ref()).ok(); }
+    }
+    if let Some(s) = q("#oFmt") { listen::<web_sys::Event>(&s, "change", None, |_| rows()); }
+    rows();
+}
+fn rows() {
+    let f = out::selv("#oFmt");
+    let show = |el: Option<Element>, on: bool| if let Some(e) = el { css(&e, "display", if on { "" } else { "none" }); };
+    let row = |id: &str| q(id).and_then(|e| e.closest(".row").ok().flatten());
+    show(row("#oUse"), f == "글자");
+    show(row("#oDpi"), f != "글자");
+    show(row("#oClean"), f != "글자"); // 글자 PDF는 언제나 완성본
+    show(row("#oQ"), f == "pdf" || f == "jpg");
+}
+
+/// 알림 막대 (하는 중 · 끝남) — 단추는 (이름, 하는 일)
+fn bar(text: &str, btns: &[(&str, &str)]) {
+    let b = q("#pdfBar").unwrap_or_else(|| {
+        let b = create("div", "");
+        b.set_id("pdfBar");
+        b.set_attribute("role", "status").ok();
+        if let Some(d) = doc().body() { d.append_child(&b).ok(); }
+        listen::<MouseEvent>(&b, "click", None, |e| {
+            let Some(t) = closest(&e.target(), "button[data-pb]") else { return };
+            match data(&t, "pb").as_str() {
+                "stop" => { t.set_attribute("disabled", "").ok(); spawn_local(async { let _ = call("pdfStop", &[]).await; }); }
+                "old" => { bar("", &[]); out::print_mode(&LAST.with(|l| l.borrow().clone())); }
+                w @ ("file" | "dir") => {
+                    let (w, f) = (w.to_string(), q("#pdfBar").map(|b| data(&b, "file")).unwrap_or_default());
+                    spawn_local(async move { if !call("pdfOpen", &[f.into(), w.into()]).await.map(|v| v.is_truthy()).unwrap_or(false) { toast("열지 못했습니다 — 내보내기 폴더에서 직접 열어 주세요"); } });
+                }
+                _ => bar("", &[]),
+            }
+        });
+        b
+    });
+    b.set_inner_html(&format!("<span></span>{}", btns.iter().map(|(n, w)| format!(r#"<button type="button" data-pb="{}">{}</button>"#, w, n)).collect::<String>()));
+    if let Some(s) = b.query_selector("span").ok().flatten() { s.set_text_content(Some(text)); }
+    cls(&b, "on", !text.is_empty());
+}
+thread_local! { static LAST: RefCell<String> = RefCell::new("all".into()); }
+
+/// 단추: 범위(쪽 · 묶음 · 탭 · 전체)를 글자가 살아 있는 PDF로
+pub fn go(scope: &str, use_no: usize) {
+    if ON.with(|o| o.get()) { toast("PDF를 만드는 중입니다"); return; }
+    let sheets = out::sheets_of(scope, with(|a| a.cur).unwrap_or(0));
+    let ps: Vec<usize> = sheets.iter().filter_map(|s| data(s, "p").parse().ok()).collect();
+    if ps.is_empty() { toast("내보낼 페이지가 없습니다"); return; }
+    let what = pas_core::range::as_pages(&ps);
+    if !pg::server() { out::print_mode(&what); return; }
+    LAST.with(|l| *l.borrow_mut() = what);
+    ON.with(|o| o.set(true));
+    let u = USES.get(use_no).copied().unwrap_or(USES[0]);
+    bar(&format!("PDF 준비 중 — {}페이지", ps.len()), &[]);
+    spawn_local(async move {
+        let r = make(sheets, u).await;
+        ON.with(|o| o.set(false));
+        match r {
+            Ok(v) => done(&v),
+            Err(e) => {
+                let e = e.as_string().or_else(|| Reflect::get(&e, &"message".into()).ok().and_then(|m| m.as_string())).unwrap_or_else(|| "까닭을 알 수 없음".into());
+                let _ = Reflect::set(&win(), &"__pdfDone".into(), &JsValue::from_str(&format!("오류: {}", e)));
+                if e.contains("취소") { bar("PDF 만들기를 취소했습니다", &[("닫기", "x")]); } else { bar(&format!("PDF를 만들지 못했습니다 — {}", e), &[("인쇄 창으로 하기", "old"), ("닫기", "x")]); }
+            }
+        }
+    });
+}
+fn done(v: &Value) {
+    let _ = Reflect::set(&win(), &"__pdfDone".into(), &v.to_string().into());
+    let mb = v["크기"].as_f64().unwrap_or(0.0) / 1_048_576.0;
+    let mut t = format!("PDF를 저장했습니다 — {} ({}페이지 · {:.1}MB)", sv(&v["보임"]), v["쪽수"], mb);
+    let chk: Vec<String> = v["확인필요"].as_array().into_iter().flatten().map(|x| format!("{}페이지 {}: {}", x["페이지"], sv(&x["이름"]), sv(&x["말"]))).collect();
+    if !chk.is_empty() { t += &format!("\n화면과 다른 곳이 있습니다. PDF를 열어 확인해 주세요 — {}{}", chk.iter().take(4).cloned().collect::<Vec<_>>().join(" · "), if chk.len() > 4 { format!(" 외 {}곳", chk.len() - 4) } else { String::new() }); }
+    else if v["비교함"].as_bool() != Some(true) { t += "\n화면과 같은지는 확인하지 못했습니다."; }
+    bar(&t, &[("PDF 열기", "file"), ("폴더 열기", "dir"), ("닫기", "x")]);
+    if let Some(b) = q("#pdfBar") { b.set_attribute("data-file", &sv(&v["파일"])).ok(); }
+}
+
+async fn make(sheets: Vec<Element>, u: (&str, f64, f64)) -> Result<Value, JsValue> {
+    let (w, h) = with(|a| { let p = a.pan_eff(); (fv(&p["w"]), fv(&p["h"])) }).unwrap_or((297.0, 210.0));
+    let (w, h) = (if w > 0.0 { w } else { 297.0 }, if h > 0.0 { h } else { 210.0 });
+    let name = doc_title();
+    let parts = Array::new();
+    parts.push(&head(&name, w, h).into());
+    // 숨은 탭의 페이지도 그림 크기를 잴 수 있게 잠깐 펼침 (그림 내보내기와 같은 길)
+    let body: Element = doc().body().ok_or("화면 준비 전")?.into();
+    let small = u.1 > 0.0;
+    if small { cls(&body, "xp", true); }
+    let r = pages(&sheets, w, u, &parts).await;
+    if small { cls(&body, "xp", false); }
+    r?;
+    parts.push(&TAIL.into());
+    let prog = Closure::<dyn FnMut(String)>::new(|t: String| bar(&t, &[("취소", "stop")]));
+    bar("PDF 만드는 중", &[("취소", "stop")]);
+    let r = call("pdfSave", &[name.into(), parts.into(), w.into(), h.into(), prog.as_ref().clone()]).await?;
+    serde_json::from_str(&r.as_string().unwrap_or_default()).map_err(|_| "본체의 답을 읽지 못했습니다".into())
+}
+const TAIL: &str = r#"</main></div><script>(async()=>{try{await document.fonts.ready}catch(e){}await Promise.all([...document.images].map(i=>i.decode().catch(()=>0)));window.__printReady=true;document.body.setAttribute('data-prt-ready','1')})()</script></body></html>"#;
+
+fn attrs(e: &Element, skip: &[&str]) -> String {
+    let l = e.get_attribute_names();
+    l.iter().filter_map(|n| n.as_string()).filter(|n| !skip.contains(&n.as_str()) && !n.starts_with("on")).filter_map(|n| e.get_attribute(&n).map(|v| format!(r#" {}="{}""#, n, esc(&v)))).collect()
+}
+fn head(name: &str, w: f64, h: f64) -> String {
+    let mut s = String::from("<!DOCTYPE html><html");
+    if let Some(r) = doc().document_element() { s += &attrs(&r, &["class", "style"]); }
+    s += &format!(r#"><head><meta charset="utf-8"><title>{}</title>"#, esc(name));
+    for st in qa("style") { if st.id() != "prtPage" { s += &format!("<style>{}</style>\n", st.text_content().unwrap_or_default().replace("</style", "<\\/style")); } }
+    s += &format!("<style>@page{{size:{w}mm {h}mm;margin:0}}\nbody.prt .sheet{{width:{w}mm!important;height:{h}mm!important}}</style></head>");
+    s += &format!(r#"<body class="{}" data-tab="all""#, esc(&out::out_classes("prt")));
+    if let Some(b) = doc().body() { s += &attrs(&b, &["class", "data-tab", "data-prt-ready"]); }
+    s += "><div";
+    if let Some(b) = q("#board") { s += &attrs(&b, &["style"]); }
+    s += "><main";
+    if let Some(p) = q("#pages") { s += &attrs(&p, &["style"]); }
+    s + ">"
+}
+async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array) -> Result<(), JsValue> {
+    let n = sheets.len();
+    let mut seen: HashMap<String, String> = HashMap::new(); // 같은 그림은 한 번만 읽음
+    for (i, sh) in sheets.iter().enumerate() {
+        if i % 5 == 0 { bar(&format!("PDF 준비 중 — 페이지 {}/{}", i + 1, n), &[]); }
+        let clone: Element = sh.clone_node_with_deep(true)?.dyn_into()?;
+        let mm_px = wmm / sh.get_bounding_client_rect().width().max(1.0);
+        // 그림 짝은 무엇을 빼기 전에 맞춤
+        for (s, d) in qa_in(sh, "img").iter().zip(qa_in(&clone, "img").iter()) {
+            if d.closest(".gone").ok().flatten().is_some() { continue; }
+            let Some(si) = s.dyn_ref::<HtmlImageElement>() else { continue };
+            let src = vq::full_of(&si.src()).unwrap_or_else(|| si.src()); // 저품질 보기여도 원본으로
+            if src.is_empty() { continue; }
+            let url = if u.1 > 0.0 {
+                let r = s.get_bounding_client_rect();
+                let (mw, mh) = ((r.width() * mm_px).max(5.0), (r.height() * mm_px).max(5.0));
+                let (mw, mh) = if turn::odd(s) { (mh, mw) } else { (mw, mh) };
+                let o = HtmlImageElement::new()?;
+                o.set_src(&src);
+                if out::wait_img(&o).await.is_err() || o.natural_width() == 0 { data_url(&src, &mut seen).await? }
+                else {
+                    // 투명한 그림은 PNG 그대로 줄이고, 줄인 것이 더 크면 원본을 씀
+                    let orig = data_url(&src, &mut seen).await?;
+                    let png = !orig.starts_with("data:image/jpeg");
+                    let small = out::img_data(&o, mw, mh, u.1, png, u.2)?;
+                    if small.len() < orig.len() { small } else { orig }
+                }
+            } else { data_url(&src, &mut seen).await? };
+            d.set_attribute("src", &url)?;
+            d.remove_attribute("data-blob").ok();
+            d.remove_attribute("loading").ok();
+        }
+        for x in qa_in(&clone, ".gridov, .swap, .rzh, .kill, .ghost, .blk.gone, .stamps, script") { x.remove(); }
+        for x in qa_in(&clone, "[contenteditable]") { x.remove_attribute("contenteditable").ok(); }
+        for c in ["sel", "msel", "cur", "hsel", "psel", "over"] { cls(&clone, c, false); for x in qa_in(&clone, &format!(".{}", c)) { cls(&x, c, false); } }
+        let _ = he(&clone).style().remove_property("--z");
+        let wrap = sh.closest(".pwrap").ok().flatten();
+        parts.push(&format!("<div{}>{}</div>\n", wrap.map(|w| attrs(&w, &["style"])).unwrap_or_default(), clone.outer_html()).into());
+    }
+    Ok(())
+}
+async fn data_url(src: &str, seen: &mut HashMap<String, String>) -> Result<String, JsValue> {
+    if src.starts_with("data:") { return Ok(src.to_string()); }
+    if let Some(u) = seen.get(src) { return Ok(u.clone()); }
+    let u = call("urlData", &[src.into()]).await?.as_string().filter(|u| u.starts_with("data:")).ok_or("그림을 읽지 못했습니다")?;
+    seen.insert(src.to_string(), u.clone());
+    Ok(u)
+}

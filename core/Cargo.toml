@@ -1,0 +1,11 @@
+[package]
+name = "pas_core"
+version = "2.6.21"
+edition = "2021"
+license-file = "../LICENSE"
+publish = false
+description = "PAS 포트폴리오 공용 코어 — PAS 문서(.pas.json) 읽기/쓰기 · 명령 · 잠금 · 검사기 (화면 · CLI · MCP가 같이 씀)"
+
+[dependencies]
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
