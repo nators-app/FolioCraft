@@ -1,10 +1,12 @@
 # FolioCraft
 
+**English** · [한국어](README.ko.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md)
+
 **A free, open-source layout editor for architecture and design portfolios.** Drag pictures, drawings and text around a page grid, then export the whole portfolio to PDF.
 
 ![Resizing a picture on the grid, moving a text cell, dropping in a drawing, and exporting to PDF](docs/demo.gif)
 
-[Try it with the sample portfolio](#try-it) · [What it does](#what-it-does) · [Working with AI](#working-with-ai) · [한국어](#한국어)
+[Try it with the sample portfolio](#try-it) · [What it does](#what-it-does) · [Working with AI](#working-with-ai)
 
 > **Early release.** The menus and the user guide are in Korean for now, and the program still calls itself **PAS** on screen. The author works in architecture and builds it for real portfolio work.
 
@@ -12,9 +14,11 @@
 
 - **Grid layout that stays tidy.** Cells snap to the page grid while you drag. Turn snapping down, or off, when you want to place something freely.
 - **Pictures, drawings, text and tables** in one page, with your own cell styles and color presets.
-- **A command line inside the editor**, like in CAD: select a cell, then type `M` and Enter to move it, or `CO` and Enter to copy it. You can change the shortcuts in a text file.
-- **PDF export** with real, searchable text by default. Export one page, one project or the whole portfolio.
+- **A command line inside the editor**, like in CAD: select a cell, then type `M` and Enter to move it, or `C` and Enter to copy it. Copy offers four ways: plain, same place, evenly spaced, or from a base point. You can change the shortcuts in a text file.
+- **PDF export** with real, searchable text by default. The editor writes the PDF itself, with the fonts embedded and no browser printing. Its output window follows the page you are editing and can add crop marks or put several pages on one sheet. This writer is new and has not been confirmed on a Windows PC yet. Export one page, one project or the whole portfolio.
+- **PowerPoint, InDesign and SVG export** (`.pptx`, `.idml`, `.svg`) with text you can keep editing. Tables stay real tables in PowerPoint and InDesign. So far the files have been checked only in LibreOffice and Scribus, not in PowerPoint, InDesign or Illustrator. Importing these formats is not supported yet.
 - **Layouts from a picture.** Drop in an image of a page you like and FolioCraft splits it into cells you can adjust, place or save as a preset.
+- **Your own theme.** Give each panel its own color, brightness and pattern. The theme changes only the editor, never your pages or PDFs.
 - **Your files stay on your PC.** The editor opens in your browser but is served only from your own computer (127.0.0.1). There is no account and no upload. The one exception is the optional AI chat below, which stays off until you set it up.
 
 ## Working with AI
@@ -61,6 +65,8 @@ cd examples/sample-portfolio
 ../../target/release/pas export "10_배치표 내보내기/sample.pas.json" --pdf sample.pdf
 ```
 
+This command uses Chrome, Edge or Chromium in the background to lay out the pages, then FolioCraft writes the PDF itself. It falls back to browser printing only if that fails.
+
 The author uses it mainly on Windows. The steps above were also checked on Linux. macOS has not been tested.
 
 For a smaller editing screen, install `binaryen` from npm and run `WASM_OPT=/path/to/wasm-opt ./build_wasm.sh` instead of the `NOOPT=1` line.
@@ -73,22 +79,6 @@ The [user guide](v9/사용법.md) is in Korean. Questions, bug reports and trans
 
 ## License
 
-[Apache License 2.0](LICENSE). You may use, change, share and sell it. If you distribute it, include the license, keep the copyright notices and the attribution in [NOTICE](NOTICE), and say which files you changed. This is a summary, and the LICENSE text governs. It does not grant rights to the FolioCraft or 포폴쿠키 names beyond saying where the software came from.
+[Apache License 2.0](LICENSE). You may use, change, share and sell it. If you distribute it, include the license, keep the copyright notices and the attribution in [NOTICE](NOTICE), and say which files you changed. This is a summary, and the LICENSE text governs. It does not grant rights to the FolioCraft name beyond saying where the software came from.
 
-The bundled Pretendard font is under the [SIL Open Font License 1.1](v9/글꼴/LICENSE-Pretendard.txt). Rust libraries downloaded at build time keep their own licenses.
-
----
-
-## 한국어
-
-**포폴쿠키**는 건축 · 디자인 포트폴리오를 짜는 무료 공개 편집 도구입니다. 그림과 도면, 글을 페이지 그리드 위에서 끌어 놓고, 책 전체를 PDF로 뽑습니다. 해외 이름은 FolioCraft이고, 프로그램 화면에는 아직 옛 이름 PAS로 나옵니다.
-
-- **그리드에 맞는 배치:** 칸을 끌면 그리드에 붙습니다. 붙는 세기를 줄이거나 끌 수 있습니다.
-- **명령어 창:** 캐드처럼 `M`(이동), `CO`(복사)를 적어 씁니다. 글쇠는 메모장으로 바꿀 수 있습니다.
-- **AI 제안:** Claude 같은 AI 앱을 연결하면 AI가 고친 것이 제안으로 들어옵니다. 받거나 버리는 것은 사람이 정합니다.
-- **그림에서 칸 나누기:** 마음에 드는 페이지 그림을 넣으면 칸으로 나눠 줍니다. 고쳐서 바로 놓거나 프리셋으로 저장합니다.
-- **내 PC에서만:** 계정도 업로드도 없습니다. 화면은 내 컴퓨터 안에서만 열립니다. 다만 AI 앱을 연결하거나 편집 화면의 「AI와 대화」에 회사 AI를 켜면, 그 AI가 읽은 글과 그림은 그 회사로 갑니다.
-
-아직 내려받는 실행 파일이 없어 직접 빌드해야 합니다. 차례는 위의 [Try it](#try-it)과 같고, 지어낸 프로젝트 세 개가 든 예시 포트폴리오로 바로 해 볼 수 있습니다. 자세한 쓰는 법은 [사용법](v9/사용법.md)에 있습니다.
-
-**라이선스:** [Apache License 2.0](LICENSE). 누구나 쓰고, 고치고, 나눠 주고, 판매할 수 있습니다. 나눠 줄 때는 라이선스 사본을 넣고, 저작권 표시와 [NOTICE](NOTICE)의 출처를 남기고, 고친 파일을 밝혀야 합니다. 정확한 조건은 LICENSE 원문을 따릅니다.
+The bundled Pretendard font is under the [SIL Open Font License 1.1](v9/글꼴/LICENSE-Pretendard.txt). The built-in search engine, cartea-find, is under the [MIT License](cartea/LICENSE). Rust libraries downloaded at build time keep their own licenses.
