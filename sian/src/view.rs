@@ -146,13 +146,14 @@ pub fn apply_theme() {
     let dark = t == "dark" || (t == "auto" && win().match_media("(prefers-color-scheme: dark)").ok().flatten().map(|m| m.matches()).unwrap_or(false));
     if let Some(b) = doc().body() { cls(&b, "dark", dark); }
     if let Some(r) = doc().document_element() { cls(&r, "dark", dark); }
+    super::theme::apply();
 }
 fn rows() -> String {
     let seg = |name: &str, key: &str, cur: &str, opts: &[(&str, &str)]| {
         let b: String = opts.iter().map(|(v, t)| format!(r#"<button type="button" data-vset="{}:{}" aria-pressed="{}" class="{}">{}</button>"#, key, v, *v == cur, if *v == cur { "on" } else { "" }, t)).collect();
         format!(r#"<div class="vset"><span>{}</span><div class="gdsw">{}</div></div>"#, name, b)
     };
-    format!(r#"{}{}{}{}<div class="sd-note">{}</div>"#, seg(guide::NAME, guide::KEY, &guide::state(), &guide::OPTS), seg(w::UI_SIZE, UI_KEY, UI_VAL[ui_now()], &[(UI_VAL[0], w::UI_SIZES[0]), (UI_VAL[1], w::UI_SIZES[1]), (UI_VAL[2], w::UI_SIZES[2])]), seg(w::THEME, "pas-theme", &theme(), &w::THEMES), seg(w::WHEEL, "pas-wheel", &wheel(), &w::WHEELS), w::VIEW_NOTE)
+    format!(r#"{}{}{}{}<div class="sd-note">{}</div>"#, seg(guide::NAME, guide::KEY, &guide::state(), &guide::OPTS), seg(w::UI_SIZE, UI_KEY, UI_VAL[ui_now()], &[(UI_VAL[0], w::UI_SIZES[0]), (UI_VAL[1], w::UI_SIZES[1]), (UI_VAL[2], w::UI_SIZES[2])]), seg(w::THEME, "pas-theme", &theme(), &w::THEMES) + &super::theme::row(), seg(w::WHEEL, "pas-wheel", &wheel(), &w::WHEELS), w::VIEW_NOTE)
 }
 /// 통합정보 「화면」과 옆 패널 「판」 두 곳을 같은 값으로
 pub fn draw() { let h = rows(); for e in qa(".vsets") { e.set_inner_html(&h); } }
@@ -189,7 +190,7 @@ pub fn wire() {
         if v.starts_with(guide::KEY) { guide::draw(); }
     });
     // 다른 창에서 바꾼 것도 바로
-    listen::<web_sys::StorageEvent>(win().as_ref(), "storage", None, |e| { if matches!(e.key().as_deref(), Some("pas-theme" | "pas-wheel")) { apply_theme(); draw(); } });
+    listen::<web_sys::StorageEvent>(win().as_ref(), "storage", None, |e| { if matches!(e.key().as_deref(), Some("pas-theme" | "pas-wheel" | "pas-look")) { apply_theme(); draw(); } });
     let Some(b) = board() else { return };
     // 상자 안 스크롤을 창 스크롤처럼 알림 (떠 있는 도구줄 · 설명 풍선이 따라오게)
     listen::<web_sys::Event>(&b, "scroll", Some(true), |_| { if let Ok(ev) = web_sys::Event::new("scroll") { let _ = win().dispatch_event(&ev); } });
