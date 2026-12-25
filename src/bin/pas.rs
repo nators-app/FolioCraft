@@ -37,7 +37,7 @@ mod mcp_mem; // v2.6.28
 #[path = "../pas_cli/mcp_run.rs"]
 mod mcp_run;
 
-pub const VERSION: &str = "PAS v2.6.25";
+pub const VERSION: &str = "PAS v2.6.26";
 
 pub fn stamp() -> String { Local::now().format("%Y%m%d-%H%M%S").to_string() }
 
@@ -178,7 +178,7 @@ pub fn build_sian(docp: &Path, src: Option<String>, work: Option<String>, out: O
 struct Args { pos: Vec<String>, opt: HashMap<String, String>, flags: Vec<String> }
 fn parse(args: &[String]) -> Args {
     let mut a = Args { pos: vec![], opt: HashMap::new(), flags: vec![] };
-    let takes = ["결과", "누가", "자료소스", "작업소스", "꼬리", "pdf", "범위", "엔진", "png", "폴더", "dpi", "대기", "비교", "out", "who", "range", "engine", "프리셋", "presets", "찾기", "허락", "형식", "문서", "쪽", "열", "줄", "여백", "이름", "내용", "답", "맞은답", "보임"];
+    let takes = ["결과", "누가", "자료소스", "작업소스", "꼬리", "pdf", "pptx", "idml", "svg", "범위", "엔진", "png", "폴더", "dpi", "대기", "비교", "out", "who", "range", "engine", "프리셋", "presets", "찾기", "허락", "형식", "문서", "쪽", "열", "줄", "여백", "이름", "내용", "답", "맞은답", "보임"];
     let mut i = 0;
     while i < args.len() {
         if let Some(k) = args[i].strip_prefix("--") {
@@ -196,7 +196,7 @@ impl Args {
     fn has(&self, ks: &[&str]) -> bool { ks.iter().any(|k| self.flags.iter().any(|f| f == k)) }
 }
 
-const HELP: &str = "PAS v2.6.25 — 포트폴리오 도구
+const HELP: &str = "PAS v2.6.26 — 포트폴리오 도구
 
 쓰는 법:
   pas 변환 <배치표 또는 저장 파일> [--결과 <폴더>]     → <이름>.folc + 그림 폴더
@@ -208,7 +208,8 @@ const HELP: &str = "PAS v2.6.25 — 포트폴리오 도구
   pas 검사 <문서> [--json]
   pas 시안 <문서> [--자료소스 <폴더>] [--작업소스 <06 폴더>] [--결과 <폴더>] [--꼬리 <말>]
   pas 출력 <문서 또는 시안.html> --pdf <파일.pdf> [--범위 all|bundle:<묶음>|page:3,5-8] [--엔진 auto|edge|chrome] [--png <폴더> --dpi 110 --형식 png|jpg]
-          [--png <폴더>] [--비교 끔] [--대기 <초, 기본 20>]
+          [--비교 끔] [--대기 <초, 기본 20>]
+          [--pptx <파일.pptx>] [--idml <파일.idml>] [--svg <폴더>]   파워포인트 · 인디자인 · SVG (글은 고칠 수 있는 글로 나감)
   pas 프리셋 목록 [--칸만] [--찾기 <말>] [--json] [--폴더 <06 또는 칸프리셋 폴더>]   참고 레이아웃에서 뽑은 칸 프리셋
   pas 프리셋 보기 <id> · pas 프리셋 검사
         칸에 넣기: pas 명령 <문서> 명령.json  — {\"명령\":\"칸.프리셋\",\"칸\":\"3_2\",\"id\":\"sample-cmp-rows\",\"값\":{\"열\":4}}

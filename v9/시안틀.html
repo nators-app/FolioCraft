@@ -1210,20 +1210,20 @@ body.m-img #board,body.m-blk #board{margin-left:var(--ltw,44px)}body.noltb #boar
 body.noltb.m-img #ltOpen,body.noltb.m-blk #ltOpen{display:block}body[data-tab="info"] #ltOpen{display:none!important}
 #ltPop{display:none;position:fixed;z-index:155;width:212px;background:var(--sf);border:1px solid var(--line2);border-radius:8px;box-shadow:0 12px 34px rgba(0,0,0,.2);padding:10px 12px;font-size:12px;color:var(--t1)}#ltPop.on{display:block}
 #ltPop>div{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}#ltPop button{width:22px;height:22px;border-radius:4px;border:1px solid var(--line2);padding:0;cursor:pointer}#ltPop label{display:flex;align-items:center;gap:8px}
-#cl{flex:none;position:relative;z-index:62;background:#24292C;color:#D5DBDD;border-top:1px solid #14181A;font:12.5px/1.55 Pretendard,'Pretendard Variable',sans-serif}
+#cl{flex:none;position:relative;z-index:62;background:#fff;color:var(--ink);border-top:1px solid var(--rule);font:12.5px/1.55 Pretendard,'Pretendard Variable',sans-serif}
 body[data-tab="info"] #cl{display:none}body.m-img #cl:not(.fl),body.m-blk #cl:not(.fl){margin-left:var(--ltw,44px);margin-right:calc(272px*var(--uiz,1))}body.noltb #cl:not(.fl){margin-left:0!important}body.sidehide #cl:not(.fl){margin-right:0!important}
-#cl.fl{position:fixed;z-index:140;border:1px solid #14181A;border-radius:8px;box-shadow:0 12px 34px rgba(0,0,0,.35)}
-#cl .cll{height:40px;overflow-y:auto;padding:3px 12px 0;color:#AEB7BA;scrollbar-width:thin;scrollbar-color:#5B666A transparent}#cl .cll .c{color:#E4E9EA;font-weight:600}#cl.big .cll{height:min(38vh,300px)}
+#cl.fl{position:fixed;z-index:140;border:1px solid var(--rule);border-radius:8px;box-shadow:0 12px 34px rgba(27,39,43,.18)}
+#cl .cll{height:40px;overflow-y:auto;padding:3px 12px 0;color:var(--ink2);scrollbar-width:thin;scrollbar-color:#B4BDBF transparent}#cl .cll .c{color:var(--ink);font-weight:600}#cl.big .cll{height:min(38vh,300px)}
 #cl .clr{display:flex;align-items:center;gap:6px;padding:4px 8px 6px;min-height:34px}
-#cl .clg{flex:none;width:12px;align-self:stretch;cursor:move;border-radius:3px;background:radial-gradient(circle,#77848A 1px,transparent 1.4px) 0 0/5px 5px;touch-action:none}
-#cl .clx{flex:none;width:26px;height:24px;padding:0;border:0;border-radius:5px;background:none;color:#AEB7BA;cursor:pointer;font:600 13px Pretendard,sans-serif;display:inline-flex;align-items:center;justify-content:center}#cl .clx:hover{background:#39424A;color:#fff}#cl .clx .ic{width:16px;height:16px}
-#cl .clq{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:75%}#cl .clq:empty{display:none}#cl .clq b{color:#fff}#cl .clq i{font-style:normal;color:#8FB8F5}
-#cl .clq button{font:inherit;font-size:12px;border:1px solid #4A555A;background:#30383C;color:#E4E9EA;border-radius:5px;padding:1px 7px;cursor:pointer}#cl .clq button:hover{background:#3F4A50}
-#cl kbd,#clHelp kbd{font:600 11px/1.4 Pretendard,sans-serif;color:#8FB8F5;background:none;border:0;box-shadow:none;padding:0;margin-left:5px}
-#clIn{flex:1 1 120px;min-width:80px;font:inherit;font-size:13px;border:0;outline:0;background:transparent;color:#fff;padding:3px 4px}#clIn::placeholder{color:#8C979B}
-#cl .clh{display:none;position:absolute;left:44px;bottom:calc(100% + 2px);width:min(560px,92%);background:#24292C;border:1px solid #14181A;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:4px;z-index:3}#cl .clh.on{display:block}
-#cl .clh button{display:flex;gap:8px;align-items:baseline;width:100%;font:inherit;text-align:left;border:0;border-radius:5px;background:none;color:#D5DBDD;padding:4px 8px;cursor:pointer}#cl .clh button.on{background:#2F5FA8;color:#fff}#cl .clh button.on kbd,#cl .clh button.on span,#cl .clh button.on em{color:#E3EDFB}#cl .clh button:hover:not(.on){background:#39424A}
-#cl .clh kbd{flex:0 0 36px;margin:0}#cl .clh b{flex:none}#cl .clh span{flex:none;font-size:11px;color:#98A4A8}#cl .clh em{font-style:normal;color:#AEB7BA;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cl .clg{flex:none;width:12px;align-self:stretch;cursor:move;border-radius:3px;background:radial-gradient(circle,#9AA5A8 1px,transparent 1.4px) 0 0/5px 5px;touch-action:none}
+#cl .clx{flex:none;width:26px;height:24px;padding:0;border:0;border-radius:5px;background:none;color:var(--ink2);cursor:pointer;font:600 13px Pretendard,sans-serif;display:inline-flex;align-items:center;justify-content:center}#cl .clx:hover{background:var(--sf2);color:var(--ink)}#cl .clx .ic{width:16px;height:16px}
+#cl .clq{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:75%}#cl .clq:empty{display:none}#cl .clq b{color:var(--ink)}#cl .clq i{font-style:normal;color:var(--acc)}
+#cl .clq button{font:inherit;font-size:12px;border:1px solid var(--rule);background:#fff;color:var(--ink);border-radius:5px;padding:1px 7px;cursor:pointer}#cl .clq button:hover{background:var(--sf2)}
+#cl kbd,#clHelp kbd{font:600 11px/1.4 Pretendard,sans-serif;color:var(--acc);background:none;border:0;box-shadow:none;padding:0;margin-left:5px}
+#clIn{flex:1 1 120px;min-width:80px;font:inherit;font-size:13px;border:0;outline:0;background:transparent;color:var(--ink);padding:3px 4px}#clIn::placeholder{color:#7A8588}
+#cl .clh{display:none;position:absolute;left:44px;bottom:calc(100% + 2px);width:min(560px,92%);background:#fff;border:1px solid var(--rule);border-radius:8px;box-shadow:0 10px 30px rgba(27,39,43,.18);padding:4px;z-index:3}#cl .clh.on{display:block}
+#cl .clh button{display:flex;gap:8px;align-items:baseline;width:100%;font:inherit;text-align:left;border:0;border-radius:5px;background:none;color:var(--ink);padding:4px 8px;cursor:pointer}#cl .clh button.on{background:#2F5FA8;color:#fff}#cl .clh button.on kbd,#cl .clh button.on span,#cl .clh button.on em{color:#E3EDFB}#cl .clh button:hover:not(.on){background:var(--sf2)}
+#cl .clh kbd{flex:0 0 36px;margin:0}#cl .clh b{flex:none}#cl .clh span{flex:none;font-size:11px;color:var(--ink3)}#cl .clh em{font-style:normal;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.cldock #cl{outline:2px solid #2F6FDE}
 .bld .clw{width:min(880px,95vw)}#clHelp .bh{position:sticky;top:-12px;background:#fff;padding:12px 0 8px;margin-top:-12px;z-index:1}#clHelp #clF{font:inherit;border:1px solid var(--rule);background:#fff;color:var(--ink);border-radius:6px;padding:5px 9px;width:200px}#clHelp .bclose2{font:inherit;border:1px solid var(--rule);background:#fff;color:var(--ink);border-radius:6px;padding:3px 10px;cursor:pointer}
 #clHelp p{color:var(--ink2);margin:0 0 6px}#clHelp h4{margin:14px 0 4px;font-size:12.5px;color:var(--ink)}
@@ -1252,7 +1252,6 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
 .osb[data-i="3"]{z-index:132}
 @media print{.osb{display:none!important}}body.prt .osb{display:none!important}
 /*DARK*/
-@media screen{body.dark #cl:not(.sheet *){background:#1A1D1E!important;border-color:#33393B!important}body.dark #cl .clh:not(.sheet *){background:#222627!important;border-color:#3A4143!important}}
 </style>
 </head>
 <body>
@@ -1271,14 +1270,14 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
   <button id="bSave" title="저장하기 — 파일 이름 · 폴더 정하기 · 자동 저장 (Ctrl+S = 지금 폴더에 바로)">저장 ▾ <small id="expDir" style="color:var(--ink3)">· 폴더 처음 고르기</small></button>
   <button id="bLoad" title="불러오기 — 자동 저장 5칸 · 다른 폴더의 저장 파일">불러오기 ▾</button>
   <button id="bReset">처음으로</button>
-  <button id="bOut" title="PDF · PNG · JPG로 내보내기 (해상도 고름)">출력 ▾</button>
+  <button id="bOut" title="PDF · PNG · JPG · 파워포인트 · 인디자인 · SVG로 내보내기">출력 ▾</button>
   <button id="bPrintPage" title="브라우저 인쇄 (벡터 PDF)">인쇄</button>
  </div>
  <nav id="tabs">{{탭}}</nav>
 </header>
 <div id="outPop">
  <div class="row"><span>범위</span><select id="oScope"><option value="쪽">지금 페이지 (파란 테두리)</option><option value="탭" selected>지금 탭의 페이지들</option><option value="전체">전체</option></select></div>
- <div class="row"><span>형식</span><select id="oFmt"><option value="글자" selected>PDF (글자 살아 있음)</option><option value="pdf">그림 PDF (글자도 그림)</option><option value="png">PNG</option><option value="jpg">JPG</option></select></div>
+ <div class="row"><span>형식</span><select id="oFmt"><option value="글자" selected>PDF (글자 살아 있음)</option><option value="pdf">그림 PDF (글자도 그림)</option><option value="png">PNG</option><option value="jpg">JPG</option><option value="pptx">파워포인트 (.pptx)</option><option value="idml">인디자인 (.idml)</option><option value="svg">일러스트레이터 (.svg)</option></select></div>
  <div class="row"><span>해상도</span><select id="oDpi"><option>96</option><option>150</option><option>200</option><option selected>300</option><option>400</option><option>600</option></select><small id="oPx" class="mut"></small></div>
  <div class="row"><span>JPG 품질</span><select id="oQ"><option>80</option><option selected>90</option><option>95</option></select></div>
  <div class="row"><label><input type="checkbox" id="oClean" checked> 완성본 (빈칸 상태 · 슬롯 표시 · 원본 이름 숨김)</label></div>
@@ -1467,7 +1466,7 @@ window.__pasBridge={
 };
 /* v2.6.11 웹 뼈대: 실행 파일이 켠 PC 안 뒤쪽 처리(127.0.0.1)로 열렸으면 — 폴더 고르기 없이 뒤쪽 처리가 10 폴더를 읽고 씀 */
 if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0.1'||location.hostname==='localhost')){
-  const B=window.__pasBridge,DIR=window.__pasDir||'10_배치표 내보내기';
+  const B=window.__pasBridge,DIR0=window.__pasDir||'10_배치표 내보내기';let DIR=DIR0;
   const api0=(p,q,opt)=>fetch('/api/'+p+'?'+new URLSearchParams(q||{}).toString(),Object.assign({cache:'no-store'},opt||{},{headers:{'X-PAS-Token':window.__pasToken}}));
   /* v2.6.20 본체가 꺼졌다 다시 켜지면 표가 바뀜 → 같은 폴더의 본체면 새 표를 받아 한 번 더 */
   const renew=async()=>{try{const h=await (await fetch('/',{cache:'no-store'})).text(),t=h.match(/window\.__pasToken=("[^"]*")/),d=h.match(/window\.__pasDir=("[^"]*")/);
@@ -1486,7 +1485,10 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
   /* v2.6.28 데이터 지도 · 프로젝트 기억 (what = map | mem) */
   B.dmap=async(what,body)=>{const r=await api(what,{},{method:'POST',body:body});const t=await r.text();if(!r.ok)throw new Error(t);return t;};
   B.dirName=async()=>DIR;
-  B.pickDir=async()=>DIR;
+  /* v2.6.26 문서 폴더 바꾸기: 본체가 윈도우 폴더 창을 띄움 (to='처음' = 원래 폴더로). 취소면 null */
+  const dirGot=v=>{DIR=v.이름;window.__pasDir=DIR;return v;};
+  B.dirNow=async()=>{try{const r=await api('dir');return r.ok?JSON.stringify(dirGot(await r.json())):'';}catch(e){return '';}};
+  B.pickDir=async to=>{const r=await api('dir',to?{to}:{},{method:'POST',body:''});if(!r.ok)throw new Error(await r.text());const v=dirGot(await r.json());return v.바뀜?v.이름:null;};
   B.dirHandle=async()=>null;
   B.exportPlan=async(name,text,files)=>{
     try{await put(name,text);
@@ -1526,12 +1528,33 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
   };
   // v2.6.20 인쇄용 PDF를 바로 파일로 (본체 /api/pdf): 하는 동안 1초마다 어디까지 했는지 물음
   B.urlData=async u=>{const b=await (await fetch(u)).blob();return new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=()=>no(new Error('그림을 읽지 못했습니다'));f.readAsDataURL(b);});};
-  B.pdfSave=async(name,parts,w,h,prog)=>{
-    const t=setInterval(async()=>{try{const r=await api('pdf');if(r.ok){const s=await r.json();if(s['말'])prog(s['말']);}}catch(e){}},1000);
-    try{const r=await api('pdf',{name:name,w:w,h:h},{method:'POST',body:new Blob(parts,{type:'text/html'})});const x=await r.text();if(!r.ok)throw new Error(x);return x;}
-    catch(e){throw new Error(e instanceof TypeError?'PAS 본체와 이어지지 않습니다':e.message);}finally{clearInterval(t);}
+  /* v2.6.26 열려 있는 화면에서 바로 읽음 (브라우저를 따로 켜지 않음): 숨은 틀에 페이지를 그리고 자리 · 글 · 그림을 모아 [페이지 줄, 그림 줄…]로 */
+  let halt=false;
+  const readLive=async(parts,lines,prog)=>{const js=JSON.parse(await (await api('link-js')).text()),nonce=(document.querySelector('script[nonce]')||{}).nonce||'';
+    const tag='<scr'+'ipt',f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:fixed;left:-30000px;top:0;width:1800px;height:1300px;border:0;pointer-events:none';
+    const u=URL.createObjectURL(new Blob(parts.map(p=>typeof p==='string'?p.replace(tag+'>(async',tag+' nonce="'+nonce+'">(async'):p),{type:'text/html'}));
+    const stop=()=>{if(halt)throw new Error('취소했습니다');};
+    try{f.src=u;document.body.appendChild(f);const t0=Date.now();
+      for(;;){stop();if(f.contentWindow&&f.contentWindow.__printReady)break;if(Date.now()-t0>90000)throw new Error('페이지를 다 그리지 못했습니다');await new Promise(r=>setTimeout(r,120));}
+      const w=f.contentWindow,d=w.document;await new Promise(r=>setTimeout(r,200));w.__pasLines=lines;
+      const s=d.createElement('script');s.nonce=nonce;s.textContent='window.__pasN='+js;d.head.appendChild(s);
+      if(!w.__pasN)throw new Error('내보낼 페이지가 없습니다');
+      const pages=[],out=[];let top=0;
+      for(let i=0;i<w.__pasN;i++){stop();prog('페이지 읽는 중 '+(i+1)+'/'+w.__pasN);await new Promise(r=>setTimeout(r));const t=w.__pasWalk(i);for(const o of JSON.parse(t).items)if(o.t==='i'&&o.n+1>top)top=o.n+1;pages.push(t);}
+      out.push('['+pages.join(',')+']');
+      for(let i=0;i<top;i++){stop();prog('그림 담는 중 '+(i+1)+'/'+top);let g='';try{g=await w.__pasImg(i)||'';}catch(e){}out.push('\n'+g.replace(/\s+/g,''));}
+      return out;
+    }finally{f.remove();URL.revokeObjectURL(u);}
   };
-  B.pdfStop=async()=>(await api('pdf-stop',{},{method:'POST'})).ok;
+  B.pdfSave=async(name,parts,w,h,prog,kind)=>{const link=kind&&kind!=='글자';halt=false;
+    let why='';
+    if(link){try{const body=await readLive(parts,kind==='svg',prog);const r=await api('link-out',{name:name,kind:kind,live:'1'},{method:'POST',body:new Blob(body)});const x=await r.text();if(!r.ok)throw new Error(x);return x;}
+      catch(e){if(halt||/취소/.test(e.message))throw new Error('취소했습니다');if(e instanceof TypeError&&/fetch/i.test(e.message))throw new Error('PAS 본체와 이어지지 않습니다');why=e.message;console.warn('화면에서 바로 읽지 못해 브라우저로 다시 함: '+why);}}
+    const t=setInterval(async()=>{try{const r=await api('pdf');if(r.ok){const s=await r.json();if(s['말'])prog(s['말']);}}catch(e){}},1000);
+    try{const r=await api(link?'link-out':'pdf',link?{name:name,kind:kind}:{name:name,w:w,h:h},{method:'POST',body:new Blob(parts,{type:'text/html'})});const x=await r.text();if(!r.ok)throw new Error(x);return x;}
+    catch(e){throw new Error(e instanceof TypeError?'PAS 본체와 이어지지 않습니다':e.message+(why&&why!==e.message?' (처음 까닭: '+why+')':''));}finally{clearInterval(t);}
+  };
+  B.pdfStop=async()=>{halt=true;return (await api('pdf-stop',{},{method:'POST'})).ok;};
   B.pdfOpen=async(path,what)=>(await api('pdf-open',{path:path,what:what},{method:'POST'})).ok;
   // v2.6.17 명령어 표 (실행 파일 옆 PAS_명령어표.txt): 읽기 · 메모장으로 열기
   B.cmdsGet=async()=>{try{const r=await api('cmds');return r.ok?await r.text():null;}catch(e){return null;}};

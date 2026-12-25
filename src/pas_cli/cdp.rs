@@ -143,6 +143,12 @@ impl Cdp {
         }
     }
     pub fn eval(&mut self, js: &str) -> Value { self.call("Runtime.evaluate", json!({"expression": js, "returnByValue": true}), true).map(|r| r["result"]["value"].clone()).unwrap_or(Value::Null) }
+    /// 기다려야 하는 것(Promise)의 답
+    pub fn eval_wait(&mut self, js: &str) -> Result<Value, String> {
+        let r = self.call("Runtime.evaluate", json!({"expression": js, "returnByValue": true, "awaitPromise": true}), true)?;
+        if !r["exceptionDetails"].is_null() { return Err(r["exceptionDetails"]["exception"]["description"].as_str().or(r["exceptionDetails"]["text"].as_str()).unwrap_or("화면에서 멈춤").to_string()); }
+        Ok(r["result"]["value"].clone())
+    }
     /// 주소 열고 인쇄 모드가 준비될 때까지 (최대 wait). 돌려줌: 인쇄 모드 준비됨?
     pub fn open(&mut self, url: &str, wait: Duration) -> Result<bool, String> {
         self.call("Page.navigate", json!({"url": "about:blank"}), true)?;

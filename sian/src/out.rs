@@ -46,7 +46,7 @@ pub fn wire_out() {
     if let Some(b) = q("#outGo") {
         listen::<MouseEvent>(&b, "click", None, |_| {
             if let Some(p) = q("#outPop") { cls(&p, "on", false); }
-            if selv("#oFmt") == "글자" { pdfout::go(&selv("#oScope"), selv("#oUse").parse().unwrap_or(0)); return; }
+            if let Some(k) = pdfout::kind_of(&selv("#oFmt")) { pdfout::go(&selv("#oScope"), selv("#oUse").parse().unwrap_or(0), k); return; }
             spawn_local(async { if let Err(e) = run().await { toast(&format!("출력하지 못했습니다: {}", e.as_string().unwrap_or_else(|| format!("{:?}", e)))); } });
         });
     }

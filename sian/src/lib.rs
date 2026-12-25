@@ -1933,6 +1933,7 @@ fn wire() {
     if let Some(b) = q("#bDir") {
         listen::<MouseEvent>(&b, "click", None, |_| {
             spawn_local(async move {
+                if pg::server() { save::pick_server("").await; return; }
                 match call("pickDir", &[]).await { Ok(v) if v.as_string().as_deref() == Some("blocked") => { set_exp_dir("· 폴더 다시 고르기".into()); toast("「자료소스」는 원본 폴더라 고를 수 없습니다 — 「10_배치표 내보내기」를 골라 주세요") },
                     Ok(v) if v.as_string().is_some() => { let n = v.as_string().unwrap(); set_exp_dir(format!("→ {}", n)); toast(&format!("이제 「{}」에 내보냅니다", n)) }, Ok(_) => {}, Err(_) => toast("이 브라우저는 폴더 고르기를 못 합니다 (크롬 · 엣지에서 열어 주세요)") }
             });

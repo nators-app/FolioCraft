@@ -58,7 +58,7 @@ pub fn wire_top(plan_name: &str) {
         b.set_id("bPrint");
         b.set_text_content(Some("인쇄용 PDF"));
         b.set_attribute("title", "글자가 살아 있는 PDF — 누르면 바로 파일로 저장 (전체 · 뺀 묶음 제외)").ok();
-        listen::<MouseEvent>(&b, "click", None, |_| pdfout::go("전체", 0));
+        listen::<MouseEvent>(&b, "click", None, |_| pdfout::go("전체", 0, "PDF"));
     }
     // 바탕 · 문서 이름
     if let Some(v) = q("header.top .ver") {

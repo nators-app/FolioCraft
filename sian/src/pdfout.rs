@@ -6,6 +6,11 @@ use std::cell::Cell;
 
 /// 용도: (이름, 그림 dpi, JPG 품질) — dpi 0 = 원본 그대로
 const USES: [(&str, f64, f64); 3] = [("인쇄용 (그림 원본)", 0.0, 0.0), ("제출용 (그림 200dpi)", 200.0, 0.85), ("메일용 (그림 150dpi)", 150.0, 0.75)];
+/// 본체가 파일로 만드는 형식 — v2.6.26 파워포인트 · 인디자인 · SVG는 글자 · 도형 · 표가 고칠 수 있게 나감 (고른 값, 알림에 쓰는 이름)
+const KINDS: [(&str, &str); 4] = [("글자", "PDF"), ("pptx", "파워포인트"), ("idml", "인디자인"), ("svg", "SVG")];
+pub fn kind_of(v: &str) -> Option<&'static str> { KINDS.iter().find(|k| k.0 == v).map(|k| k.1) }
+thread_local! { static NAME: Cell<&'static str> = const { Cell::new("PDF") }; }
+fn nm() -> &'static str { NAME.with(|n| n.get()) }
 thread_local! { static ON: Cell<bool> = Cell::new(false); }
 
 /// 문서 이름 (꼬리 시각 · 확장자 없이) — PDF 제목 · 파일 이름
@@ -31,9 +36,10 @@ fn rows() {
     let f = out::selv("#oFmt");
     let show = |el: Option<Element>, on: bool| if let Some(e) = el { css(&e, "display", if on { "" } else { "none" }); };
     let row = |id: &str| q(id).and_then(|e| e.closest(".row").ok().flatten());
-    show(row("#oUse"), f == "글자");
-    show(row("#oDpi"), f != "글자");
-    show(row("#oClean"), f != "글자"); // 글자 PDF는 언제나 완성본
+    let live = kind_of(&f).is_some();
+    show(row("#oUse"), live);
+    show(row("#oDpi"), !live);
+    show(row("#oClean"), !live); // 글자 PDF는 언제나 완성본
     show(row("#oQ"), f == "pdf" || f == "jpg");
 }
 
@@ -65,17 +71,18 @@ fn bar(text: &str, btns: &[(&str, &str)]) {
 thread_local! { static LAST: RefCell<String> = RefCell::new("all".into()); }
 
 /// 단추: 범위(쪽 · 묶음 · 탭 · 전체)를 글자가 살아 있는 PDF로
-pub fn go(scope: &str, use_no: usize) {
-    if ON.with(|o| o.get()) { toast("PDF를 만드는 중입니다"); return; }
+pub fn go(scope: &str, use_no: usize, kind: &'static str) {
+    if ON.with(|o| o.get()) { toast(&format!("{} 파일을 만드는 중입니다", nm())); return; }
     let sheets = out::sheets_of(scope, with(|a| a.cur).unwrap_or(0));
     let ps: Vec<usize> = sheets.iter().filter_map(|s| data(s, "p").parse().ok()).collect();
     if ps.is_empty() { toast("내보낼 페이지가 없습니다"); return; }
     let what = pas_core::range::as_pages(&ps);
-    if !pg::server() { out::print_mode(&what); return; }
+    if !pg::server() { if kind == "PDF" { out::print_mode(&what); } else { toast("이 형식은 PAS 프로그램으로 연 화면에서만 만들 수 있습니다"); } return; }
+    NAME.with(|n| n.set(kind));
     LAST.with(|l| *l.borrow_mut() = what);
     ON.with(|o| o.set(true));
     let u = USES.get(use_no).copied().unwrap_or(USES[0]);
-    bar(&format!("PDF 준비 중 — {}페이지", ps.len()), &[]);
+    bar(&format!("{} 준비 중 — {}페이지", kind, ps.len()), &[]);
     spawn_local(async move {
         let r = make(sheets, u).await;
         ON.with(|o| o.set(false));
@@ -84,7 +91,7 @@ pub fn go(scope: &str, use_no: usize) {
             Err(e) => {
                 let e = e.as_string().or_else(|| Reflect::get(&e, &"message".into()).ok().and_then(|m| m.as_string())).unwrap_or_else(|| "까닭을 알 수 없음".into());
                 let _ = Reflect::set(&win(), &"__pdfDone".into(), &JsValue::from_str(&format!("오류: {}", e)));
-                if e.contains("취소") { bar("PDF 만들기를 취소했습니다", &[("닫기", "x")]); } else { bar(&format!("PDF를 만들지 못했습니다 — {}", e), &[("인쇄 창으로 하기", "old"), ("닫기", "x")]); }
+                if e.contains("취소") { bar(&format!("{} 만들기를 취소했습니다", nm()), &[("닫기", "x")]); } else { bar(&format!("{} 파일을 만들지 못했습니다 — {}", nm(), e), if nm() == "PDF" { &[("인쇄 창으로 하기", "old"), ("닫기", "x")] } else { &[("닫기", "x")] }); }
             }
         }
     });
@@ -92,11 +99,13 @@ pub fn go(scope: &str, use_no: usize) {
 fn done(v: &Value) {
     let _ = Reflect::set(&win(), &"__pdfDone".into(), &v.to_string().into());
     let mb = v["크기"].as_f64().unwrap_or(0.0) / 1_048_576.0;
-    let mut t = format!("PDF를 저장했습니다 — {} ({}페이지 · {:.1}MB)", sv(&v["보임"]), v["쪽수"], mb);
+    let k = nm();
+    let mut t = format!("{} 파일을 저장했습니다 — {} ({}페이지 · {:.1}MB{})", k, sv(&v["보임"]), v["쪽수"], mb, v["파일수"].as_u64().filter(|n| *n > 1).map(|n| format!(" · 파일 {}개", n)).unwrap_or_default());
+    for s in v["알림"].as_array().into_iter().flatten() { t += &format!("\n{}", sv(s)); }
     let chk: Vec<String> = v["확인필요"].as_array().into_iter().flatten().map(|x| format!("{}페이지 {}: {}", x["페이지"], sv(&x["이름"]), sv(&x["말"]))).collect();
     if !chk.is_empty() { t += &format!("\n화면과 다른 곳이 있습니다. PDF를 열어 확인해 주세요 — {}{}", chk.iter().take(4).cloned().collect::<Vec<_>>().join(" · "), if chk.len() > 4 { format!(" 외 {}곳", chk.len() - 4) } else { String::new() }); }
-    else if v["비교함"].as_bool() != Some(true) { t += "\n화면과 같은지는 확인하지 못했습니다."; }
-    bar(&t, &[("PDF 열기", "file"), ("폴더 열기", "dir"), ("닫기", "x")]);
+    else if k == "PDF" && v["비교함"].as_bool() != Some(true) { t += "\n화면과 같은지는 확인하지 못했습니다."; }
+    bar(&t, &[("파일 열기", "file"), ("폴더 열기", "dir"), ("닫기", "x")]);
     if let Some(b) = q("#pdfBar") { b.set_attribute("data-file", &sv(&v["파일"])).ok(); }
 }
 
@@ -116,8 +125,8 @@ async fn make(sheets: Vec<Element>, u: (&str, f64, f64)) -> Result<Value, JsValu
     r?;
     parts.push(&TAIL.into());
     let prog = Closure::<dyn FnMut(String)>::new(|t: String| bar(&t, &[("취소", "stop")]));
-    bar("PDF 만드는 중", &[("취소", "stop")]);
-    let r = call("pdfSave", &[name.into(), parts.into(), w.into(), h.into(), prog.as_ref().clone()]).await?;
+    bar(&format!("{} 만드는 중", nm()), &[("취소", "stop")]);
+    let r = call("pdfSave", &[name.into(), parts.into(), w.into(), h.into(), prog.as_ref().clone(), KINDS.iter().find(|k| k.1 == nm()).map(|k| k.0).unwrap_or("글자").into()]).await?;
     serde_json::from_str(&r.as_string().unwrap_or_default()).map_err(|_| "본체의 답을 읽지 못했습니다".into())
 }
 const TAIL: &str = r#"</main></div><script>(async()=>{try{await document.fonts.ready}catch(e){}await Promise.all([...document.images].map(i=>i.decode().catch(()=>0)));window.__printReady=true;document.body.setAttribute('data-prt-ready','1')})()</script></body></html>"#;
@@ -144,7 +153,7 @@ async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array,
     let n = sheets.len();
     let mut seen: HashMap<String, String> = HashMap::new(); // 같은 그림은 한 번만 읽음
     for (i, sh) in sheets.iter().enumerate() {
-        if i % 5 == 0 { bar(&format!("PDF 준비 중 — 페이지 {}/{}", i + 1, n), &[]); }
+        if i % 5 == 0 { bar(&format!("{} 준비 중 — 페이지 {}/{}", nm(), i + 1, n), &[]); }
         lazy::some(std::slice::from_ref(sh));
         let clone: Element = sh.clone_node_with_deep(true)?.dyn_into()?;
         let mm_px = wmm / sh.get_bounding_client_rect().width().max(1.0);

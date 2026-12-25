@@ -17,6 +17,7 @@ fn roots() -> &'static Vec<PathBuf> {
     ROOTS.get_or_init(|| {
         let mut v = crate::portfolio_roots();
         v.extend(MORE.get().cloned().unwrap_or_default());
+        v.extend(pas_tools::web::saved_dir()); // 작가님이 「폴더 바꾸기」로 고른 문서 폴더
         let m = crate::remembered();
         for k in ["작업소스", "자료소스"] { if let Some(p) = m[k].as_str().filter(|s| !s.is_empty()) { v.push(PathBuf::from(p)); } }
         v.iter().filter_map(|p| p.canonicalize().ok()).collect()
