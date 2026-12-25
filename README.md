@@ -1,41 +1,86 @@
-# FolioCraft (포폴쿠키)
+# FolioCraft
 
-A layout editor for portfolio documents. Arrange pages cell by cell, edit them, and export print-ready PDF. Written in Rust, with a WebAssembly editing screen. The screens and docs are currently in Korean, and the program still calls itself **PAS** inside.
+**A free, open-source layout editor for architecture and design portfolios.** Drag pictures, drawings and text around a page grid, then export the whole book to PDF.
 
-- The editing screen runs only on your own PC (127.0.0.1).
-- Connect AI apps through the `pas` command line or MCP. AI edits arrive as proposals that a person accepts or discards.
-- User guide (Korean): [v9/사용법.md](v9/사용법.md)
+![Resizing a picture on the grid, moving a text cell, dropping in a drawing, and exporting to PDF](docs/demo.gif)
+
+[Try it with the sample portfolio](#try-it) · [What it does](#what-it-does) · [Working with AI](#working-with-ai) · [한국어](#한국어)
+
+> **Early release.** The menus and the user guide are in Korean for now, and the program still calls itself **PAS** on screen. The author works in architecture and builds it for real portfolio work.
+
+## What it does
+
+- **Grid layout that stays tidy.** Cells snap to the page grid while you drag. Turn snapping down, or off, when you want to place something freely.
+- **Pictures, drawings, text and tables** in one page, with your own cell styles and color presets.
+- **A command line inside the editor**, like in CAD: type `M` to move, `CO` to copy. You can change the shortcuts in a text file.
+- **PDF export** with real text, so it stays searchable. Export one page, one project or the whole book.
+- **Your files stay on your PC.** The editor opens in your browser but is served only from your own computer (127.0.0.1). There is no account and no upload.
+
+## Working with AI
+
+FolioCraft includes an MCP server, so an AI app such as Claude can read your document and suggest changes. By default the AI does not change your page. Its edits arrive as a proposal that you accept or discard, and one undo takes an accepted proposal back.
+
+![An AI proposal with accept and discard buttons next to the page](docs/ai-proposal.png)
+
+```sh
+pas mcp --folder examples/sample-portfolio
+```
+
+You can also lock a cell, and then neither the command line nor an AI can change it. If you connect an AI app, that app may send what it reads to its own service.
+
+## Try it
+
+There is no download yet, so you build it once. You need [Rust](https://rustup.rs) and Chrome, Edge or Chromium.
+
+```sh
+git clone https://github.com/nators-app/FolioCraft
+cd FolioCraft
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.100 --locked
+NOOPT=1 ./build_wasm.sh        # the editing screen
+cargo build --release          # the programs
+
+./target/release/pas_web --folder examples/sample-portfolio
+```
+
+On Windows, run `build_wasm.sh` from Git Bash. If no window opens, go to the `http://127.0.0.1:…` address it prints.
+
+The sample portfolio shows three made-up projects. Click **01 Harbor**, then **칸** (cells) in the toolbar, and start dragging.
+
+To export it from the command line, run this inside the portfolio folder:
+
+```sh
+cd examples/sample-portfolio
+../../target/release/pas export "10_배치표 내보내기/sample.pas.json" --pdf sample.pdf
+```
+
+The author uses it mainly on Windows. The steps above were also checked on Linux. macOS has not been tested.
+
+For a smaller editing screen, install `binaryen` from npm and run `WASM_OPT=/path/to/wasm-opt ./build_wasm.sh` instead of the `NOOPT=1` line.
+
+## How it is built
+
+Rust throughout. `core` holds the document model and the commands, `sian` is the editing screen compiled to WebAssembly, and `src` has the local server (`pas_web`) and the command line and MCP server (`pas`). The editor, the command line and the AI tools share the same set of commands. Run the core tests with `cargo test -p pas_core`.
+
+The [user guide](v9/사용법.md) is in Korean. Questions, bug reports and translation help are welcome in [Issues](https://github.com/nators-app/FolioCraft/issues). If FolioCraft looks useful to you, a star helps other people find it.
 
 ## License
 
-Open source under the [Apache License 2.0](LICENSE). You may use, change, redistribute and sell it. If you distribute it, changed or not, you must:
+[Apache License 2.0](LICENSE). You may use, change, share and sell it. If you distribute it, include the license, keep the copyright notices and the attribution in [NOTICE](NOTICE), and say which files you changed. This is a summary, and the LICENSE text governs. It does not grant rights to the FolioCraft or 포폴쿠키 names beyond saying where the software came from.
 
-- include a copy of the license,
-- keep the copyright notices and the attribution in [NOTICE](NOTICE),
-- state which files you changed.
-
-This is a summary; the LICENSE text governs. The license does not grant rights to the FolioCraft or 포폴쿠키 names beyond describing where the software came from.
-
-The bundled Pretendard font is under the SIL Open Font License 1.1 ([text](v9/글꼴/LICENSE-Pretendard.txt)). Rust libraries downloaded at build time keep their own licenses.
-
-## Build
-
-Needs Rust, the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` 0.2.100, and `wasm-opt` from npm `binaryen`.
-
-```sh
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.100 --locked
-WASM_OPT=/path/to/wasm-opt ./build_wasm.sh   # editing screen; NOOPT=1 ./build_wasm.sh skips size optimization
-cargo build --release                        # executables
-cargo test -p pas_core
-```
-
-`pas_web` is the editor and `pas` is the command line and MCP server. It is mainly used on Windows. Cell presets, sample portfolios, prebuilt executables and screen tests that need real documents are not included.
+The bundled Pretendard font is under the [SIL Open Font License 1.1](v9/글꼴/LICENSE-Pretendard.txt). Rust libraries downloaded at build time keep their own licenses.
 
 ---
 
 ## 한국어
 
-**포폴쿠키**는 포트폴리오 문서를 칸 단위로 짜고, 고치고, 인쇄용 PDF로 뽑는 편집 도구입니다. 해외 이름은 FolioCraft이고, 프로그램 안에는 아직 옛 이름 PAS로 나옵니다.
+**포폴쿠키**는 건축 · 디자인 포트폴리오를 짜는 무료 공개 편집 도구입니다. 그림과 도면, 글을 페이지 그리드 위에서 끌어 놓고, 책 전체를 PDF로 뽑습니다. 해외 이름은 FolioCraft이고, 프로그램 화면에는 아직 옛 이름 PAS로 나옵니다.
 
-**라이선스:** [Apache License 2.0](LICENSE). 누구나 쓰고, 고치고, 다시 나눠 주고, 판매할 수 있습니다. 나눠 줄 때는 라이선스 사본을 함께 넣고, 저작권 표시와 [NOTICE](NOTICE)의 출처를 남기고, 고친 파일에는 고쳤다고 적어야 합니다. 정확한 조건은 LICENSE 원문을 따릅니다.
+- **그리드에 맞는 배치:** 칸을 끌면 그리드에 붙습니다. 붙는 세기를 줄이거나 끌 수 있습니다.
+- **명령어 창:** 캐드처럼 `M`(이동), `CO`(복사)를 적어 씁니다. 글쇠는 메모장으로 바꿀 수 있습니다.
+- **AI 제안:** Claude 같은 AI 앱을 연결하면 AI가 고친 것이 제안으로 들어옵니다. 받거나 버리는 것은 사람이 정합니다.
+- **내 PC에서만:** 계정도 업로드도 없습니다. 화면은 내 컴퓨터 안에서만 열립니다. 다만 AI 앱을 연결하면 그 앱이 읽은 내용은 그 회사로 갈 수 있습니다.
+
+아직 내려받는 실행 파일이 없어 직접 빌드해야 합니다. 차례는 위의 [Try it](#try-it)과 같고, 지어낸 프로젝트 세 개가 든 예시 포트폴리오로 바로 해 볼 수 있습니다. 자세한 쓰는 법은 [사용법](v9/사용법.md)에 있습니다.
+
+**라이선스:** [Apache License 2.0](LICENSE). 누구나 쓰고, 고치고, 나눠 주고, 판매할 수 있습니다. 나눠 줄 때는 라이선스 사본을 넣고, 저작권 표시와 [NOTICE](NOTICE)의 출처를 남기고, 고친 파일을 밝혀야 합니다. 정확한 조건은 LICENSE 원문을 따릅니다.

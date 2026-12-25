@@ -36,3 +36,11 @@ _System/
 *.xls
 *.xlsx
 tests/local/
+
+# 예시 자료는 올립니다 (지어낸 프로젝트)
+!examples/sample-portfolio/자료소스/
+!examples/sample-portfolio/0[1-9]_*/
+!examples/sample-portfolio/10_*/
+!examples/sample-portfolio/10_*/sample.pas.json
+examples/sample-portfolio/06_*/크롭/
+examples/sample-portfolio/07_*/
