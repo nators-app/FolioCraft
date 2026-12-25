@@ -19,6 +19,7 @@
 - **PowerPoint, InDesign and SVG export** (`.pptx`, `.idml`, `.svg`) with text you can keep editing. Tables stay real tables in PowerPoint and InDesign. So far the files have been checked only in LibreOffice and Scribus, not in PowerPoint, InDesign or Illustrator. Importing these formats is not supported yet.
 - **Layouts from a picture.** Drop in an image of a page you like and FolioCraft splits it into cells you can adjust, place or save as a preset.
 - **Your own theme.** Give each panel its own color, brightness and pattern. The theme changes only the editor, never your pages or PDFs.
+- **Panels that detach.** Open the right panel or the left toolbar in its own window, for example to keep it on a second monitor. Each one remembers its place.
 - **Your files stay on your PC.** The editor opens in your browser but is served only from your own computer (127.0.0.1). There is no account and no upload. The one exception is the optional AI chat below, which stays off until you set it up.
 
 ## Working with AI

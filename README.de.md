@@ -19,6 +19,7 @@
 - **Export für PowerPoint, InDesign und SVG** (`.pptx`, `.idml`, `.svg`). Texte bleiben dort bearbeitbar, und in PowerPoint- und InDesign-Dateien bleiben Tabellen echte Tabellen. Geprüft wurden die Dateien bisher nur in LibreOffice und Scribus, noch nicht in PowerPoint, InDesign oder Illustrator. Ein Import dieser Formate ist noch nicht möglich.
 - **Layouts aus einem Bild.** Fügen Sie das Bild einer Seite ein, die Ihnen gefällt, und FolioCraft teilt es in Zellen auf. Diese können Sie anpassen, platzieren oder als Vorlage speichern.
 - **Ein eigenes Farbschema.** Geben Sie jedem Bedienfeld eine eigene Farbe, Helligkeit und Musterung. Das ändert nur den Editor, nicht Ihre Seiten oder PDFs.
+- **Abtrennbare Bedienfelder.** Das rechte Bedienfeld und die linke Werkzeugleiste lassen sich jeweils in einem eigenen Fenster öffnen, etwa für einen zweiten Monitor. Ihre Position bleibt gespeichert.
 - **Ihre Dateien bleiben auf Ihrem Rechner.** Der Editor öffnet sich im Browser, läuft aber nur auf Ihrem eigenen Rechner (127.0.0.1). Es gibt kein Konto und keinen Upload. Die einzige Ausnahme ist der optionale KI-Chat weiter unten. Er bleibt ausgeschaltet, bis Sie ihn einrichten.
 
 ## Arbeiten mit KI

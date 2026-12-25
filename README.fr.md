@@ -19,6 +19,7 @@
 - **Export PowerPoint, InDesign et SVG** (`.pptx`, `.idml`, `.svg`). Les textes y restent modifiables et, dans les fichiers PowerPoint et InDesign, les tableaux restent de vrais tableaux. Les fichiers n’ont été vérifiés pour l’instant que dans LibreOffice et Scribus, pas encore dans PowerPoint, InDesign ou Illustrator. L’import de ces formats n’est pas encore possible.
 - **Des mises en page à partir d’une image.** Ajoutez l’image d’une page qui vous plaît : FolioCraft la découpe en cellules que vous pouvez ajuster, placer ou enregistrer comme préréglage.
 - **Un thème à vous.** Donnez à chaque panneau sa couleur, sa luminosité et son motif. Seul l’éditeur change, jamais vos pages ni vos PDF.
+- **Des panneaux détachables.** Le panneau de droite et la barre d’outils de gauche peuvent s’ouvrir chacun dans leur propre fenêtre, par exemple sur un second écran. Leur position est mémorisée.
 - **Vos fichiers restent sur votre ordinateur.** L’éditeur s’ouvre dans le navigateur, mais il ne fonctionne que sur votre propre machine (127.0.0.1). Pas de compte, pas d’envoi de fichiers. La seule exception est la discussion avec l’IA présentée plus bas, qui est facultative et reste désactivée tant que vous ne l’avez pas configurée.
 
 ## Travailler avec l’IA
