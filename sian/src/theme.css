@@ -18,3 +18,5 @@
 #thWin p{margin:6px 0;color:var(--t2);font-size:11.5px;line-height:1.5}
 body.prt #thWin{display:none!important}@media print{#thWin{display:none!important}}
 #thWin .sm{padding:5px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--sf2);color:var(--t1);font:inherit;cursor:pointer;white-space:nowrap}#thWin .sm:hover{border-color:var(--acc)}
+#thWin .sk{margin:8px 0;padding:6px 0;border-top:1px solid var(--line)}#thWin .skr{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}#thWin label.sm{display:inline-block}#thWin label.sm:focus-within{outline:2px solid var(--acc);outline-offset:1px}#thWin .sm input{position:absolute;opacity:0;width:1px;height:1px}#thWin .sm.on{background:var(--acc-s);border-color:var(--acc)}
+#thWin.drop{outline:2px dashed var(--acc);outline-offset:-4px}

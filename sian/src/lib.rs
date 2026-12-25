@@ -92,6 +92,8 @@ mod setwin; // 설정 창
 mod winlink; // 윈도우 연결 · 탐색기에서 연 문서
 mod dmapw; mod memow; // v2.6.28 데이터 지도 · 프로젝트 기억
 mod webm; // 웹 모드 (HTML 원본 그대로 열기)
+#[path = "../../src/interop/zipx.rs"] #[allow(dead_code)] mod zipx;
+mod skin; // 스킨 파일 (자리마다 그림 · 움직임)
 mod theme; // 나만의 테마 (패널마다 색 · 밝기 · 무늬)
 mod view; // v2.6.16 넓은 대지 · 마우스 자리 확대 · 어두운 화면
 mod num; mod wdock; // v2.6.20 패널 값 칸

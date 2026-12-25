@@ -29,12 +29,14 @@ fn preset(n: &str) -> Option<Value> {
 fn clean(v: &Value) -> Option<Value> {
     let n = |x: &Value, a: f64, b: f64| x.as_f64().filter(|x| x.is_finite()).map(|x| x.clamp(a, b));
     let mut o = serde_json::Map::new();
-    for (k, _) in t::TH_PARTS {
+    for (k, _) in &t::TH_PARTS {
         let p = &v["part"][k];
         if let (Some(h), Some(s), Some(l)) = (n(&p["h"], 0.0, 360.0), n(&p["s"], 0.0, 50.0), n(&p["l"], -8.0, 10.0)) {
             let q = p["p"].as_str().filter(|q| t::TH_PATS.iter().any(|x| x.0 == *q)).unwrap_or("");
             let l = l.min((10.0 - s * 0.1).round()); // 진할수록 덜 밝게 (글자가 읽히도록)
-            o.insert(k.to_string(), json!({"h": h, "s": s, "l": l, "p": q}));
+            let mut r = json!({"h": h, "s": s, "l": l, "p": q});
+            if *k != "base" { if let Some(m) = skin::clean(&p["img"]) { r["img"] = m; } }
+            o.insert(k.to_string(), r);
         }
     }
     let a = n(&v["a"], 0.0, 360.0);
@@ -47,7 +49,7 @@ fn read() -> Value {
     let mut mine = serde_json::Map::new();
     if let Some(m) = v["mine"].as_object() { for (k, x) in m { if let Some(x) = clean(x) { mine.insert(k.clone(), x); } } }
     let now = clean(&v["now"]);
-    json!({"on": if now.is_some() { v["on"].as_str().unwrap_or("") } else { PLAIN }, "now": now, "mine": mine})
+    json!({"on": if now.is_some() { v["on"].as_str().unwrap_or("") } else { PLAIN }, "now": now, "mine": mine, "still": v["still"] == json!(true)})
 }
 fn write(v: &Value) { view::put(KEY, &v.to_string()); }
 
@@ -75,10 +77,10 @@ fn css_of(v: &Value) -> String {
         if k == "menu" { o += "#mbar{background-color:var(--sf)}\n"; }
         let (h, s, l) = (fv(&p["h"]), fv(&p["s"]), fv(&p["l"]));
         if own { o += &format!("body.dark {}{{{}}}\n", sel, dark(p)); }
-        if k == "board" { o += &format!("body.dark #board{{background-color:hsl({h} {s}% {:.1}%)!important}}\n", 10.0 + l.max(-4.0)); }
+        if k == "board" { let c = format!("hsl({h} {s}% {:.1}%)", 10.0 + l.max(-4.0)); o += &format!("body.dark #board{{--skb:{c};background-color:{c}!important}}\n"); }
         let (sf, ls) = (97.0 + l * 0.25, (s * 1.1).min(50.0));
         // 밝은 화면의 페이지는 색 변수를 그대로 물려받으므로, 페이지가 든 작업 바탕은 바탕색만 바꿈
-        if k == "board" { o += &format!("body:not(.dark) #board,body:not(.dark) .intro{{background-color:hsl({h} {ls}% {:.1}%)!important}}\n", sf - 7.0); }
+        if k == "board" { let c = format!("hsl({h} {ls}% {:.1}%)", sf - 7.0); o += &format!("body:not(.dark) #board{{--skb:{c}}}\nbody:not(.dark) #board,body:not(.dark) .intro{{background-color:{c}!important}}\n"); }
         else {
             // 「전체」는 통합정보와 테마 창에도
             let more = if k == "top" && base.is_object() { light_vars(base, "body:not(.dark) .intro,body:not(.dark) #thWin,body:not(.dark) #setDlg") } else { String::new() };
@@ -86,7 +88,8 @@ fn css_of(v: &Value) -> String {
             o += &light_vars(p, &format!("body:not(.dark) {sel}"));
             o += &format!("body:not(.dark) {sel}{{background-color:var(--sf)!important}}\n");
         }
-        if let Some(c) = pattern(&sv(&p["p"]), "var(--thP)") { o += &format!("{sel}{{{c}}}\nbody.dark {sel}{{--thP:hsl({h} {s}% 70% / .1)}}\nbody:not(.dark) {sel}{{--thP:hsl({h} {s}% 25% / .1)}}\n"); }
+        if let Some(c) = skin::css(k, sel, &p["img"]) { o += &c; }
+        else if let Some(c) = pattern(&sv(&p["p"]), "var(--thP)") { o += &format!("{sel}{{{c}}}\nbody.dark {sel}{{--thP:hsl({h} {s}% 70% / .1)}}\nbody:not(.dark) {sel}{{--thP:hsl({h} {s}% 25% / .1)}}\n"); }
     }
     // 쪽 안은 테마를 받지 않음
     o + "}\n"
@@ -101,7 +104,7 @@ fn put_css(v: &Value) {
     let s = q("#thcss").or_else(|| { let s = create("style", ""); s.set_id("thcss"); doc().body()?.append_child(&s).ok()?; Some(s) });
     if let Some(s) = s { if s.text_content().unwrap_or_default() != c { s.set_text_content(Some(&c)); } }
 }
-pub fn apply() { put_css(&read()["now"]); }
+pub fn apply() { let v = read(); put_css(&v["now"]); skin::need(&v["now"]); if let Some(b) = doc().body() { cls(&b, "skstill", v["still"] == json!(true)); } }
 
 // ───── 고르는 줄 · 꾸미는 창 ─────
 fn chip(v: &Value, name: &str, on: bool) -> String {
@@ -128,7 +131,7 @@ fn pick(name: &str) {
     v["now"] = now; v["on"] = json!(name);
     write(&v); apply(); view::draw(); paint();
 }
-fn slider(id: &str, name: &str, lo: f64, hi: f64, v: f64) -> String {
+pub fn slider(id: &str, name: &str, lo: f64, hi: f64, v: f64) -> String {
     format!(r#"<label class="thr th-{id}"><span>{name}</span><input type="range" data-ths="{id}" min="{lo}" max="{hi}" step="1" value="{v}"><b>{v}</b></label>"#)
 }
 /// 따로 정하지 않은 자리가 따르는 곳
@@ -152,15 +155,35 @@ fn paint() {
 <div class="thps">{}</div>{}{}{}{}
 {}
 {}
-<div class="thn"><input type="text" maxlength="20" placeholder="{}" aria-label="{}" value="{}"><button type="button" class="sm" data-thsave="1">{}</button>{}</div><p>{}</p></div>"#,
+<div class="thn"><input type="text" maxlength="20" placeholder="{}" aria-label="{}" value="{}"><button type="button" class="sm" data-thsave="1">{}</button>{}</div>{}<p>{}</p></div>"#,
         t::TH_TITLE, if on.is_empty() { t::TH_EDITED.to_string() } else { esc(&on) }, chips(&v), tabs,
         if at != "base" { if own { format!(r#"<button type="button" class="sm" data-thsame="1">{}</button>"#, if up == "top" { t::TH_SAME_TOP } else { t::TH_SAME }) } else { format!("<p>{}</p>", if up == "top" { t::TH_FOLLOW_TOP } else { t::TH_FOLLOW }) } } else { String::new() },
         slider("h", t::TH_HUE, 0.0, 360.0, h), slider("s", t::TH_SAT, 0.0, 50.0, s), slider("l", t::TH_LIT, -8.0, 10.0, l),
-        if at == "base" { String::new() } else { format!(r#"<div class="thr"><span>{}</span><div class="gdsw">{}</div></div>"#, t::TH_PAT, pats) },
+        if at == "base" { String::new() } else { format!(r#"<div class="thr"><span>{}</span><div class="gdsw">{}</div></div>{}"#, t::TH_PAT, pats, skin::rows(if own { &p["img"] } else { &Value::Null })) },
         slider("a", t::TH_ACC, 0.0, 360.0, v["now"]["a"].as_f64().unwrap_or(189.0)),
         t::TH_NAME_PH, t::TH_NAME_PH, if mine { esc(&on) } else { String::new() }, t::TH_SAVE,
-        if mine { format!(r#"<button type="button" class="sm" data-thdel="1">{}</button>"#, t::TH_DEL) } else { String::new() }, t::TH_NOTE));
+        if mine { format!(r#"<button type="button" class="sm" data-thdel="1">{}</button>"#, t::TH_DEL) } else { String::new() }, skin::foot(v["still"] == json!(true)), t::TH_NOTE));
     if let Some(b) = d.query_selector(".thb").ok().flatten() { b.set_scroll_top(top); }
+}
+/// 지금 고른 자리에 그림 (null = 뺌)
+pub fn put_img(at: &'static str, m: Value) {
+    let was = AT.with(|a| a.replace(at));
+    change("img", m, true);
+    AT.with(|a| a.replace(was)); paint(); skin::sweep(&read());
+}
+pub fn at() -> &'static str { AT.with(|a| *a.borrow()) }
+pub fn now() -> (String, Value) { let v = read(); (sv(&v["on"]), v["now"].clone()) }
+pub fn toggle_still() { let mut v = read(); v["still"] = json!(v["still"] != json!(true)); write(&v); apply(); paint(); }
+/// 불러온 스킨을 내 테마로 (처음부터 있는 이름이면 뒤에 2)
+pub fn take(name: &str, x: &Value) -> Option<String> {
+    let x = clean(x)?;
+    let mut v = read();
+    let mut n: String = name.chars().filter(|c| !c.is_control()).take(20).collect::<String>().trim().to_string();
+    if n.is_empty() { n = "스킨".into(); }
+    if n == PLAIN || preset(&n).is_some() { n += " 2"; }
+    v["mine"][&n] = x.clone(); v["now"] = x; v["on"] = json!(n);
+    write(&v); apply(); view::draw(); paint(); skin::sweep(&v);
+    Some(n)
 }
 /// 지금 테마의 값 하나를 바꿈. keep=false면 화면에만 (막대를 끄는 동안)
 fn change(k: &str, x: Value, keep: bool) {
@@ -171,13 +194,13 @@ fn change(k: &str, x: Value, keep: bool) {
         if !v["now"]["part"][at].is_object() {
             let mut b = v["now"]["part"][follows(&v["now"], at)].clone();
             if !b.is_object() { b = json!({"h": 195, "s": 0, "l": 0, "p": ""}); }
-            b["p"] = json!("");
+            b["p"] = json!(""); if let Some(o) = b.as_object_mut() { o.remove("img"); }
             v["now"]["part"][at] = b;
         }
-        v["now"]["part"][at][k] = x;
+        match k.strip_prefix("img.") { Some(f) => v["now"]["part"][at]["img"][f] = x, None => v["now"]["part"][at][k] = x }
     }
     put_css(&v["now"]);
-    if keep { v["on"] = json!(""); write(&v); view::draw(); paint(); }
+    if keep { v["on"] = json!(""); write(&v); apply(); view::draw(); paint(); }
 }
 fn save() {
     let n = q("#thWin .thn input").and_then(|i| i.dyn_into::<HtmlInputElement>().ok()).map(|i| i.value().trim().to_string()).unwrap_or_default();
@@ -205,15 +228,21 @@ pub fn open() {
                 if let Some(o) = v["now"]["part"].as_object_mut() { o.remove(at); }
                 v["on"] = json!(""); write(&v); apply(); view::draw(); paint();
             }
+            else if let Some(k) = at("[data-skf]", "skf") { change("img.fit", json!(k), true); }
+            else if let Some(k) = at("[data-skm]", "skm") { change("img.mv", json!(k), true); }
+            else if closest(&e.target(), "[data-skoff]").is_some() { put_img(self::at(), Value::Null); }
+            else if closest(&e.target(), "[data-skstill]").is_some() { toggle_still(); }
+            else if closest(&e.target(), "[data-skout]").is_some() { skin::export(); }
             else if closest(&e.target(), "[data-thsave]").is_some() { save(); }
             else if closest(&e.target(), "[data-thdel]").is_some() {
                 let mut v = read(); let on = sv(&v["on"]);
                 if let Some(m) = v["mine"].as_object_mut() { m.remove(&on); }
-                v["on"] = json!(""); write(&v); view::draw(); paint();
+                v["on"] = json!(""); write(&v); view::draw(); paint(); skin::sweep(&v);
             }
         });
         let go = |e: &web_sys::Event, keep: bool| {
             let Some(i) = e.target().and_then(|x| x.dyn_into::<HtmlInputElement>().ok()) else { return };
+            if i.type_() == "file" { if keep { skin::picked(&i); } return; }
             let k = data(&i, "ths");
             if k.is_empty() { return; }
             let x = i.value_as_number();
