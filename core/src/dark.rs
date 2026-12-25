@@ -157,7 +157,7 @@ pub fn css(src: &str) -> String {
     let k_of = |n: &str| if ["--paper", "--bg0", "--sf", "--sf2", "--acc-s"].contains(&n) { Kind::Back } else if n.starts_with("--line") || n == "--rule" { Kind::Line } else { Kind::Text };
     let dark: String = vars.iter().filter(|x| is_col(&x.1)).map(|(n, v)| format!("{}:{};", n, value(v, k_of(n), &map, 0))).collect();
     // 패널마다 테마가 다를 수 있으므로 색 변수를 패널 자리에서 다시 셈함 (--th* 는 쓰이는 자리의 값으로 풀림)
-    let parts = "body.dark,body.dark header.top,body.dark .ltb,body.dark #side,body.dark #cl,body.dark #board";
+    let parts = "body.dark,body.dark header.top,body.dark #mbar,body.dark .ltb,body.dark #side,body.dark #cl,body.dark #board";
     let light: String = vars.iter().filter(|x| is_col(&x.1)).map(|(n, v)| format!("{}:{};", n, v)).collect();
     let mut out = String::from("@media screen{\nhtml.dark{color-scheme:dark;background:#15191A}\n");
     rules(&src, &map, &mut out);

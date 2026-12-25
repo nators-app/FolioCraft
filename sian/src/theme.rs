@@ -1,5 +1,5 @@
 //! 나만의 테마 — 작가 12-26: 「각 패널을 디자인해서 나만의 테마를 입혀놓는다던지 하는 커스텀」
-//! - 패널(위 도구줄 · 왼쪽 도구 · 오른쪽 패널 · 명령어 창 · 작업 바탕)마다 색 · 진하기 · 밝기 · 무늬, 강조색은 하나
+//! - 패널(메뉴바 · 아이콘줄 · 도구상자 · 도구창 · 명령어 창 · 작업 바탕)마다 색 · 진하기 · 밝기 · 무늬, 강조색은 하나
 //! - 어두운 화면: core/dark.rs가 내보낸 색이 --thH · --thS · --thL · --thA 를 읽음. 밝은 화면: 색 변수를 패널 자리에서 바꿈
 //! - 페이지(.sheet) 안과 인쇄 · PDF는 바뀌지 않음. 기억하는 곳은 이 PC의 화면 설정(pas-look)뿐, 문서에는 넣지 않음
 use super::*;
@@ -7,16 +7,16 @@ use super::words as t;
 
 const KEY: &str = "pas-look";
 const PLAIN: &str = "기본";
-/// 색 이름, 강조색, [전체, 위, 왼쪽, 오른쪽, 명령어, 바탕] = (색, 진하기, 밝기, 무늬). None = 전체를 따름
+/// 색 이름, 강조색, [전체, 메뉴바, 아이콘줄, 도구상자, 도구창, 명령어, 바탕] = (색, 진하기, 밝기, 무늬). None = 전체를 따름 (메뉴바는 아이콘줄을 따름)
 type P = Option<(f64, f64, f64, &'static str)>;
-const SETS: &[(&str, f64, [P; 6])] = &[
-    ("청사진", 200.0, [Some((214.0, 34.0, 3.0, "")), Some((214.0, 42.0, 5.0, "")), None, None, Some((214.0, 40.0, -5.0, "")), Some((214.0, 46.0, 5.0, "grid"))]),
-    ("흑연과 구리", 24.0, [Some((28.0, 5.0, 2.0, "")), Some((24.0, 16.0, 3.0, "")), None, None, Some((24.0, 12.0, -5.0, "")), Some((28.0, 4.0, 5.0, "line"))]),
-    ("솔숲", 96.0, [Some((150.0, 16.0, 2.0, "")), Some((152.0, 24.0, 3.0, "")), None, None, Some((156.0, 24.0, -5.0, "")), Some((140.0, 14.0, 5.0, "dot"))]),
-    ("포도주", 340.0, [Some((340.0, 15.0, 2.0, "")), Some((340.0, 26.0, 4.0, "")), None, None, Some((336.0, 22.0, -5.0, "")), Some((342.0, 12.0, 4.0, ""))]),
-    ("모래", 38.0, [Some((40.0, 14.0, 4.0, "")), Some((38.0, 18.0, 6.0, "")), None, None, Some((36.0, 12.0, -2.0, "")), Some((42.0, 14.0, 8.0, "dot"))]),
+const SETS: &[(&str, f64, [P; 7])] = &[
+    ("청사진", 200.0, [Some((214.0, 34.0, 3.0, "")), Some((218.0, 48.0, -4.0, "")), Some((214.0, 42.0, 5.0, "")), Some((200.0, 42.0, 1.0, "")), Some((226.0, 26.0, 4.0, "")), Some((214.0, 40.0, -5.0, "")), Some((214.0, 46.0, 5.0, "grid"))]),
+    ("흑연과 구리", 24.0, [Some((28.0, 5.0, 2.0, "")), Some((20.0, 34.0, 1.0, "")), Some((24.0, 16.0, 3.0, "")), Some((22.0, 24.0, -2.0, "")), Some((28.0, 3.0, 4.0, "")), Some((24.0, 12.0, -5.0, "")), Some((28.0, 4.0, 5.0, "line"))]),
+    ("솔숲", 96.0, [Some((150.0, 16.0, 2.0, "")), Some((164.0, 34.0, -4.0, "")), Some((152.0, 24.0, 3.0, "")), Some((118.0, 20.0, 0.0, "")), Some((172.0, 14.0, 4.0, "")), Some((156.0, 24.0, -5.0, "")), Some((140.0, 14.0, 5.0, "dot"))]),
+    ("포도주", 340.0, [Some((340.0, 15.0, 2.0, "")), Some((326.0, 36.0, -4.0, "")), Some((340.0, 26.0, 4.0, "")), Some((352.0, 30.0, 0.0, "")), Some((316.0, 12.0, 4.0, "")), Some((336.0, 22.0, -5.0, "")), Some((342.0, 12.0, 4.0, ""))]),
+    ("모래", 38.0, [Some((40.0, 14.0, 4.0, "")), Some((26.0, 28.0, 0.0, "")), Some((38.0, 18.0, 6.0, "")), Some((30.0, 22.0, -1.0, "")), Some((48.0, 10.0, 6.0, "")), Some((36.0, 12.0, -2.0, "")), Some((42.0, 14.0, 8.0, "dot"))]),
 ];
-const SEL: [(&str, &str); 5] = [("top", "header.top"), ("ltb", ".ltb"), ("side", "#side"), ("cl", "#cl"), ("board", "#board")];
+const SEL: [(&str, &str); 6] = [("top", "header.top"), ("menu", "#mbar"), ("ltb", ".ltb"), ("side", "#side"), ("cl", "#cl"), ("board", "#board")];
 thread_local! { static AT: RefCell<&'static str> = const { RefCell::new("base") }; }
 
 fn preset(n: &str) -> Option<Value> {
@@ -71,7 +71,8 @@ fn css_of(v: &Value) -> String {
     for (k, sel) in SEL {
         let own = v["part"][k].is_object();
         let p = if own { &v["part"][k] } else { base };
-        if !p.is_object() { continue; }
+        if !p.is_object() || (k == "menu" && !own) { continue; } // 메뉴바는 아이콘줄 안에 있어 그 색을 물려받음
+        if k == "menu" { o += "#mbar{background-color:var(--sf)}\n"; }
         let (h, s, l) = (fv(&p["h"]), fv(&p["s"]), fv(&p["l"]));
         if own { o += &format!("body.dark {}{{{}}}\n", sel, dark(p)); }
         if k == "board" { o += &format!("body.dark #board{{background-color:hsl({h} {s}% {:.1}%)!important}}\n", 10.0 + l.max(-4.0)); }
@@ -107,8 +108,8 @@ fn chip(v: &Value, name: &str, on: bool) -> String {
     let part = |k: &str| { let p = &v["part"][k]; if p.is_object() { p.clone() } else { v["part"]["base"].clone() } };
     let c = |k: &str, l0: f64| { let p = part(k); if p.is_object() { format!("hsl({} {}% {}%)", fv(&p["h"]), fv(&p["s"]), l0 + fv(&p["l"])) } else { format!("hsl(195 6% {}%)", l0) } };
     let a = v["a"].as_f64().unwrap_or(189.0);
-    format!(r#"<button type="button" class="thc{}" data-th="{}" aria-pressed="{}"><i style="background:{}"><u style="background:{}"></u><u style="background:{}"></u><u style="background:hsl({} 55% 58%)"></u></i><span>{}</span></button>"#,
-        if on { " on" } else { "" }, esc(name), on, c("board", 12.0), c("top", 20.0), c("side", 17.0), a, esc(name))
+    format!(r#"<button type="button" class="thc{}" data-th="{}" aria-pressed="{}"><i style="background:{}"><u style="background:{}"></u><u style="background:{}"></u><u style="background:{}"></u><u style="background:{}"></u><u style="background:hsl({} 55% 58%)"></u></i><span>{}</span></button>"#,
+        if on { " on" } else { "" }, esc(name), on, c("board", 12.0), c(if v["part"]["menu"].is_object() { "menu" } else { "top" }, 20.0), c("top", 20.0), c("ltb", 17.0), c("side", 17.0), a, esc(name))
 }
 fn chips(v: &Value) -> String {
     let on = sv(&v["on"]);
@@ -130,12 +131,15 @@ fn pick(name: &str) {
 fn slider(id: &str, name: &str, lo: f64, hi: f64, v: f64) -> String {
     format!(r#"<label class="thr th-{id}"><span>{name}</span><input type="range" data-ths="{id}" min="{lo}" max="{hi}" step="1" value="{v}"><b>{v}</b></label>"#)
 }
+/// 따로 정하지 않은 자리가 따르는 곳
+fn follows(now: &Value, at: &str) -> &'static str { if at == "menu" && now["part"]["top"].is_object() { "top" } else { "base" } }
 fn paint() {
     let Some(d) = q("#thWin") else { return };
     let v = read();
     let at = AT.with(|a| *a.borrow());
     let own = v["now"]["part"][at].is_object();
-    let base = &v["now"]["part"]["base"];
+    let up = follows(&v["now"], at);
+    let base = &v["now"]["part"][up];
     let p = if own { &v["now"]["part"][at] } else { base };
     let (h, s, l) = if p.is_object() { (fv(&p["h"]), fv(&p["s"]), fv(&p["l"])) } else { (195.0, 0.0, 0.0) };
     let tabs: String = t::TH_PARTS.iter().map(|(k, n)| format!(r#"<button type="button" data-thp="{}" aria-pressed="{}" class="{}">{}</button>"#, k, *k == at, if *k == at { "on" } else { "" }, n)).collect();
@@ -150,7 +154,7 @@ fn paint() {
 {}
 <div class="thn"><input type="text" maxlength="20" placeholder="{}" aria-label="{}" value="{}"><button type="button" class="sm" data-thsave="1">{}</button>{}</div><p>{}</p></div>"#,
         t::TH_TITLE, if on.is_empty() { t::TH_EDITED.to_string() } else { esc(&on) }, chips(&v), tabs,
-        if at != "base" { if own { format!(r#"<button type="button" class="sm" data-thsame="1">{}</button>"#, t::TH_SAME) } else { format!("<p>{}</p>", t::TH_FOLLOW) } } else { String::new() },
+        if at != "base" { if own { format!(r#"<button type="button" class="sm" data-thsame="1">{}</button>"#, if up == "top" { t::TH_SAME_TOP } else { t::TH_SAME }) } else { format!("<p>{}</p>", if up == "top" { t::TH_FOLLOW_TOP } else { t::TH_FOLLOW }) } } else { String::new() },
         slider("h", t::TH_HUE, 0.0, 360.0, h), slider("s", t::TH_SAT, 0.0, 50.0, s), slider("l", t::TH_LIT, -8.0, 10.0, l),
         if at == "base" { String::new() } else { format!(r#"<div class="thr"><span>{}</span><div class="gdsw">{}</div></div>"#, t::TH_PAT, pats) },
         slider("a", t::TH_ACC, 0.0, 360.0, v["now"]["a"].as_f64().unwrap_or(189.0)),
@@ -165,7 +169,7 @@ fn change(k: &str, x: Value, keep: bool) {
     if !v["now"].is_object() { v["now"] = json!({"a": null, "part": {}}); }
     if k == "a" { v["now"]["a"] = x; } else {
         if !v["now"]["part"][at].is_object() {
-            let mut b = v["now"]["part"]["base"].clone();
+            let mut b = v["now"]["part"][follows(&v["now"], at)].clone();
             if !b.is_object() { b = json!({"h": 195, "s": 0, "l": 0, "p": ""}); }
             b["p"] = json!("");
             v["now"]["part"][at] = b;
