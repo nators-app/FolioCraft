@@ -26,8 +26,8 @@ impl Hide {
                 let name = e.file_name().to_string_lossy().to_string();
                 if !p.is_file() { continue; }
                 h.files.push(name.clone());
-                for end in [".pas.json", ".json", ".html", ".pdf", ".png", ".jpg"] { if let Some(s) = name.strip_suffix(end) { h.files.push(s.to_string()); break; } }
-                if name.ends_with(".json") { if let Ok(t) = e.metadata().and_then(|m| m.modified()) { docs.push((t, p)); } }
+                for end in [".folc", ".pas.json", ".json", ".html", ".pdf", ".png", ".jpg"] { if let Some(s) = name.strip_suffix(end) { h.files.push(s.to_string()); break; } }
+                if pas_core::docname::is_json(&name) { if let Ok(t) = e.metadata().and_then(|m| m.modified()) { docs.push((t, p)); } }
             }
         }
         docs.sort_by_key(|d| std::cmp::Reverse(d.0));

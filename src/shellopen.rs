@@ -24,7 +24,7 @@ fn list() -> std::sync::MutexGuard<'static, Vec<Wait>> { LIST.lock().unwrap_or_e
 /// 열 수 있는 파일인가 → 까닭
 pub fn check(p: &Path) -> Result<(), String> {
     if !p.is_absolute() { return Err("파일의 전체 길이 아닙니다".into()); }
-    if !fsname::has_ext(p, &[".json", ".html", ".htm"]) { return Err(format!("「{}」은 PAS로 열 수 있는 파일이 아닙니다 (.pas.json · HTML)", nm(p))); }
+    if !fsname::has_ext(p, &[".folc", ".json", ".html", ".htm"]) { return Err(format!("「{}」은 PAS로 열 수 있는 파일이 아닙니다 (.folc · .pas.json · HTML)", nm(p))); }
     let m = fs::metadata(p).map_err(|e| fsname::why(&e, p))?;
     if !m.is_file() { return Err(format!("「{}」은 파일이 아닙니다", nm(p))); }
     if m.len() > BIG { return Err(format!("「{}」은 너무 큽니다", nm(p))); }
@@ -130,7 +130,7 @@ pub fn bring(exp: &Path, p: &Path) -> Result<(String, Vec<String>), String> {
     let mut to = exp.join(&n);
     if !same_file(&to, &out) {
         if to.exists() {
-            let e = if n.to_lowercase().ends_with(".pas.json") { "pas.json" } else { "json" };
+            let e = pas_core::docname::ext_of(&n).map(|e| &e[1..]).unwrap_or("json");
             let now = chrono::Local::now().format("%Y%m%d-%H%M%S");
             let mut st = fsname::stem(p);
             if let Some(i) = st.rfind('_') { let t = &st[i + 1..]; if t.len() == 15 && t.chars().all(|c| c.is_ascii_digit() || c == '-') { st.truncate(i); } }

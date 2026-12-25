@@ -84,7 +84,7 @@ pub fn safe_join(base: &Path, rel: &str) -> Option<PathBuf> {
 }
 fn mime(p: &Path) -> &'static str {
     match p.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
-        Some("json") => "application/json; charset=utf-8", Some("html") => "text/html; charset=utf-8", Some("png") => "image/png",
+        Some("json") | Some("folc") => "application/json; charset=utf-8", Some("html") => "text/html; charset=utf-8", Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg", Some("webp") => "image/webp", Some("gif") => "image/gif", Some("svg") => "image/svg+xml",
         Some("txt") | Some("md") => "text/plain; charset=utf-8", _ => "application/octet-stream",
     }
@@ -299,11 +299,11 @@ impl Server {
         let mut gm = serde_json::Map::new();
         if let Some(o) = pics.as_object() { for t in o.values().filter_map(|t| t.as_str()) { gm.insert(t.into(), json!(t)); } }
         let stem = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let mut stem = stem.trim_end_matches(".json").trim_end_matches(".pas").to_string();
+        let mut stem = pas_core::docname::stem(&stem).to_string();
         if let Some(i) = stem.rfind('_') { let t = &stem[i + 1..]; if t.len() >= 13 && t.chars().all(|c| c.is_ascii_digit() || c == '-') { stem.truncate(i); } }
         let out = loop {
             let now = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-            let f = self.exp.join(format!("{}_{}.pas.json", stem, now));
+            let f = self.exp.join(format!("{}_{}{}", stem, now, pas_core::docname::EXT));
             if !f.exists() { break f; }
             std::thread::sleep(Duration::from_millis(300));
         };
@@ -335,7 +335,7 @@ impl Server {
                         let Ok(m) = e.metadata() else { continue };
                         if !m.is_file() { continue; }
                         let n = e.file_name().to_string_lossy().to_string();
-                        if !ext.is_empty() && !n.to_lowercase().ends_with(&ext) { continue; }
+                        if !ext.is_empty() && { let l = n.to_lowercase(); !ext.split(',').any(|x| l.ends_with(x)) } { continue; }
                         let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
                         out.push(json!({"name": n, "t": t, "size": m.len()}));
                     }
@@ -358,7 +358,7 @@ impl Server {
                 if rel.is_empty() { return Err(bad("길")); }
                 let p = safe_join(&self.exp, rel).ok_or_else(|| bad("길"))?;
                 if let Some(d) = p.parent() { fs::create_dir_all(d).map_err(|e| (500u16, crate::fsname::why(&e, d)))?; }
-                if p.extension().map(|e| e.eq_ignore_ascii_case("json")).unwrap_or(false) {
+                if pas_core::docname::is_json(rel) {
                     // 화면이 이름만 보낸 큰 도형의 알맹이를 넣어 씀 (문서 형식은 예전 그대로). 하나라도 모르면 쓰지 않음
                     let mut o = Vec::with_capacity(r.body.len());
                     crate::lite::expand(&r.body, &mut o, false).map_err(|e| (500u16, e.to_string()))?.map_err(|h| (409u16, format!("도형 알맹이가 없습니다: {}", h)))?;
@@ -496,7 +496,7 @@ enum Reply { Json(Value), Bytes(&'static str, Vec<u8>) }
 fn ms_of(p: &Path) -> Option<u64> { fs::metadata(p).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64) }
 /// 가장 최근에 저장한 PAS 문서의 때 (자동 저장이 이보다 새것이면 저장하지 않은 작업이 있음)
 fn newest_t(exp: &Path) -> u64 {
-    fs::read_dir(exp).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().map(|n| n.to_string_lossy().ends_with(".pas.json")).unwrap_or(false)).filter_map(|p| ms_of(&p)).max().unwrap_or(0)
+    fs::read_dir(exp).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().map(|n| pas_core::docname::is_doc(&n.to_string_lossy())).unwrap_or(false)).filter_map(|p| ms_of(&p)).max().unwrap_or(0)
 }
 /// 업데이트 바로 앞의 자동 저장(10분 안)이 바탕으로 삼은 문서
 pub fn resume_plan(exp: &Path, work: &Path) -> Option<PathBuf> {

@@ -85,7 +85,7 @@ impl Maker {
         drop(f);
         if fsname::has_ext(p, &[".pdf"]) { return fs::read(p).map_err(|e| fsname::why(&e, p)); }
         if fsname::has_ext(p, &[".html", ".htm"]) { return self.html(p); }
-        if fsname::has_ext(p, &[".json"]) { return self.doc(p); }
+        if fsname::has_ext(p, &[".json", ".folc"]) { return self.doc(p); }
         if fsname::has_ext(p, &PIC) { return self.pic(p); }
         Err(format!("「{}」은 PDF로 바꿀 수 있는 파일이 아닙니다 (HTML · PAS 문서 · 그림 · PDF)", name(p)))
     }

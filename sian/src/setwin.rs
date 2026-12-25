@@ -23,11 +23,7 @@ fn dlg() -> Option<Element> {
         }
     });
     listen::<web_sys::Event>(&d, "change", None, |e| {
-        let Some(i) = e.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()).filter(|i| i.id() == "setAuto") else { return };
-        // 저장 창의 체크와 같은 값 (그쪽 듣기가 적고 알림)
-        view::put("pas-auto-on", if i.checked() { "1" } else { "0" });
-        if let Some(s) = q("#svAuto").and_then(|e| e.dyn_into::<HtmlInputElement>().ok()) { s.set_checked(i.checked()); }
-        toast(if i.checked() { "10분마다 자동 저장합니다" } else { "자동 저장을 껐습니다" });
+        save::auto_change(&e);
     });
     hub::cap::<KeyboardEvent>("keydown", |e| { if e.key() == "Escape" && q("#setDlg.on").is_some() { e.prevent_default(); e.stop_immediate_propagation(); hide(); } });
     Some(d)
@@ -35,17 +31,16 @@ fn dlg() -> Option<Element> {
 /// check = 메뉴 「업데이트 확인」: 업데이트 자리로 가서 바로 확인
 pub fn open(check: bool) {
     let Some(d) = dlg() else { return };
-    let auto = view::get("pas-auto-on", "1") != "0";
     let dir = q("#expDir").and_then(|e| e.text_content()).map(|t| t.trim_start_matches(['·', '→', ' ']).trim().to_string()).unwrap_or_default();
     let ai = if js("__sianAi").is_some() { r#"<button type="button" class="sm" data-set="ai">AI 연결…</button>"# } else { "" };
     d.set_inner_html(&format!(r#"<div class="bwin howw setw" role="dialog" aria-label="설정"><div class="bh"><b>설정</b><span class="sp"></span><button class="bclose" type="button">닫기</button></div><div class="howb">
 <h4 id="setView">화면</h4><div class="vsets"></div>
-<h4 id="setSave">저장</h4><label class="ck"><input type="checkbox" id="setAuto"{}> 10분마다 자동 저장</label><div class="brow">저장 폴더: {} <button type="button" class="sm" data-set="reveal" title="마지막에 저장한 문서를 골라서 보여 줍니다">폴더 열기</button><button type="button" class="sm" data-set="folder">저장 창 열기…</button></div>
+<h4 id="setSave">저장</h4><div class="arow">{}</div><div class="brow">저장 폴더: {} <button type="button" class="sm" data-set="reveal" title="마지막에 저장한 문서를 골라서 보여 줍니다">폴더 열기</button><button type="button" class="sm" data-set="folder">저장 창 열기…</button></div>
 {}
 <h4 id="setUpdH">업데이트</h4><div id="setUpd"></div><div class="brow"><button type="button" class="sm" data-set="news">지난 버전 내용 보기</button></div>
 <h4 id="setAi">AI</h4><div class="brow">{}<button type="button" class="sm" data-set="prop">AI 제안 보기</button></div>
 <h4 id="setKeys">단축키</h4><div class="brow"><button type="button" class="sm" data-set="keys">단축키 모두 보기</button></div></div></div>"#,
-        if auto { " checked" } else { "" }, esc(if dir.is_empty() { "아직 모름" } else { &dir }), winlink::section(), ai));
+        save::auto_row("setAuto"), esc(if dir.is_empty() { "아직 모름" } else { &dir }), winlink::section(), ai));
     cls(&d, "on", true);
     view::draw(); winlink::fill();
     if let (Some(f), Some(h)) = (js("__pasUpdPanel"), q("#setUpd")) { let _ = f.call2(&JsValue::NULL, &h, &check.into()); }

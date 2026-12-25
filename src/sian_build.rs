@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 
 use crate::{lite, lite::Pic, pdfr, tabread};
 
-pub const VERSION: &str = "P-002 v2.6.24 (Rust+WASM)";
+pub const VERSION: &str = "P-002 v2.6.25 (Rust+WASM)";
 /// 머리줄에 보이는 판 이름
-pub const SHOW_VER: &str = "v2.6.24 · 시안 v9.24";
+pub const SHOW_VER: &str = "v2.6.25 · 시안 v9.25";
 const ADD_DPI: f64 = 300.0; // v2.6.14 작가님이 넣은 그림은 더 곱게 (A3 출력)
 const EMBED_DPI: f64 = 150.0; // 시안에 넣는 그림 해상도(블록 실제 크기 기준)
 const SRC_DPI: f64 = 300.0; // 원본을 300dpi로 보고 배율을 잰다(가이드 009 §9)
@@ -947,7 +947,7 @@ pub fn plans(work: &Path, exp: &Path) -> Vec<PathBuf> {
         let Ok(rd) = fs::read_dir(d) else { continue };
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
-            if !((name.starts_with("배치표") && name.to_lowercase().ends_with(".json")) || (name.ends_with(".pas.json") && !name.contains(".판"))) { continue; } // v2.6.3: PAS 문서도 (판 백업은 빼고)
+            if !((name.starts_with("배치표") && name.to_lowercase().ends_with(".json")) || (pas_core::docname::is_doc(&name) && !pas_core::docname::is_backup(&name))) { continue; } // v2.6.3: PAS 문서도 (판 백업은 빼고)
             let Ok(m) = e.metadata().and_then(|m| m.modified()) else { continue };
             all.push((m, name_time(&name), e.path()));
         }
@@ -975,7 +975,7 @@ pub fn ahead(p: &Path) -> Option<String> {
 }
 /// 이름 끝의 `_YYYYMMDD-HHMMSS` (없으면 빈 글)
 fn name_time(name: &str) -> String {
-    let n = name.trim_end_matches(".json").trim_end_matches(".pas");
+    let n = pas_core::docname::stem(name);
     let t = n.rsplit('_').next().unwrap_or("");
     if t.len() == 15 && t.char_indices().all(|(i, c)| if i == 8 { c == '-' } else { c.is_ascii_digit() }) { t.to_string() } else { String::new() }
 }

@@ -92,9 +92,9 @@ pub fn tell(auto: f64) -> bool {
         bar("keepGo", w::KEEP_ON, &[("ok", w::KEEP_OK), ("new", w::RESUME_NO)], |r| if r == "new" { spawn_local(start_saved()) });
     }
     if how.starts_with("둘째") { bar("keepTwo", if how == "둘째" { w::KEEP_TWO } else { w::KEEP_TWO0 }, &[("ok", w::KEEP_OK)], |_| {}); }
-    let Some((k, name, t)) = left.filter(|l| pg::server() && l.1.ends_with(".json") && l.2 + 2000.0 >= auto) else { return false };
+    let Some((k, name, t)) = left.filter(|l| pg::server() && pas_core::docname::is_json(&l.1) && l.2 + 2000.0 >= auto) else { return false };
     let d = js_sys::Date::new(&JsValue::from_f64(t));
-    let text = w::keep_left(name.trim_end_matches(".json").trim_end_matches(".pas"), d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes());
+    let text = w::keep_left(pas_core::docname::stem(&name), d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes());
     bar("keepLeft", &text, &[("open", w::KEEP_OPEN), ("later", w::KEEP_LATER), ("drop", w::KEEP_DROP)], move |r| match r {
         "open" => { let n = name.clone(); spawn_local(pg::open_base(n, None)); }
         "drop" => { set_drop(&k); toast(w::KEEP_DROPPED); }

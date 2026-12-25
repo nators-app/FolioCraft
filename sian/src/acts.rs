@@ -200,7 +200,7 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
             "head" => { if let Some(p) = with(|a| hd::add_head(a)) { hd::select(p); } }
             "fontpick" => if in_text() { rt::act("more") } else { style::font_browser("kp") },
             "tsman" => style::style_manager(),
-            "setwin" => setwin::open(false), "update" => setwin::open(true),
+            "setwin" => setwin::open(false), "paper" => paper::open(), "update" => setwin::open(true),
             "report" => { if let Some(f) = Reflect::get(&win(), &"__pasReport".into()).ok().and_then(|f| f.dyn_into::<Function>().ok()) { let _ = f.call0(&JsValue::NULL); } }
             "aiconn" | "chat" | "aibar" | "aiext" => ai_open(x),
             "how" => howto::open(), "keys" => howto::keys(), "about" => howto::about(),

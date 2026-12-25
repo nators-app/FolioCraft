@@ -106,3 +106,13 @@ table.setT.pinfoT .pI{width:100%!important;min-width:0!important;box-sizing:bord
 
 /* 인쇄 · PDF: 고정 자리 알림이 있으면 빈 페이지가 한 장 더 나옴 (Ctrl+P) */
 @media print{.toast{display:none!important}}
+/* v2.6.25 편집용지 설정 */
+.bld .ppw{width:min(720px,95vw)}.ppb{display:flex;gap:20px;flex-wrap:wrap}.ppf{flex:1 1 320px;min-width:0}.ppv{flex:1 1 240px;min-width:220px;text-align:center}.ppw h4{margin:12px 0 6px;font-size:12.5px}.ppf h4:first-child{margin-top:4px}
+.pprow{display:flex;gap:6px;margin-bottom:6px}.pprow select{flex:1;min-width:0;margin:0}.pprow .sm.on{background:#2E6E79;border-color:#2E6E79;color:#fff}.ppf .ck{display:block;margin-top:8px}.ppf .mut{margin-top:8px}
+#ppPrev{height:250px;display:flex;align-items:center;justify-content:center;padding:10px;background:var(--line1,rgba(128,140,144,.14));border-radius:8px}#ppPrev svg{max-width:100%;max-height:100%;width:100%;height:100%}
+.ppw .bbtn{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:14px}#ppMsg{flex:1;font-size:12px}#ppMsg.bad{color:#C23B33}body.dark #ppMsg.bad{color:#FF9A90}#ppGo[disabled]{opacity:.45;cursor:default}
+.amin{white-space:nowrap}.amin input{width:52px}
+.sdbtn.pap{width:100%;text-align:left;margin:0 0 8px}
+#patList .pa{position:relative;padding-right:20px}#patList .pa:hover .lrm{display:block}.pat .lrm:focus-visible{display:block}
+.phid{margin:12px 0 4px;font-size:11.5px}.phid summary{cursor:pointer;color:var(--t2,#5F6B70)}.phid>div{display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--rule)}.phid>div span{flex:1;min-width:0}
+.ppw .pg2{display:grid;grid-template-columns:1fr 1fr;gap:6px}#ppGo{background:#2E6E79;border:1px solid #2E6E79;color:#fff;border-radius:6px;padding:6px 22px;font:inherit;font-weight:700;cursor:pointer}

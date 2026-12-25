@@ -141,3 +141,33 @@ pub fn set_val(a: &mut App, k: &str, key: &str, val: &str, checked: bool) {
     }
     a.s.dat.insert(k.to_string(), dat_for(&def, &vals, Some(&old)));
 }
+
+// ───────────────────────── v2.6.25 목록에서 빼기 · 되살리기 ─────────────────────────
+// 작가 12-25 「칸프리셋은 지금 지울수도 없고 추가할수도 없는거잖아」. 파일은 지우지 않고 이 PC의 목록에서만 뺌 (화면설정.json에 남음)
+const HIDE: &str = "pas-pre-hide";
+pub fn key_of(p: &Pat) -> String { format!("{}|{}|{}", p.cat, p.bundle, p.name) }
+pub fn hidden() -> Vec<String> { serde_json::from_str(&view::get(HIDE, "[]")).unwrap_or_default() }
+fn keep(v: &[String]) { view::put(HIDE, &serde_json::to_string(v).unwrap_or_else(|_| "[]".into())); }
+/// 하나(열쇠) 또는 묶음 전체(제목 줄의 ×)를 뺌
+pub fn hide(a: &App, keys: &[String]) {
+    let mut v = hidden();
+    let n = v.len();
+    for k in keys { if !v.contains(k) { v.push(k.clone()); } }
+    keep(&v);
+    a.draw_pats(true);
+    toast(&format!("견본 {}개를 목록에서 뺐습니다. 목록 맨 아래에서 되살릴 수 있습니다", v.len() - n));
+}
+pub fn show(a: &App, key: &str) {
+    let mut v = hidden();
+    if let Some(cat) = key.strip_prefix("*") { v.retain(|k| !k.starts_with(&format!("{}|", cat))); } else { v.retain(|k| k != key); }
+    keep(&v);
+    a.draw_pats(true);
+}
+/// 목록 맨 아래: 이 갈래에서 뺀 것
+pub fn hidden_html(cat: &str, all: &[&Pat], hid: &[String]) -> String {
+    let l: Vec<&&Pat> = all.iter().filter(|p| hid.contains(&key_of(p))).collect();
+    if l.is_empty() { return String::new(); }
+    let mut h = format!(r#"<details class="phid"><summary>목록에서 뺀 견본 {}개</summary><button type="button" class="sdbtn" data-pshow="*{}">모두 되살리기</button>"#, l.len(), esc(cat));
+    for p in l { h += &format!(r#"<div><span>{}{}</span><button type="button" class="sm" data-pshow="{}">되살리기</button></div>"#, esc(&p.name), if p.bundle.is_empty() { String::new() } else { format!(" <small>{}</small>", esc(&p.bundle)) }, esc(&key_of(p))); }
+    h + "</details>"
+}

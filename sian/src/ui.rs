@@ -49,8 +49,8 @@ pub fn wire_top(plan_name: &str) {
     set_btn("#mImg", None, "그림 손보기 — 그림을 끌어 보이는 범위 옮기기 · 휠로 확대 · 그림 서랍");
     set_btn("#mBlk", None, "칸 · 레이아웃 — 칸 옮기기 · 크기 · 견본 · 레이아웃 · 칸 꾸미기");
     set_btn("#bUndo", Some("되돌리기"), "방금 한 일 되돌리기 (Ctrl+Z)");
-    set_btn("#bSave", Some("저장하기 ▾ "), "PAS 문서(.pas.json)로 저장 — 손본 것 · 통합정보 · 내 견본, 추가 그림은 옆 「그림」 폴더로 (Ctrl+S = 지금 폴더에 바로) · 배치표 내보내기도 여기");
-    set_btn("#bLoad", Some("불러오기 ▾"), "PAS 문서(.pas.json) · 예전 저장 파일(배치표_저장_…) · 자동 저장 열기");
+    set_btn("#bSave", Some("저장하기 ▾ "), "PAS 문서(.folc)로 저장 — 손본 것 · 통합정보 · 내 견본, 추가 그림은 옆 「그림」 폴더로 (Ctrl+S = 지금 폴더에 바로) · 배치표 내보내기도 여기");
+    set_btn("#bLoad", Some("불러오기 ▾"), "PAS 문서(.folc · 예전 .pas.json) · 예전 저장 파일(배치표_저장_…) · 자동 저장 열기");
     set_btn("#bOut", Some("출력 ▾"), "페이지를 PDF · PNG · JPG 그림으로 — 범위: 이 페이지 · 이 묶음 · 전체(뺀 묶음 제외)");
     // 「인쇄」 → 인쇄용 PDF (글자 살아 있음)
     for b in qa("header.top #bPrintPage, header.top button[onclick]") {
@@ -64,7 +64,7 @@ pub fn wire_top(plan_name: &str) {
     if let Some(v) = q("header.top .ver") {
         let s = create("span", "basenm");
         s.set_id("baseNm");
-        s.set_attribute("title", "이 시안을 만든 배치표 파일(바탕). 저장하기 = 「이름_날짜.pas.json」(PAS 문서) · 배치표 내보내기 = 「배치표_손봄_날짜.json」").ok();
+        s.set_attribute("title", "이 시안을 만든 배치표 파일(바탕). 저장하기 = 「이름_날짜.folc」(PAS 문서) · 배치표 내보내기 = 「배치표_손봄_날짜.json」").ok();
         s.set_inner_html(&format!("바탕 <b>{}</b>", esc(plan_name)));
         let d = create("span", "docnm");
         d.set_id("docNm");

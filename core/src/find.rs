@@ -113,7 +113,7 @@ pub fn doc_sig(doc: &PasDoc) -> String {
 }
 /// 저장할 때마다 붙는 시각 꼬리를 뗀 문서 이름
 pub fn doc_stem(n: &str) -> String {
-    let n = n.trim().rsplit(['/', '\\']).next().unwrap_or("").trim_end_matches(".json").trim_end_matches(".pas");
+    let n = n.trim().rsplit(['/', '\\']).next().unwrap_or(""); let n = crate::docname::stem(n);
     if let Some((a, t)) = n.rsplit_once('_') { if (t.len() == 15 || t.len() == 13) && t.contains('-') && t.chars().all(|c| c.is_ascii_digit() || c == '-') { return a.to_string(); } }
     n.to_string()
 }

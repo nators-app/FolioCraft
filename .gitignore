@@ -30,6 +30,7 @@ _Old/
 _Update/
 _System/
 *.pas.json
+*.folc
 *.pdf
 *.dwg
 *.psd

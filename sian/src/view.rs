@@ -132,7 +132,7 @@ pub fn apply_ui() {
 /// 지금 표시줄 배율 (메뉴처럼 화면 자리를 셈해 놓는 것이 씀)
 pub fn uiz() -> f64 { doc().document_element().and_then(|r| he(&r).style().get_property_value("--uiz").ok()).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| *v > 0.1).unwrap_or(1.0) }
 /// 표시줄 높이가 바뀐 것을 다른 곳(옆 판 · 왼쪽 도구 · 떠 있는 도구줄)에 알림
-fn relayout() { if let Ok(ev) = web_sys::Event::new("resize") { let _ = win().dispatch_event(&ev); } }
+pub fn relayout() { if let Ok(ev) = web_sys::Event::new("resize") { let _ = win().dispatch_event(&ev); } }
 /// 위 도구줄의 「가」 세 개
 fn ui_seg() {
     if q("#uiSeg").is_some() || super::vq::print_win() { return; }

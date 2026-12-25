@@ -96,6 +96,7 @@ mod view; // v2.6.16 넓은 대지 · 마우스 자리 확대 · 어두운 화�
 mod num; mod wdock; // v2.6.20 패널 값 칸
 mod vals; mod dock; mod fbar; mod peek; mod valfind; mod colw; mod oscroll; // v2.6.21 속성 패널
 mod dsplit; mod lyr; mod lyrdrop; mod wlyr; // 오른쪽 패널 위아래 두 영역 · 레이어 창
+mod paper; // v2.6.25 편집용지 설정
 mod look; // v2.6.10 단추 그림표 · 설명 풍선 · 위 도구줄 묶음
 
 use web_sys::{Document, Element, HtmlElement, HtmlImageElement, HtmlInputElement, PointerEvent, WheelEvent, MouseEvent, KeyboardEvent, DragEvent};
@@ -898,24 +899,28 @@ impl App {
         let cat = sel("#catSel").map(|s| s.value()).unwrap_or("도면".into());
         let arr_sel = sel("#arrSel");
         let is_pre = cat == preset::PRESET;
+        let hid = preset::hidden();
+        let seen = |p: &&Pat| !hid.contains(&preset::key_of(p));
+        if let Some(s) = sel("#catSel") { for o in qa_in(&s, "option") { let c = o.get_attribute("value").unwrap_or_default(); o.set_text_content(Some(&format!("{} ({})", c, self.cat.iter().filter(|p| p.cat == c).filter(seen).count()))); } }
         if reset_arr && is_pre { if let Some(a) = &arr_sel {
-            let ps: Vec<&Pat> = self.cat.iter().filter(|p| p.cat == cat).collect();
+            let ps: Vec<&Pat> = self.cat.iter().filter(|p| p.cat == cat).filter(seen).collect();
             a.set_inner_html(&preset::arr_options(&ps));
         } }
         if reset_arr && !is_pre { if let Some(a) = &arr_sel {
             let mut arrs: Vec<String> = vec![];
-            for p in self.cat.iter().filter(|p| p.cat == cat) { if !arrs.contains(&p.arr) { arrs.push(p.arr.clone()); } }
+            for p in self.cat.iter().filter(|p| p.cat == cat).filter(seen) { if !arrs.contains(&p.arr) { arrs.push(p.arr.clone()); } }
             arrs.sort();
-            let mut h = format!(r#"<option value="">배치 방식 · 전체 ({})</option>"#, self.cat.iter().filter(|p| p.cat == cat).count());
-            for x in &arrs { h += &format!(r#"<option value="{}">{} ({})</option>"#, esc(x), esc(x), self.cat.iter().filter(|p| p.cat == cat && &p.arr == x).count()); }
+            let mut h = format!(r#"<option value="">배치 방식 · 전체 ({})</option>"#, self.cat.iter().filter(|p| p.cat == cat).filter(seen).count());
+            for x in &arrs { h += &format!(r#"<option value="{}">{} ({})</option>"#, esc(x), esc(x), self.cat.iter().filter(|p| p.cat == cat && &p.arr == x).filter(seen).count()); }
             a.set_inner_html(&h);
         } }
         let arr = arr_sel.map(|s| s.value()).unwrap_or_default();
         let mut h = String::new();
         if cat == kan::MINE { h += &kan::mine_head(self); }
         h += imgcut::DOOR;
+        h += r#"<button type="button" class="sdbtn" id="patReg" style="width:100%;margin:0 0 6px" title="지금 고른 칸(여러 개도 됨)을 내 견본에 넣어 두고 다시 씀 (Ctrl+Shift+G)">고른 칸을 내 견본으로 등록</button>"#;
         for kind in [false, true] {
-            let items: Vec<(usize, &Pat)> = self.cat.iter().enumerate().filter(|(_, p)| p.cat == cat && p.page == kind && if is_pre { preset::matches(p, &arr) } else { arr.is_empty() || p.arr == arr }).collect();
+            let items: Vec<(usize, &Pat)> = self.cat.iter().enumerate().filter(|(_, p)| seen(p)).filter(|(_, p)| p.cat == cat && p.page == kind && if is_pre { preset::matches(p, &arr) } else { arr.is_empty() || p.arr == arr }).collect();
             if items.is_empty() { continue; }
             if is_pre { h += r#"<div class="pk">칸 프리셋 <small>참고 레이아웃 PDF에서 뽑은 칸 — 누르거나 끌어 넣고, 고른 칸에서 수치를 바꿉니다</small></div>"#; } else {
             h += &format!(r#"<div class="pk">{}</div>"#, if kind { "페이지 레이아웃 <small>누르면 지금 페이지(파란 테두리)의 칸을 이대로 다시 놓음</small>" } else { "칸 견본 <small>누르면 지금 페이지 빈 자리에 · 페이지에 끌어 놓아도 됨</small>" }); }
@@ -924,7 +929,7 @@ impl App {
             for (_, p) in &items { let g = gk(p); if !groups.contains(&g) { groups.push(g); } }
             if !is_pre { groups.sort(); }
             for gname in groups {
-                if arr.is_empty() || is_pre { h += &format!(r#"<div class="pa">{}</div>"#, esc(&gname)); }
+                if arr.is_empty() || is_pre { h += &format!(r#"<div class="pa">{}<b class="lrm" data-hg="{}" title="이 묶음을 목록에서 빼기 (되살릴 수 있음)">×</b></div>"#, esc(&gname), esc(&gname)); }
                 h += r#"<div class="pgrid">"#;
                 for (i, p) in items.iter().filter(|(_, p)| gk(p) == gname) {
                     let (bw, bh) = if p.page { let b = self.pat_box(*i); (12.max(b.0), if b.1 > 12 { 24.max(b.1) } else { 12 }) } else { self.pat_box(*i) };
@@ -937,7 +942,7 @@ impl App {
                         if w > 92.0 { w = 92.0; hh = w / r; }
                         format!("width:{:.0}px;height:{:.0}px", w, hh)
                     };
-                    let rm = p.user.as_ref().map(|u| format!(r#"<b class="lrm" data-u="{}" title="내 견본에서 지우기">×</b>"#, esc(u))).unwrap_or_default();
+                    let rm = p.user.as_ref().map(|u| format!(r#"<b class="lrm" data-u="{}" title="내 견본에서 지우기">×</b>"#, esc(u))).unwrap_or_else(|| format!(r#"<b class="lrm" data-h="{}" title="목록에서 빼기 (되살릴 수 있음)">×</b>"#, esc(&preset::key_of(p))));
                     let pv = p.pv.as_ref().map(|u| format!(r#"<img class="ppv" src="{}" alt="원본">"#, u)).unwrap_or_default();
                     h += &format!(r#"<div class="{} pat{}" data-i="{}" title="{} — {} · {}">{}<div class="lt-box" style="{}">{}</div>{}<span>{}</span></div>"#,
                         if p.page { "lay" } else { "smp" }, if is_pre { " pre" } else { "" }, i, esc(&p.name), esc(&p.from), esc(&p.arr), rm, ratio, boxes, pv, esc(&p.name));
@@ -945,6 +950,7 @@ impl App {
                 h += "</div>";
             }
         }
+        h += &preset::hidden_html(&cat, &self.cat.iter().filter(|p| p.cat == cat).collect::<Vec<_>>(), &hid);
         if let Some(l) = q("#patList") { l.set_inner_html(&h); }
     }
     fn apply_layout(&mut self, li: usize) -> (String, usize) {

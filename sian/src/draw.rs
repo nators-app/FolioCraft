@@ -157,7 +157,7 @@ pub fn rotate(deg: f64) {
 pub fn fit_page(how: &str) {
     with(|a| {
         let ks = picked(a); if ks.is_empty() { toast(c::LOCKED); return; }
-        let ph = fv(&a.plan["판"]["h"]);
+        let ph = fv(&a.pan_eff()["h"]);
         let m = if how == "p" { [0.0, 0.0, a.g.w, ph] } else {
             let g = snapto::grid(a, a.page_of(&ks[0]));
             let (x, y) = (g[0].first().copied().unwrap_or(0.0), g[2].first().copied().unwrap_or(0.0));
@@ -174,7 +174,7 @@ pub fn align(op: &str) {
         if ks.len() > 1 { multi::arrange(a, op); return; }
         let Some(k) = ks.first().cloned() else { return };
         if !free(a, &k) { toast(c::LOCKED); return; }
-        let (r, b, ph) = (v269::seen(a, &k), handles::vis(a, &k), fv(&a.plan["판"]["h"]));
+        let (r, b, ph) = (v269::seen(a, &k), handles::vis(a, &k), fv(&a.pan_eff()["h"]));
         let mut m = b;
         match op { "l" => m[0] = 0.0, "c" => m[0] = (a.g.w - m[2]) / 2.0, "r" => m[0] = a.g.w - m[2], "t" => m[1] = 0.0, "m" => m[1] = (ph - m[3]) / 2.0, _ => m[1] = ph - m[3] }
         let m = [r[0] + m[0] - b[0], r[1] + m[1] - b[1], r[2], r[3]]; // 돌린 칸은 보이는 끝이 맞게
@@ -408,7 +408,7 @@ pub fn ghost(p: usize, kind: &str, u: [f64; 2], v: [f64; 2], boxes: &[[f64; 4]])
     let Some(sh) = sheet_of(p) else { return };
     let g = q(".drawghost").unwrap_or_else(|| create("div", "drawghost"));
     if g.parent_element().map(|x| !x.is_same_node(Some(&sh))).unwrap_or(true) { sh.append_child(&g).ok(); }
-    let (w, h) = with(|a| (a.g.w, fv(&a.plan["판"]["h"]))).unwrap_or((420.0, 297.0));
+    let (w, h) = with(|a| (a.g.w, fv(&a.pan_eff()["h"]))).unwrap_or((420.0, 297.0));
     let m = norm(u, v);
     let at = r##"fill="rgba(47,111,222,.08)" stroke="#2F6FDE" stroke-width=".3""##;
     let body = match kind {

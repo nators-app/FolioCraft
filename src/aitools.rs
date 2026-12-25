@@ -18,7 +18,7 @@ pub fn tools() -> Vec<Value> {
     l.push(json!({"name": "ext_list", "description": "작가님이 PAS 화면에서 켜 둔 바깥 프로그램(PhotoCraft · CadCraft · PdfCraft 등)과 쓸 수 있는 기능 목록. app을 주면 그 프로그램 기능의 입력 모양까지. 켜고 끄는 일은 작가님만 할 수 있습니다.",
         "inputSchema": obj(json!({"app": {"type": "string", "description": "프로그램 이름표 (비우면 전체)"}}), &[]), "annotations": {"readOnlyHint": true, "openWorldHint": false}}));
     l.push(json!({"name": "ext_call", "description": "켜 둔 바깥 프로그램의 기능 하나를 부릅니다. 파일은 길을 적지 말고 args 안에 {\"$doc\":\"문서 폴더 안 파일\"} · {\"$source\":\"자료소스 안 파일\"} · {\"$new\":\"만들 파일 이름\"} · {\"$got\":\"아까 만든 파일\"} 로 적습니다(프로그램에는 사본만 감). 만든 그림은 문서 옆 추가그림에 새 이름으로 두고, 문서에 넣을 명령을 돌려줍니다 — apply_commands의 제안으로 내세요. 답을 받은 뒤 다음을 부르세요.",
-        "inputSchema": obj(json!({"app": {"type": "string"}, "tool": {"type": "string"}, "args": {"type": "object", "description": "그 기능의 입력 (ext_list의 args 모양)"}, "path": {"type": "string", "description": "PAS 문서(.pas.json) 경로 — $doc을 쓰거나 그림을 받을 때 필요"}}), &["app", "tool"]),
+        "inputSchema": obj(json!({"app": {"type": "string"}, "tool": {"type": "string"}, "args": {"type": "object", "description": "그 기능의 입력 (ext_list의 args 모양)"}, "path": {"type": "string", "description": "PAS 문서(.folc · .pas.json) 경로 — $doc을 쓰거나 그림을 받을 때 필요"}}), &["app", "tool"]),
         "annotations": {"readOnlyHint": false, "openWorldHint": true}}));
     l
 }
@@ -92,7 +92,7 @@ pub fn from_chat(name: &str, a: &Value) -> Value {
 fn doc_dir(a: &Value, root: Option<&Path>) -> Result<Option<PathBuf>, String> {
     let Some(p) = a["path"].as_str().filter(|s| !s.is_empty()).map(PathBuf::from) else { return Ok(None) };
     let p = if p.is_absolute() { p } else { root.map(|r| r.join(&p)).unwrap_or(p) };
-    if !p.to_string_lossy().ends_with(".pas.json") || !p.is_file() { return Err("path에는 PAS 문서(.pas.json)를 주세요".into()); }
+    if !pas_core::docname::is_doc(&p.to_string_lossy()) || !p.is_file() { return Err("path에는 PAS 문서(.folc · .pas.json)를 주세요".into()); }
     if let Some(r) = root { if !ext::swap::inside(r, &p) { return Err("포트폴리오 폴더 안의 문서만 쓸 수 있습니다".into()); } }
     Ok(p.parent().map(|d| d.to_path_buf()))
 }

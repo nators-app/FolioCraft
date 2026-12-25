@@ -1,13 +1,16 @@
 //! 윈도우 연결 — 확장자 연결 · 탐색기 우클릭 메뉴. 무엇을 쓸지는 순수 함수(plan)로, 실제 쓰기는 Reg 하나로 나눔
 //! - 모두 HKEY_CURRENT_USER\Software\Classes 아래 (관리자 권한 없이, 이 계정에만). 작가가 설정 창의 단추를 눌렀을 때만 씀
 //! - 우리가 만든 키에는 「PASOwner」 값(만든 버전)을 적고, 그 표시가 있는 키만 고치거나 지움
-//! - .pas.json 은 겹확장자라 윈도우에는 .json 임 → 기본 연결을 빼앗지 않고, 이름이 .pas.json 으로 끝날 때만 보이는 우클릭 항목(AppliesTo)과 「연결 프로그램」 목록(OpenWithProgids)만
+//! - 새 확장자 .folc 는 우리 것이라 두 번 눌러 열기까지 연결 (다른 프로그램이 이미 쓰면 건드리지 않음)
+//! - 예전 .pas.json 은 겹확장자라 윈도우에는 .json 임 → 기본 연결을 빼앗지 않고, 이름이 .pas.json 으로 끝날 때만 보이는 우클릭 항목(AppliesTo)과 「연결 프로그램」 목록(OpenWithProgids)만
 //! 키 구조: learn.microsoft.com/windows/win32/shell 의 context-menu-handlers · app-registration · fa-file-types · how-to-employ-the-verb-selection-model
 use std::path::Path;
 
 pub const BASE: &str = r"Software\Classes";
 const SFA: &str = r"Software\Classes\SystemFileAssociations";
 pub const PROGID: &str = "PAS.Document.1";
+/// 새 확장자의 문서 종류
+pub const FOLC: &str = "PAS.Folc.1";
 pub const OWNER: &str = "PASOwner";
 /// 이름 끝이 .pas.json 인 파일만 (canonical AQS 의 「~>」 = 끝이 같음)
 pub const ONLY_PAS: &str = r#"System.FileName:~>".pas.json""#;
@@ -20,11 +23,14 @@ enum Kind {
     /// 우클릭 항목: 확장자들 · 키 이름 · 메뉴 글 · 명령(%1 앞) · 여러 파일 · .pas.json 만
     Verb { exts: &'static [&'static str], key: &'static str, label: &'static str, args: &'static str, many: bool, only_pas: bool },
     OpenWith,
+    /// .folc 를 두 번 눌러 열기
+    Assoc,
 }
-pub const ITEMS: [Item; 7] = [
-    Item { id: "pas.open", name: "PAS 문서: 「PAS로 열기」", about: "이름이 .pas.json 으로 끝나는 파일에만 보입니다. 다른 .json 파일은 그대로입니다.", kind: Kind::Verb { exts: &[".json"], key: "PAS.Open", label: "PAS로 열기", args: "", many: false, only_pas: true } },
-    Item { id: "pas.pdf", name: "PAS 문서: 「PDF로 저장」", about: "화면을 켜지 않고 문서 옆에 PDF를 만듭니다.", kind: Kind::Verb { exts: &[".json"], key: "PAS.Pdf", label: "PDF로 저장 (PAS)", args: "--do pdf ", many: true, only_pas: true } },
-    Item { id: "pas.with", name: "PAS 문서: 「연결 프로그램」 목록", about: "우클릭 → 연결 프로그램에 PAS가 나옵니다. .json 의 기본 프로그램은 바꾸지 않습니다.", kind: Kind::OpenWith },
+pub const ITEMS: [Item; 8] = [
+    Item { id: "folc.open", name: "PAS 문서(.folc): 두 번 눌러 PAS로 열기", about: "이름이 .folc 로 끝나는 문서가 PAS로 바로 열립니다. .json 과 다른 확장자는 그대로입니다.", kind: Kind::Assoc },
+    Item { id: "pas.open", name: "예전 문서(.pas.json): 「PAS로 열기」", about: "이름이 .pas.json 으로 끝나는 파일에만 보입니다. 다른 .json 파일은 그대로입니다.", kind: Kind::Verb { exts: &[".json"], key: "PAS.Open", label: "PAS로 열기", args: "", many: false, only_pas: true } },
+    Item { id: "pas.pdf", name: "PAS 문서: 「PDF로 저장」", about: "화면을 켜지 않고 문서 옆에 PDF를 만듭니다.", kind: Kind::Verb { exts: &[".json", ".folc"], key: "PAS.Pdf", label: "PDF로 저장 (PAS)", args: "--do pdf ", many: true, only_pas: true } },
+    Item { id: "pas.with", name: "예전 문서(.pas.json): 「연결 프로그램」 목록", about: "우클릭 → 연결 프로그램에 PAS가 나옵니다. .json 의 기본 프로그램은 바꾸지 않습니다.", kind: Kind::OpenWith },
     Item { id: "html.pdf", name: "HTML: 「PDF로 저장」", about: "고른 파일마다 옆에 PDF를 하나씩 만듭니다. 원본은 그대로입니다.", kind: Kind::Verb { exts: &HTML, key: "PAS.Pdf", label: "PDF로 저장 (PAS)", args: "--do pdf ", many: true, only_pas: false } },
     Item { id: "html.join", name: "HTML: 「PDF 하나로 합치기」", about: "여러 개를 고르면 이름 차례로 PDF 하나가 됩니다 (한 번에 100개까지).", kind: Kind::Verb { exts: &HTML, key: "PAS.Join", label: "PDF 하나로 합치기 (PAS)", args: "--do join ", many: true, only_pas: false } },
     Item { id: "pic.join", name: "그림: 「PDF 하나로 합치기」", about: "그림을 이름 차례로 A4 한 장에 하나씩 넣습니다 (가로 · 세로는 그림에 맞춤).", kind: Kind::Verb { exts: &PICS, key: "PAS.Join", label: "PDF 하나로 합치기 (PAS)", args: "--do join ", many: true, only_pas: false } },
@@ -43,11 +49,18 @@ impl Item {
         match &self.kind {
             Kind::Verb { exts, key, .. } => exts.iter().map(|e| format!(r"{}\{}\shell\{}", SFA, e, key)).collect(),
             Kind::OpenWith => vec![format!(r"{}\{}", BASE, PROGID)],
+            Kind::Assoc => vec![format!(r"{}\{}", BASE, FOLC)],
         }
     }
-    /// 남의 키 안에 우리가 넣는 값 하나 (키, 값 이름)
-    fn guest(&self) -> Vec<(String, String)> { match self.kind { Kind::OpenWith => vec![(format!(r"{}\.json\OpenWithProgids", BASE), PROGID.into())], _ => vec![] } }
-    fn command(&self, key: &str) -> String { match self.kind { Kind::OpenWith => format!(r"{}\shell\open\command", key), _ => format!(r"{}\command", key) } }
+    /// 남의 것일 수도 있는 키 안에 우리가 넣는 값 (키, 값 이름, 값)
+    fn guest(&self) -> Vec<(String, String, String)> {
+        match self.kind {
+            Kind::OpenWith => vec![(format!(r"{}\.json\OpenWithProgids", BASE), PROGID.into(), String::new())],
+            Kind::Assoc => vec![(format!(r"{}\.folc", BASE), String::new(), FOLC.into()), (format!(r"{}\.folc\OpenWithProgids", BASE), FOLC.into(), String::new())],
+            _ => vec![],
+        }
+    }
+    fn command(&self, key: &str) -> String { match self.kind { Kind::OpenWith | Kind::Assoc => format!(r"{}\shell\open\command", key), _ => format!(r"{}\command", key) } }
 }
 /// 이 항목을 켤 때 쓰는 값 모두 (차례대로). exe = 지금 실행 파일
 pub fn plan(it: &Item, exe: &str, ver: &str) -> Vec<Entry> {
@@ -60,17 +73,17 @@ pub fn plan(it: &Item, exe: &str, ver: &str) -> Vec<Entry> {
                 v.push(en(&k, "MUIVerb", label));
                 v.push(en(&k, "Icon", &format!("\"{}\",0", exe)));
                 v.push(en(&k, "MultiSelectModel", if *many { "Player" } else { "Single" }));
-                if *only_pas { v.push(en(&k, "AppliesTo", ONLY_PAS)); }
+                if *only_pas && k.contains(r"\.json\") { v.push(en(&k, "AppliesTo", ONLY_PAS)); }
                 v.push(en(&it.command(&k), "", &format!("\"{}\" {}\"%1\"", exe, args)));
             }
-            Kind::OpenWith => {
+            Kind::OpenWith | Kind::Assoc => {
                 v.push(en(&k, "", "PAS 문서"));
                 v.push(en(&format!(r"{}\DefaultIcon", k), "", &format!("\"{}\",0", exe)));
                 v.push(en(&it.command(&k), "", &format!("\"{}\" \"%1\"", exe)));
             }
         }
     }
-    for (k, n) in it.guest() { v.push(en(&k, &n, "")); }
+    for (k, n, x) in it.guest() { v.push(en(&k, &n, &x)); }
     v
 }
 
@@ -91,6 +104,8 @@ pub fn exe_of(cmd: &str) -> Option<&str> { cmd.trim().strip_prefix('"')?.split('
 fn same(a: &str, b: &str) -> bool { a.to_lowercase() == b.to_lowercase() }
 
 pub fn state(r: &dyn Reg, it: &Item, exe: &str) -> State {
+    // 기본 연결을 다른 프로그램이 이미 쓰고 있으면
+    if it.guest().iter().any(|(k, n, x)| n.is_empty() && r.get(k, n).map(|v| !v.is_empty() && !same(&v, x)).unwrap_or(false)) { return State::Foreign; }
     let own = it.own();
     let here: Vec<&String> = own.iter().filter(|k| r.has(k)).collect();
     if here.is_empty() { return State::Off; }
@@ -106,7 +121,9 @@ pub fn turn_on(r: &mut dyn Reg, it: &Item, exe: &str, ver: &str) -> Result<(), S
 }
 /// 우리 표시가 있는 키와 우리가 넣은 값만 지움. 지운 뒤 빈 껍데기 키는 비어 있을 때만 정리
 pub fn turn_off(r: &mut dyn Reg, it: &Item) -> Result<(), String> {
-    for (k, n) in it.guest() {
+    // 안쪽 키부터. 기본값은 아직 우리 것일 때만
+    for (k, n, x) in it.guest().into_iter().rev() {
+        if n.is_empty() && !r.get(&k, &n).map(|v| same(&v, &x)).unwrap_or(false) { continue; }
         r.del_value(&k, &n)?;
         r.del_empty(&k);
         if let Some((up, _)) = k.rsplit_once('\\') { r.del_empty(up); }
@@ -260,6 +277,21 @@ mod tests {
         assert!(r.m.keys().all(|k| k.starts_with(r"Software\Classes\")));
         for it in &ITEMS { turn_off(&mut r, it).unwrap(); }
         assert_eq!(r.m, before);
+    }
+    #[test]
+    fn folc_opens_with_us_unless_taken() {
+        let it = item("folc.open").unwrap();
+        let mut r = Fake::default();
+        turn_on(&mut r, it, A, "2.6.25").unwrap();
+        assert_eq!(r.get(r"Software\Classes\.folc", "").unwrap(), FOLC);
+        assert_eq!(r.get(r"Software\Classes\PAS.Folc.1\shell\open\command", "").unwrap(), format!("\"{}\" \"%1\"", A));
+        // 그 뒤에 다른 프로그램이 가져갔으면 끌 때 그 값은 그대로
+        r.set(&en(r"Software\Classes\.folc", "", "Other.App")).unwrap();
+        assert_eq!(state(&r, it, A), State::Foreign);
+        assert!(turn_on(&mut r, it, A, "2.6.25").is_err());
+        turn_off(&mut r, it).unwrap();
+        assert_eq!(r.get(r"Software\Classes\.folc", "").unwrap(), "Other.App");
+        assert!(!r.has(r"Software\Classes\PAS.Folc.1"));
     }
     #[test]
     fn json_verbs_only_for_pas_docs() {

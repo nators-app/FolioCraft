@@ -71,7 +71,7 @@ pub fn grid(a: &App, p: usize) -> [Vec<f64>; 4] {
     o
 }
 fn others(a: &App, p: usize, skip: &dyn Fn(&str) -> bool) -> (Vec<f64>, Vec<f64>) {
-    let ph = fv(&a.plan["판"]["h"]);
+    let ph = fv(&a.pan_eff()["h"]);
     let (mut xs, mut ys) = (vec![0.0, a.g.w / 2.0, a.g.w], vec![0.0, ph / 2.0, ph]);
     guide::add(p, &mut xs, &mut ys); // v2.6.27 자에서 끌어 놓은 안내선
     for o in a.page_keys(p) {

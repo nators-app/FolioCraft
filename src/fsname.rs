@@ -32,11 +32,10 @@ pub fn clean(n: &str, empty: &str) -> String {
     let head = s.split('.').next().unwrap_or("").trim_end().to_lowercase();
     if DEVICE.contains(&head.as_str()) { format!("_{}", s) } else { s }
 }
-/// 문서 이름의 줄기 (겹확장자 .pas.json 도)
+/// 문서 이름의 줄기 (예전 겹확장자 .pas.json 도)
 pub fn stem(p: &Path) -> String {
     let n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let lo = n.to_lowercase();
-    for e in [".pas.json"] { if lo.ends_with(e) && lo.len() > e.len() && lo.len() == n.len() { return n[..n.len() - e.len()].to_string(); } }
+    if pas_core::docname::is_doc(&n) { return pas_core::docname::stem(&n).to_string(); }
     p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or(n)
 }
 pub fn has_ext(p: &Path, l: &[&str]) -> bool { let n = p.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default(); l.iter().any(|e| n.ends_with(e)) }

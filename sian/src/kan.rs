@@ -14,7 +14,7 @@ const LIB_KEY: &str = "pas-lib-v1";
 fn inp(id: &str) -> Option<HtmlInputElement> { q(id).and_then(|e| e.dyn_into::<HtmlInputElement>().ok()) }
 fn selv(id: &str) -> String { q(id).and_then(|e| e.dyn_into::<web_sys::HtmlSelectElement>().ok()).map(|s| s.value()).unwrap_or_default() }
 fn inv(id: &str) -> String { inp(id).map(|i| i.value()).unwrap_or_default() }
-fn r2(x: f64) -> f64 { (x * 100.0).round() / 100.0 }
+pub fn r2(x: f64) -> f64 { (x * 100.0).round() / 100.0 }
 pub fn fmt_mm(x: f64) -> String { let s = format!("{:.2}", x); s.trim_end_matches('0').trim_end_matches('.').to_string() }
 
 // ───────────────────────── 꾸밈 (바탕 · 글씨 · 글자 · 테두리) ─────────────────────────
@@ -182,7 +182,15 @@ pub fn apply_pan_dom(a: &App) {
     let p = a.pan_eff();
     let c = &p["색"];
     let hd = &p["머리"];
+    // v2.6.25 편집용지: 종이 크기 · 인쇄 크기
+    let (w, h) = (fmt_mm(fv(&p["w"])), fmt_mm(fv(&p["h"])));
+    if fv(&p["w"]) > 0.0 && fv(&p["h"]) > 0.0 {
+        let st = q("#paperCss").unwrap_or_else(|| { let s = create("style", ""); s.set_id("paperCss"); if let Some(b) = doc().body() { b.append_child(&s).ok(); } s });
+        let t = format!("@media print{{@page{{size:{}mm {}mm;margin:0}}}}", w, h);
+        if st.text_content().as_deref() != Some(&t) { st.set_text_content(Some(&t)); }
+    }
     for sh in qa(".sheet[data-p]") {
+        for (k, v) in [("width", &w), ("height", &h), ("--sw", &w), ("--sh", &h)] { css(&sh, k, &format!("{}mm", v)); }
         for (var, key) in [("--fg", "글씨"), ("--rolebg", "역할바탕"), ("--accbg", "강조바탕"), ("--hdbg", "머리바탕"), ("--hdfg", "머리글씨")] {
             match c[key].as_str().filter(|s| !s.is_empty()) { Some(v) => css(&sh, var, v), None => { let _ = he(&sh).style().remove_property(var); } }
         }
@@ -222,7 +230,7 @@ pub fn draw_pan(a: &App) {
 fn draw_pan_in(a: &App) {
     let Some(box_) = q("#panSet") else { return };
     let p = a.pan_eff();
-    let p0 = { let mut x = a.plan["판"].clone(); if !x.is_object() { x = json!({}); } x };
+    let p0 = { let mut x = a.plan["판"].clone(); if !x.is_object() { x = json!({}); } for k in ["w", "ml", "mr"] { x[k] = p[k].clone(); } x };
     let num = |key: &str, lab: &str, step: &str| format!(r#"<label class="pf2">{}<input type="number" step="{}" data-pk="{}" value="{}"><i>mm</i></label>"#, lab, step, key, fmt_mm(fv(&p[key])));
     let hd = &p["머리"];
     let c = &p["색"];
@@ -231,7 +239,7 @@ fn draw_pan_in(a: &App) {
         format!(r#"<label class="pf2">{}<input type="color" data-ck="{}" value="{}"><button class="clr" data-ck="{}" title="처음대로">{}</button></label>"#, lab, key, if v.is_empty() { def } else { v }, key, if v.is_empty() { "기본" } else { "↺" })
     };
     let al = hd["정렬"].as_str().unwrap_or("오른쪽");
-    let h = format!(r#"<div class="sd-note">간격을 바꿔도 바깥 여백선과 12칸 전체 너비는 그대로이고, 칸마다 (칸 수/12 − 1)×바꾼 값만큼만 변합니다.</div>
+    let h = format!(r#"<button type="button" class="sdbtn pap" id="panPaper" title="용지 크기 · 방향 · 여백을 한 창에서">편집용지 설정… <small>{}</small></button><div class="sd-note">간격을 바꿔도 바깥 여백선과 12칸 전체 너비는 그대로이고, 칸마다 (칸 수/12 − 1)×바꾼 값만큼만 변합니다.</div>
 <div class="pg2">{}{}</div>{}
 <div class="sd-k2">여백 · 머리 칸</div>
 <div class="pg2">{}{}{}{}{}{}</div>
@@ -241,7 +249,7 @@ fn draw_pan_in(a: &App) {
 <div class="sd-k2">색</div>
 <div class="pg2">{}{}{}{}{}</div>
 <button id="panReset" class="sdbtn">페이지 설정 처음대로</button>"#,
-        num("gut", "칸 간격 가로", "0.5"), num("rgut", "칸 간격 세로", "0.5"), gap_effect(&p0, &p),
+        esc(&super::paper::now(a)), num("gut", "칸 간격 가로", "0.5"), num("rgut", "칸 간격 세로", "0.5"), gap_effect(&p0, &p),
         num("ml", "왼쪽 여백", "0.5"), num("mr", "오른쪽 여백", "0.5"), num("hdrTop", "위 여백", "0.5"), num("mb", "아래 여백", "0.5"), num("머리높이", "머리 높이", "0.5"), num("머리간격", "머리–칸 간격", "0.5"),
         hd["메타pt"].as_f64().map(|v| v.to_string()).unwrap_or(sv(&a.plan["글자위계"][1]["p"]).replace("null", "")),
         hd["제목pt"].as_f64().map(|v| v.to_string()).unwrap_or(sv(&a.plan["글자위계"][0]["p"]).replace("null", "")),
@@ -1498,6 +1506,17 @@ pub fn wire_tools() {
             if let Some(ck) = tel.get_attribute("data-ck") { with(|a| pan_set(a, &ck, Some("색"), Value::Null)); return; }
             if let Some(sk) = tel.get_attribute("data-sk") { with(|a| { prop_change(a, |a, k| super::edfix::set_look(a, k, &sk, Value::Null)); draw_prop(a); }); return; }
         }
+        if closest(&t, "#patReg").is_some() { super::acts::run("in.reg"); return; }
+        if let Some(b) = closest(&t, "[data-pshow]") { let k = data(&b, "pshow"); with(|a| super::preset::show(a, &k)); return; }
+        if let Some(rm) = closest(&t, ".lrm[data-h]") { let k = data(&rm, "h"); with(|a| super::preset::hide(a, &[k])); return; }
+        // 묶음 제목의 ×: 그 아래 보이는 견본 모두
+        if let Some(rm) = closest(&t, ".lrm[data-hg]") {
+            let Some(g) = rm.parent_element().and_then(|p| p.next_element_sibling()) else { return };
+            let ks: Vec<String> = qa_in(&g, ".lrm[data-h]").iter().map(|x| data(x, "h")).collect();
+            if ks.is_empty() { toast("이 묶음은 내 견본이라 하나씩 지울 수 있습니다"); return; }
+            with(|a| super::preset::hide(a, &ks));
+            return;
+        }
         if let Some(rm) = closest(&t, ".lrm") {
             let u = data(&rm, "u");
             // 되돌리기가 없는 일이라 한 번 묻기
@@ -1509,7 +1528,9 @@ pub fn wire_tools() {
             return;
         }
         match tel.id().as_str() {
-            "panReset" => with(|a| { a.snap(); a.s.pan = Value::Null; a.regeom(); a.save(); draw_pan(a); toast("페이지 설정을 배치표 처음 값으로 돌렸습니다"); }).unwrap_or(()),
+            "panPaper" => super::paper::open(),
+            // 용지 크기는 그대로 두고 여백 · 머리 · 색만 처음으로 (낱개 칸이 종이와 어긋나지 않게)
+            "panReset" => with(|a| { a.snap(); let mut o = json!({}); for k in ["w", "h"] { if a.s.pan[k].is_number() { o[k] = a.s.pan[k].clone(); } } if o.get("h").is_some() { o["mb"] = a.plan["판"]["mb"].clone(); } a.s.pan = if o.as_object().map(|x| x.is_empty()).unwrap_or(true) { Value::Null } else { o }; a.regeom(); a.save(); draw_pan(a); toast("페이지 설정을 배치표 처음 값으로 돌렸습니다"); }).unwrap_or(()),
             "kpTsvGo" => {
                 let text = q("#kpTsv").and_then(|e| e.dyn_into::<web_sys::HtmlTextAreaElement>().ok()).map(|t| t.value()).unwrap_or_default();
                 let rows = parse_tsv(&text);

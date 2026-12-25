@@ -26,7 +26,8 @@ pub mod range; // v2.6.20 내보낼 범위
 pub mod dark;
 pub mod find;
 pub mod rules;
-pub mod mend;
+pub mod mend; pub mod docname;
+pub mod paper; // v2.6.25 편집용지
 pub mod follow; // v2.6.21 칸 크기를 따라가는 표 · 글
 pub mod shapefit;
 pub mod shapes; // v2.6.27 도형 거르기 · 화살촉 · 해치 · 그라데이션

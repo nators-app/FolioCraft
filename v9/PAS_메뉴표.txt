@@ -53,6 +53,7 @@ file.plan | 배치표 내보내기 | click #svExp | | | | | 손본 배치를 배
 file.check | 검사 | click #bChk | | | check | |
 file.export | 내보내기… | click #bOut | Ctrl+E! | | export | | PDF · PNG · JPG, 범위와 해상도를 고름
 file.print | 인쇄용 PDF… | click #bPrint | Ctrl+P! | | print | | 글자가 살아 있는 PDF
+file.paper | 편집용지 설정… | do paper | Ctrl+Alt+P | | frame | | 용지 크기 · 가로 세로 · 여백 · 칸 간격
 file.set | 설정… | do setwin | Ctrl+,! | | | | 화면 · 저장 · 업데이트 · AI · 단축키
 file.reset | 처음 배치로 돌리기… | click #bReset | | | reset | | 손본 것을 모두 버림. 한 번 묻고, 되돌리기로 살릴 수 있음
 info.set | 페이지 배분 | info i-set | | | | 하나 sec:i-set | 묶음 · 장수 · 차례
@@ -333,6 +334,7 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
   file.saveas
   file.plan
   -
+  file.paper
   file.check
   file.export
   file.print

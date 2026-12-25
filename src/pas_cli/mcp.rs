@@ -24,12 +24,12 @@ fn who_of(client: &str) -> String {
 fn tool(name: &str, desc: &str, props: Value, req: &[&str]) -> Value {
     json!({"name": name, "description": desc, "inputSchema": {"type": "object", "properties": props, "required": req}})
 }
-fn p_path() -> Value { json!({"type": "string", "description": "PAS 문서(.pas.json) 경로. 작업 폴더 기준 상대 경로도 됨"}) }
+fn p_path() -> Value { json!({"type": "string", "description": "PAS 문서(.folc · 예전 .pas.json) 경로. 작업 폴더 기준 상대 경로도 됨"}) }
 
 pub fn tools() -> Value {
     json!([
-        tool("list_docs", "작업 폴더 안의 PAS 문서(.pas.json)와 바꿀 수 있는 배치표 · 저장 파일 목록을 돌려줍니다.", json!({"folder": {"type": "string", "description": "찾을 폴더 (없으면 작업 폴더)"}}), &[]),
-        tool("open_doc", "PAS 문서를 열어 요약(판번호 · 판 크기 · 묶음 · 쪽마다 칸 목록: 칸 이름 · 종류 · 자리[열,열수,줄,줄수] · 글 앞부분)을 돌려줍니다. 배치표나 「배치표_저장_*.json」을 주면 먼저 .pas.json으로 바꾸고(원본은 그대로) 새 문서 경로를 알려 줍니다. 칸 이름 「3_2」의 3은 0부터 센 쪽입니다. 자료소스 · 작업소스를 주면 기억해 두고 미리보기 · 출력에 씁니다.",
+        tool("list_docs", "작업 폴더 안의 PAS 문서(.folc · 예전 .pas.json)와 바꿀 수 있는 배치표 · 저장 파일 목록을 돌려줍니다.", json!({"folder": {"type": "string", "description": "찾을 폴더 (없으면 작업 폴더)"}}), &[]),
+        tool("open_doc", "PAS 문서를 열어 요약(판번호 · 판 크기 · 묶음 · 쪽마다 칸 목록: 칸 이름 · 종류 · 자리[열,열수,줄,줄수] · 글 앞부분)을 돌려줍니다. 배치표나 「배치표_저장_*.json」을 주면 먼저 .folc 문서로 바꾸고(원본은 그대로) 새 문서 경로를 알려 줍니다. 칸 이름 「3_2」의 3은 0부터 센 쪽입니다. 자료소스 · 작업소스를 주면 기억해 두고 미리보기 · 출력에 씁니다.",
             json!({"path": p_path(), "source_folder": {"type": "string", "description": "자료소스 폴더 (원본 자료, 읽기만)"}, "work_folder": {"type": "string", "description": "작업소스(06) 폴더 — 자료목록.json이 있는 곳"}}), &["path"]),
         tool("list_presets", "칸 프리셋 목록 — 작가님이 준 참고 레이아웃 PDF에서 뽑은 칸 나누기 틀(비교표 · 지표 · 단계 · 공정표 · 키워드 …). PDF별 묶음 · 분류 · 크기[열수,줄수] · 조절 값(키 · 기본 · 최소 · 최대)을 돌려줍니다. 칸에 넣을 때는 apply_commands로 {\"명령\":\"칸.프리셋\",\"칸\":\"3_2\",\"id\":\"…\",\"값\":{…}} (새 칸이면 칸 대신 쪽 · 자리). 값만 다시 주면 같은 칸을 다시 나누고 그림 · 손본 글은 그대로 둡니다.",
             json!({"path": {"type": "string", "description": "PAS 문서 경로 (그 둘레에서 칸프리셋 폴더를 찾음, 없어도 됨)"}, "folder": {"type": "string", "description": "06 작업소스 또는 칸프리셋 폴더 (없으면 지난번 작업소스)"},
@@ -100,7 +100,7 @@ impl Server {
                 let mut docs = vec![]; let mut others = vec![];
                 walk(&dir, 0, &mut |p: &Path| {
                     let n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                    if n.ends_with(".pas.json") && !n.contains(".판") { docs.push(json!(p)); } else if n.starts_with("배치표") && n.ends_with(".json") { others.push(json!(p)); }
+                    if pas_core::docname::is_doc(&n) && !pas_core::docname::is_backup(&n) { docs.push(json!(p)); } else if n.starts_with("배치표") && n.ends_with(".json") { others.push(json!(p)); }
                 });
                 Ok(json!({"PAS문서": docs, "바꿀수있는파일": others}))
             }
@@ -109,7 +109,7 @@ impl Server {
                 if let Some(s) = a["work_folder"].as_str() { crate::remember("작업소스", s); }
                 let p = self.path(a)?;
                 let n = p.to_string_lossy().to_string();
-                let (p, conv) = if n.ends_with(".pas.json") { (p, None) } else { let (np, notes) = crate::convert(&p, None)?; (np, Some(notes)) };
+                let (p, conv) = if pas_core::docname::is_doc(&n) { (p, None) } else { let (np, notes) = crate::convert(&p, None)?; (np, Some(notes)) };
                 let d = crate::read_doc(&p)?;
                 let mut s = d.summary();
                 s["문서"] = json!(p);
@@ -198,7 +198,7 @@ impl Server {
                     let mut after = work.clone();
                     let base = p.parent().map(|x| x.to_path_buf()).unwrap_or_default();
                     if let Some(m) = after.v["그림"].as_object_mut() { for (_, v) in m.iter_mut() { if let Some(s) = v.as_str() { *v = json!(crate::join_rel(&base, s).to_string_lossy()); } } }
-                    let ap = tmpd.join(format!("{}.pas.json", crate::stem_of(&p)));
+                    let ap = tmpd.join(format!("{}{}", crate::stem_of(&p), pas_core::docname::EXT));
                     let _ = std::fs::write(&ap, after.to_pretty());
                     for pg in pages.iter().take(6) {
                         let (b, f) = (dir.join(format!("제안_{}_{:02}쪽_전.png", st, pg + 1)), dir.join(format!("제안_{}_{:02}쪽_후.png", st, pg + 1)));
@@ -261,8 +261,8 @@ fn handle_in(s: &mut Server, m: &Value) -> Option<Value> {
             let want = m["params"]["protocolVersion"].as_str().unwrap_or(PROTO);
             let ver = if crate::gate::OLDS.contains(&want) { want } else { PROTO };
             Ok(json!({"protocolVersion": ver, "capabilities": {"tools": {"listChanged": false}},
-                "serverInfo": {"name": "pas", "title": "PAS 포트폴리오", "version": "2.6.24"},
-                "instructions": format!("PAS 포트폴리오 문서(.pas.json)를 읽고 고치는 도구입니다. 작가님이 「도장 봐 줘」 「검수해 줘」 하면 list_stamps 로 도장(부탁)을 먼저 읽습니다. 고치기 전에 recall 로 작가님이 남긴 기억(결정 · 사실)을 먼저 봅니다. 순서: open_doc(요약) → get_page / preview_page(그림) → apply_commands(기본은 제안: 문서를 바꾸지 않고 제안 파일만, 작가님이 받기) → check → export_pdf. 칸 이름 「3_2」의 3은 0부터 센 쪽. 작가님은 개발자가 아니므로 설명은 쉬운 한국어로.{}", PDF_NOTE)}))
+                "serverInfo": {"name": "pas", "title": "PAS 포트폴리오", "version": "2.6.25"},
+                "instructions": format!("PAS 포트폴리오 문서(.folc · 예전 .pas.json)를 읽고 고치는 도구입니다. 작가님이 「도장 봐 줘」 「검수해 줘」 하면 list_stamps 로 도장(부탁)을 먼저 읽습니다. 고치기 전에 recall 로 작가님이 남긴 기억(결정 · 사실)을 먼저 봅니다. 순서: open_doc(요약) → get_page / preview_page(그림) → apply_commands(기본은 제안: 문서를 바꾸지 않고 제안 파일만, 작가님이 받기) → check → export_pdf. 칸 이름 「3_2」의 3은 0부터 센 쪽. 작가님은 개발자가 아니므로 설명은 쉬운 한국어로.{}", PDF_NOTE)}))
         }
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({"tools": tools()})),

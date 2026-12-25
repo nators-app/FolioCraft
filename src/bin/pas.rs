@@ -1,7 +1,7 @@
 //! PAS — 포트폴리오 도구 한 실행 파일 (v2.6.4)
 //!
 //!   pas 변환 <파일> [--결과 폴더]                      배치표 · 저장 파일 → PAS 문서(.pas.json) + 그림 폴더
-//!   pas 명령 <문서> <명령.json | -> [--누가 CLI|Claude]   명령을 적용해 새 버전으로 저장 (앞 판은 <이름>.판<N>.pas.json 으로 남김)
+//!   pas 명령 <문서> <명령.json | -> [--누가 CLI|Claude]   명령을 적용해 새 버전으로 저장 (앞 판은 <이름>.판<N>.folc 으로 남김)
 //!   pas 검사 <문서> [--json]                           판밖 · 겹침 · 빈칸 · 작은글자 · 넘칠 수 있음
 //!   pas 시안 <문서> [--자료소스 ..] [--작업소스 ..] [--결과 ..] [--꼬리 ..]   시안 HTML 만들기 (P-002와 같은 본체)
 //!   pas 출력 <문서|시안.html> --pdf <파일> [--범위 all|bundle:<이름>|page:<n>] [--엔진 auto|edge|chrome] [--png <폴더>]
@@ -37,7 +37,7 @@ mod mcp_mem; // v2.6.28
 #[path = "../pas_cli/mcp_run.rs"]
 mod mcp_run;
 
-pub const VERSION: &str = "PAS v2.6.24";
+pub const VERSION: &str = "PAS v2.6.25";
 
 pub fn stamp() -> String { Local::now().format("%Y%m%d-%H%M%S").to_string() }
 
@@ -62,31 +62,31 @@ pub fn remember(k: &str, v: &str) {
 pub fn read_doc(p: &Path) -> Result<PasDoc, String> {
     let t = fs::read_to_string(p).map_err(|e| format!("{}: 읽지 못했습니다 ({})", p.display(), e))?;
     let l = doc::load_str(&t, &stamp()).map_err(|e| format!("{}: {}", p.display(), e))?;
-    if l.source != doc::Source::Pas { return Err(format!("{}: PAS 문서(.pas.json)가 아닙니다 — 먼저 `pas 변환 \"{}\"` 로 바꿔 주세요", p.display(), p.display())); }
+    if l.source != doc::Source::Pas { return Err(format!("{}: PAS 문서(.folc · .pas.json)가 아닙니다 — 먼저 `pas 변환 \"{}\"` 로 바꿔 주세요", p.display(), p.display())); }
     Ok(l.doc)
 }
-/// 파일 이름에서 .pas.json / .json 을 뗀 줄기
+/// 파일 이름에서 .folc / .pas.json / .json 을 뗀 줄기
 pub fn stem_of(p: &Path) -> String {
     let n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    n.strip_suffix(".pas.json").or_else(|| n.strip_suffix(".json")).or_else(|| n.strip_suffix(".JSON")).unwrap_or(&n).to_string()
+    pas_core::docname::stem(&n).to_string()
 }
 /// 있으면 꼬리를 붙여 새 이름 (덮어쓰지 않음)
 pub fn fresh_path(p: PathBuf) -> PathBuf {
     if !p.exists() { return p; }
     let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
     let n = p.file_name().unwrap().to_string_lossy().to_string();
-    let (base, ext) = if let Some(b) = n.strip_suffix(".pas.json") { (b.to_string(), ".pas.json".to_string()) } else { match n.rfind('.') { Some(i) => (n[..i].to_string(), n[i..].to_string()), None => (n.clone(), String::new()) } };
+    let (base, ext) = if let Some(e) = pas_core::docname::ext_of(&n) { (pas_core::docname::stem(&n).to_string(), e.to_string()) } else { match n.rfind('.') { Some(i) => (n[..i].to_string(), n[i..].to_string()), None => (n.clone(), String::new()) } };
     for i in 0.. {
         let c = dir.join(format!("{}_{}{}{}", base, stamp(), if i == 0 { String::new() } else { format!("_{}", i) }, ext));
         if !c.exists() { return c; }
     }
     unreachable!()
 }
-/// 새 버전으로 저장: 앞 판은 <이름>.판<N>.pas.json 으로 남기고 문서 파일에 새 버전을 씀
+/// 새 버전으로 저장: 앞 판은 <이름>.판<N>.folc 으로 남기고 문서 파일에 새 버전을 씀
 pub fn save_new_version(p: &Path, d: &mut PasDoc) -> Result<PathBuf, String> {
     let old_no = d.version_no();
     let dir = p.parent().map(|x| x.to_path_buf()).unwrap_or_default();
-    let backup = fresh_path(dir.join(format!("{}.판{}.pas.json", stem_of(p), old_no)));
+    let backup = fresh_path(dir.join(format!("{}.판{}{}", stem_of(p), old_no, pas_core::docname::ext_of(&p.to_string_lossy()).unwrap_or(pas_core::docname::EXT))));
     if p.exists() { fs::copy(p, &backup).map_err(|e| format!("앞 판을 남기지 못해 멈춥니다: {} ({})", backup.display(), e))?; }
     d.v["판번호"] = json!(old_no + 1);
     let tmp = dir.join(format!(".{}.쓰는중", stem_of(p)));
@@ -95,7 +95,7 @@ pub fn save_new_version(p: &Path, d: &mut PasDoc) -> Result<PathBuf, String> {
     Ok(backup)
 }
 
-/// 변환: 배치표 · 저장 파일 → .pas.json + 그림 폴더. 돌려줌: (문서 경로, 알림들)
+/// 변환: 배치표 · 저장 파일 → .folc + 그림 폴더. 돌려줌: (문서 경로, 알림들)
 pub fn convert(input: &Path, out_dir: Option<&Path>) -> Result<(PathBuf, Vec<String>), String> {
     let t = fs::read_to_string(input).map_err(|e| format!("{}: 읽지 못했습니다 ({})", input.display(), e))?;
     let l = doc::load_str(&t, &stamp()).map_err(|e| format!("{}: {}", input.display(), e))?;
@@ -132,7 +132,7 @@ pub fn convert(input: &Path, out_dir: Option<&Path>) -> Result<(PathBuf, Vec<Str
     }
     let n_img = d.v["그림"].as_object().map(|o| o.len()).unwrap_or(0);
     notes.insert(0, format!("그림 {}장을 그림 폴더로{}", n_img, if missing > 0 { format!(" · {}장 못 찾음", missing) } else { String::new() }));
-    let outp = fresh_path(out_dir.join(format!("{}.pas.json", stem_of(input))));
+    let outp = fresh_path(out_dir.join(format!("{}{}", stem_of(input), pas_core::docname::EXT)));
     fs::write(&outp, d.to_pretty()).map_err(|e| format!("{}: 쓰지 못했습니다 ({})", outp.display(), e))?;
     Ok((outp, notes))
 }
@@ -196,13 +196,13 @@ impl Args {
     fn has(&self, ks: &[&str]) -> bool { ks.iter().any(|k| self.flags.iter().any(|f| f == k)) }
 }
 
-const HELP: &str = "PAS v2.6.24 — 포트폴리오 도구
+const HELP: &str = "PAS v2.6.25 — 포트폴리오 도구
 
 쓰는 법:
-  pas 변환 <배치표 또는 저장 파일> [--결과 <폴더>]     → <이름>.pas.json + 그림 폴더
-  pas 명령 <문서.pas.json> <명령.json | -> [--누가 CLI|Claude] [--json] [--프리셋 <폴더>]
+  pas 변환 <배치표 또는 저장 파일> [--결과 <폴더>]     → <이름>.folc + 그림 폴더
+  pas 명령 <문서.folc> <명령.json | -> [--누가 CLI|Claude] [--json] [--프리셋 <폴더>]
         명령 파일은 {\"명령\":\"칸.글\",\"칸\":\"3_2\",\"글\":\"…\"} 하나 또는 [ … ] 목록. - 이면 표준 입력.
-        새 버전으로 저장하고 앞 판은 <이름>.판<N>.pas.json 으로 남깁니다.
+        새 버전으로 저장하고 앞 판은 <이름>.판<N>.folc 으로 남깁니다.
         페이지 차례: {\"명령\":\"쪽.차례\",\"할일\":\"옮기기|새 페이지|복제|빼기\",\"쪽\":3,\"자리\":5} (0부터). 다른 명령과 섞지 않고 따로.
   pas 명령 --목록                                        모든 명령의 모양
   pas 검사 <문서> [--json]

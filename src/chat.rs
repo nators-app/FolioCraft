@@ -522,7 +522,7 @@ impl Chat {
         if jobs.values().any(|j| !j.done() && j.doc == doc) { return Err((409, "이 문서에서 아직 일하는 중입니다. 끝나거나 멈춘 뒤에 보내 주세요.".into())); }
         let id = self.next.fetch_add(1, SeqCst);
         let talk = Some(s(b, "대화")).filter(|x| !x.is_empty() && fill.is_none()).map(String::from).unwrap_or_else(|| {
-            let stem: String = doc.trim_end_matches(".json").trim_end_matches(".pas").chars().filter(|c| !"/\\:*?\"<>|".contains(*c) && !c.is_control()).take(60).collect();
+            let stem: String = pas_core::docname::stem(&doc).chars().filter(|c| !"/\\:*?\"<>|".contains(*c) && !c.is_control()).take(60).collect();
             format!("{}_{}_{}", stem.trim_matches(['.', ' ']), now(), id % 1000)
         });
         let new = s(b, "대화").is_empty() || fill.is_some();

@@ -1416,7 +1416,7 @@ window.__pasBridge={
         if(dir.name==='자료소스'){await idb('kv','readwrite',s=>s.delete('dir'));return 'blocked';}
         await idb('kv','readwrite',s=>s.put(dir,'dir'));
         const d2=sub?await dir.getDirectoryHandle(sub,{create:true}):dir;
-        files=[...files].sort((a,b)=>/\.json$/i.test(a.name)-/\.json$/i.test(b.name));
+        files=[...files].sort((a,b)=>/\.(json|folc)$/i.test(a.name)-/\.(json|folc)$/i.test(b.name));
         for(const f of files){const parts=f.name.split('/');let d3=d2;for(const p of parts.slice(0,-1))d3=await d3.getDirectoryHandle(p,{create:true});
           const w=await (await d3.getFileHandle(parts[parts.length-1],{create:true})).createWritable();await w.write(f.blob);await w.close();}
         return dir.name;
@@ -1428,7 +1428,7 @@ window.__pasBridge={
   /* v2.6.3 C: 고른 폴더 읽기 · 옮기기 (PAS 문서 · 그림 폴더 · 제안 폴더) */
   async dirHandle(ask){const dir=await idb('kv','readonly',s=>s.get('dir'));if(!dir)return null;try{let p=await dir.queryPermission({mode:'readwrite'});if(p!=='granted'&&ask)p=await dir.requestPermission({mode:'readwrite'});return p==='granted'?dir:null;}catch(e){return null;}},
   async walkDir(dir,path,create){let d=dir;for(const p of String(path||'').split('/').filter(Boolean))d=await d.getDirectoryHandle(p,{create:!!create});return d;},
-  async listFiles(sub,ext,ask){const dir=await this.dirHandle(ask);if(!dir)return null;try{const d=await this.walkDir(dir,sub,false);const out=[];for await(const [n,h] of d.entries()){if(h.kind==='file'&&(!ext||n.toLowerCase().endsWith(ext))){const f=await h.getFile();out.push({name:n,t:f.lastModified,size:f.size});}}return out;}catch(e){return [];}},
+  async listFiles(sub,ext,ask){const dir=await this.dirHandle(ask);if(!dir)return null;try{const d=await this.walkDir(dir,sub,false);const out=[];for await(const [n,h] of d.entries()){if(h.kind==='file'&&(!ext||ext.split(',').some(x=>n.toLowerCase().endsWith(x)))){const f=await h.getFile();out.push({name:n,t:f.lastModified,size:f.size});}}return out;}catch(e){return [];}},
   async readFile(path,asText,ask){const dir=await this.dirHandle(ask);if(!dir)return null;try{const parts=String(path).split('/');const d=await this.walkDir(dir,parts.slice(0,-1).join('/'),false);const f=await (await d.getFileHandle(parts[parts.length-1])).getFile();return asText?await f.text():f;}catch(e){return null;}},
   async moveFile(path,toSub){const dir=await this.dirHandle(true);if(!dir)return false;try{const parts=String(path).split('/');const name=parts.pop();const from=await this.walkDir(dir,parts.join('/'),false);const f=await (await from.getFileHandle(name)).getFile();const to=await this.walkDir(dir,toSub,true);const w=await (await to.getFileHandle(name,{create:true})).createWritable();await w.write(f);await w.close();await from.removeEntry(name);return true;}catch(e){console.warn(e);return false;}},
   async blobDataUrl(id){const r=await idb('add','readonly',s=>s.get(id));if(!r||!r.blob)return '';return new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res('');fr.readAsDataURL(r.blob);});},
@@ -1495,7 +1495,7 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
   };
   B.saveFiles=async(sub,files)=>{B.why='';
     /* v2.6.20 그림을 먼저, 문서는 맨 끝에 — 중간에 막히면 그림 없는 문서가 폴더에 남지 않게 */
-    const doc=f=>/\.json$/i.test(f.name)?1:0;files=[...files].sort((a,b)=>doc(a)-doc(b));
+    const doc=f=>/\.(json|folc)$/i.test(f.name)?1:0;files=[...files].sort((a,b)=>doc(a)-doc(b));
     try{for(const f of files)await put((sub?sub+'/':'')+f.name,f.blob);return DIR;}
     catch(e){console.warn(e);const l=[];for(const f of files)l.push([doc(f)?await full(f.blob):f.blob,f.name]);for(const [b,n] of l)dl(b,n.split('/').pop());return 'download';}
   };
@@ -1520,7 +1520,7 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
       d['그림']={};for(const k of Object.values(ren))d['그림'][k]=k;
       d['통합정보']={'색프리셋':{'목록':[{'이름':'포트폴리오','색':c.cols,'역할':c.kinds,'제한':0,'기준':''}],'묶음':{}}};d['만든때']=tag;d['고친때']=tag;d['판번호']=1;
       for(const [k,v] of Object.entries(r['그림']))await put(ren[k],await (await fetch(v)).blob());
-      const name=file.name.replace(/\.html?$/i,'').replace(/[\\/:*?"<>|]/g,'_')+'_낱개_'+tag+'.pas.json';await put(name,JSON.stringify(d));
+      const name=file.name.replace(/\.html?$/i,'').replace(/[\\/:*?"<>|]/g,'_')+'_낱개_'+tag+'.folc';await put(name,JSON.stringify(d));
       return JSON.stringify({name:name,pages:r['쪽'].length,pics:Object.keys(ren).length,notes:r['알림']||[]});
     }finally{f.remove();URL.revokeObjectURL(u);}
   };

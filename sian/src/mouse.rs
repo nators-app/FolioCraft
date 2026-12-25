@@ -129,10 +129,10 @@ fn entry(t: &Option<web_sys::EventTarget>) -> bool { closest(t, "input, textarea
 fn open_doc(e: &DragEvent) -> bool {
     let Some(files) = e.data_transfer().and_then(|d| d.files()) else { return false };
     // 문서가 둘 이상이면 첫 것만 조용히 열지 않음: winlink::dropped 가 「하나씩」이라고 알림
-    if (0..files.length()).filter_map(|i| files.get(i)).filter(|f| { let n = f.name().to_lowercase(); [".json", ".html", ".htm"].iter().any(|x| n.ends_with(x)) }).count() > 1 { return false; }
+    if (0..files.length()).filter_map(|i| files.get(i)).filter(|f| { let n = f.name().to_lowercase(); [".folc", ".json", ".html", ".htm"].iter().any(|x| n.ends_with(x)) }).count() > 1 { return false; }
     let found = (0..files.length()).filter_map(|i| files.get(i)).find_map(|f| {
         let n = f.name().to_lowercase();
-        if n.ends_with(".json") { Some((f, "#ldFile")) } else if n.ends_with(".html") || n.ends_with(".htm") { Some((f, "#ldHtml")) } else { None }
+        if pas_core::docname::is_json(&n) { Some((f, "#ldFile")) } else if n.ends_with(".html") || n.ends_with(".htm") { Some((f, "#ldHtml")) } else { None }
     });
     let Some((f, id)) = found else { return false };
     let Some(i) = q(id).and_then(|i| i.dyn_into::<HtmlInputElement>().ok()) else { return false };

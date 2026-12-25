@@ -5,7 +5,7 @@ button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:1
 #firstNew{background:#1B272B;color:#fff}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid #2E6E79;outline-offset:2px}#firstSay{margin:18px 0 0;white-space:pre-wrap;color:#1B272B}#firstSay:empty{display:none}
 @media(prefers-color-scheme:dark){body{background:#1B2225;color:#E6EBEC}main{background:#262F33;border-color:#3D494E}p{color:#A9B5B9}button{background:#262F33;color:#E6EBEC;border-color:#8C979B}#firstNew{background:#E6EBEC;color:#1B272B}#firstSay{color:#E6EBEC}}</style></head>
 <body><main><h1>아직 문서가 없습니다</h1><p>새 문서를 만들거나, 가지고 있는 PAS 문서를 열어 주세요.</p>
-<button id="firstNew">새 문서 만들기</button><button id="firstOpen">문서 열기</button><input id="firstFile" type="file" accept=".json" hidden><div id="firstSay" role="status"></div></main>
+<button id="firstNew">새 문서 만들기</button><button id="firstOpen">문서 열기</button><input id="firstFile" type="file" accept=".folc,.json" hidden><div id="firstSay" role="status"></div></main>
 <script nonce="__NONCE__">(function(){
 var g=function(i){return document.getElementById(i)},N=g('firstNew'),O=g('firstOpen'),F=g('firstFile'),busy=false,told='';
 var say=function(t){g('firstSay').textContent=t};

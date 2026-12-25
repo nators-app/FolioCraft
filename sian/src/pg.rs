@@ -234,13 +234,13 @@ pub fn open() { if !server() { toast(w::PG_NOSRV); return; } ROWS.with(|r| *r.bo
 // ───── 저장 이름 (v2.6.15의 「문서 바꿔 열기」 단추는 v2.6.17에서 칸 모드(그리드 스냅) 단추로 바뀜 — snapto.rs) ─────
 /// 문서 이름 → (꼬리 시각을 뗀 이름, 모드). `포트폴리오_30장_칸_20261224-1430.pas.json` → (`포트폴리오_30장`, `칸`)
 fn stem(n: &str) -> String {
-    let mut s = n.trim_end_matches(".json").trim_end_matches(".pas").to_string();
+    let mut s = pas_core::docname::stem(n).to_string();
     if let Some(i) = s.rfind('_') { let t = &s[i + 1..]; if [8, 13, 15].contains(&t.len()) && t.chars().all(|c| c.is_ascii_digit() || c == '-') { s.truncate(i); } }
     s
 }
 fn wire_mode(name: &str) {
     // 문서를 바꿔 열면 저장할 이름도 그 문서 것으로 (앞 문서 이름으로 저장되던 것)
-    if let (true, Some(l)) = (name.ends_with(".pas.json"), win().local_storage().ok().flatten()) {
+    if let (true, Some(l)) = (pas_core::docname::is_doc(name), win().local_storage().ok().flatten()) {
         if l.get_item("pas-doc-of").ok().flatten().as_deref() != Some(name) { let _ = l.set_item("pas-doc-of", name); let _ = l.set_item("pas-doc-name", &stem(name)); }
     }
 }
