@@ -1,0 +1,62 @@
+<!-- 블로그(Blogger)의 새 「페이지」 HTML 보기에 통째로 붙여 넣는 조각. 스킨은 고치지 않음.
+     깃허브에 둔 체험판 파일을 받아 이 페이지 안에서 켬: 주소 · 자동 보관 · 폴더에 저장이 모두 블로그 주소의 것이 됨 -->
+<style>
+.post{max-width:none!important;padding:0!important}.post .back,.post h1,.post .by{display:none!important}.end{display:none!important}.post .body{margin:0!important;padding:0!important;max-width:none!important}
+html{overflow:hidden}.ft{display:none!important}
+/* 블로그 윗줄: 작업 표시줄 자동 숨기기처럼 — 맨 위에 마우스를 대면 편집 화면을 밀지 않고 위에 덮여 내려옴. 고정(fcpin)하면 늘 보임. F11(fcfull)에서는 아예 없음 */
+.tb{position:fixed!important;top:0;left:0;right:0;z-index:50;transition:transform .18s ease}
+html:not(.fcpin):not(.fcshow) .tb:not(:focus-within){transform:translateY(-101%)}html.fcfull .tb{display:none!important}
+#fcEdge{position:fixed;top:0;left:0;right:0;height:5px;z-index:49;background:linear-gradient(#46A8B9,#46A8B9) center top/96px 3px no-repeat}
+html.fcpin #fcEdge,html.fcfull #fcEdge{display:none}
+html.fcpin:not(.fcfull) #fc{margin-top:64px!important;height:calc(100vh - 64px)}
+#fcPin{min-height:44px;padding:0 12px;border:1px solid #4a5558;border-radius:6px;background:none;color:inherit;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.tb{transition:none}}
+#fc{position:relative;margin:0!important;height:100vh;background:#15191A;color:#E9EEEE;overflow:hidden}
+#fc iframe{display:block;max-width:none!important;width:100%;height:100%;border:0;margin:0}
+#fcMsg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:#15191A}
+#fcMsg[hidden]{display:none}#fcMsg button{min-height:44px;padding:0 20px;border:0;border-radius:6px;background:#E0A23A;color:#171D1F;font:inherit;font-weight:700;cursor:pointer}
+</style>
+<div id="fc"><div id="fcMsg" role="status"></div></div>
+<script>
+(function(){
+  var URL_='https://nators-app.github.io/FolioCraft/', NAME='foliocraft-demo';
+  var inner=window.name===NAME&&window.parent!==window, print=location.hash.indexOf('#print=')===0;
+  var get=function(){return fetch(URL_).then(function(r){if(!r.ok)throw new Error(r.status);return r.text();});};
+  var box=document.getElementById('fc'), msg=document.getElementById('fcMsg');
+  var ko=document.documentElement.getAttribute('data-l')==='ko'||(navigator.language||'').toLowerCase().indexOf('ko')===0;
+  var fail=function(){msg.hidden=false;msg.textContent=ko?'체험판을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.':'The demo did not load. Please refresh in a moment.';};
+  if(inner||print){ // 편집 화면이 뜨는 안쪽 창 · PDF용 새 창: 이 페이지를 편집 화면으로 바꿈
+    get().then(function(t){document.open();document.write(t);document.close();},function(){fail();if(inner)parent.postMessage(NAME+':fail',location.origin);});
+    return;
+  }
+  // 블로그 윗줄 자동 숨기기
+  var root=document.documentElement,tb=document.querySelector('.tb'),T=0,KEY='fc-bar-pin',edge=document.createElement('div'),pin=document.createElement('button');
+  var pinned=function(){return root.classList.contains('fcpin');};
+  var show=function(){clearTimeout(T);root.classList.add('fcshow');},hide=function(ms){clearTimeout(T);T=setTimeout(function(){root.classList.remove('fcshow');},ms);};
+  var label=function(){pin.textContent=ko?(pinned()?'윗줄 자동 숨기기':'윗줄 고정'):(pinned()?'Auto-hide this bar':'Keep this bar');};
+  try{if(localStorage.getItem(KEY))root.classList.add('fcpin');}catch(e){}
+  if(tb){
+    edge.id='fcEdge';edge.title=ko?'블로그 메뉴 보기':'Show the blog menu';document.body.appendChild(edge);
+    pin.id='fcPin';pin.type='button';label();(tb.querySelector('.act')||tb).prepend(pin);
+    pin.addEventListener('click',function(){var on=root.classList.toggle('fcpin');label();try{on?localStorage.setItem(KEY,'1'):localStorage.removeItem(KEY);}catch(e){}pin.blur();if(on)root.classList.remove('fcshow');else{show();hide(600);}});
+    edge.addEventListener('pointerenter',show);edge.addEventListener('click',show);tb.addEventListener('pointerenter',show);
+    tb.addEventListener('pointerleave',function(){hide(500);});edge.addEventListener('pointerleave',function(e){if(!tb.contains(e.relatedTarget))hide(500);});
+    addEventListener('blur',function(){if(!tb.matches(':hover'))hide(300);}); // 편집 화면을 누르면 접힘
+    show();hide(2500); // 처음에는 잠깐 보여 어디로 숨는지 알림
+  }
+  // F11: 설치한 프로그램처럼 편집 화면만
+  var full=function(){root.classList.toggle('fcfull',matchMedia('(display-mode: fullscreen)').matches);};
+  full();addEventListener('resize',full);try{matchMedia('(display-mode: fullscreen)').addEventListener('change',full);}catch(e){}
+  var start=function(){
+    msg.textContent=ko?'편집 화면을 불러오는 중입니다…':'Loading the editor…';
+    var f=document.createElement('iframe');f.name=NAME;f.title=ko?'FolioCraft 편집 화면':'FolioCraft editor';f.src=location.pathname;
+    addEventListener('message',function(e){if(e.source===f.contentWindow&&e.data===NAME+':fail')fail();});
+    box.insertBefore(f,msg);
+    var t=setInterval(function(){try{if(f.contentWindow.__sian){clearInterval(t);msg.hidden=true;f.contentWindow.focus();}}catch(e){}},200);
+  };
+  if(innerWidth>=1000)return start();
+  var p=document.createElement('div'),b=document.createElement('button');b.type='button';
+  p.textContent=ko?'편집 화면은 PC의 넓은 화면에 맞춰져 있습니다.':'The editor is made for a wide desktop screen.';b.textContent=ko?'그래도 열기':'Open anyway';
+  b.addEventListener('click',start);msg.append(p,b);
+})();
+</script>
