@@ -515,3 +515,25 @@ pub const FT_NOTE: &str = "지금은 페이지 번호만 있습니다. 글을 �
 pub const FT_NEW: &str = "꼬리말 글";
 pub const FT_OFF: &str = "꼬리말 글 빼기 (번호만)";
 pub const FT_BACK: &str = "꼬리말 처음대로";
+// ───── 나만의 테마 (theme.rs) ─────
+pub const TH_NAME: &str = "테마";
+pub const TH_OPEN: &str = "패널별로 꾸미기…";
+pub const TH_TITLE: &str = "나만의 테마";
+pub const TH_NOTE: &str = "편집 화면만 바뀝니다. 포트폴리오 페이지와 출력 색은 그대로입니다.";
+/// (안쪽 값, 이름)
+pub const TH_PARTS: [(&str, &str); 6] = [("base", "전체"), ("top", "위 도구줄"), ("ltb", "왼쪽 도구"), ("side", "오른쪽 패널"), ("cl", "명령어 창"), ("board", "작업 바탕")];
+pub const TH_PATS: [(&str, &str); 4] = [("", "없음"), ("grid", "모눈"), ("line", "빗금"), ("dot", "점")];
+pub const TH_HUE: &str = "색";
+pub const TH_SAT: &str = "진하기";
+pub const TH_LIT: &str = "밝기";
+pub const TH_PAT: &str = "무늬";
+pub const TH_ACC: &str = "강조색";
+pub const TH_SAME: &str = "전체와 같게";
+pub const TH_FOLLOW: &str = "지금은 「전체」의 색을 따릅니다. 아래 값을 움직이면 이 패널만 따로 정해집니다.";
+pub const TH_SAVE: &str = "저장";
+pub const TH_NAME_PH: &str = "테마 이름";
+pub const TH_NEED: &str = "테마 이름을 적어 주세요";
+pub const TH_TAKEN: &str = "처음부터 있는 테마 이름입니다. 다른 이름을 적어 주세요";
+pub const TH_DEL: &str = "이 테마 빼기";
+pub const TH_EDITED: &str = "저장하지 않은 테마";
+pub fn th_saved(n: &str) -> String { format!("테마 「{}」을(를) 저장했습니다", n) }

@@ -39,7 +39,13 @@ fn turn(r: u8, g: u8, b: u8, al: f64, k: Kind) -> String {
         }
         Kind::Line => if l > 0.62 { (s.min(0.15), 0.27) } else if l < 0.22 { (s.min(0.15), 0.62) } else { (s, l.max(0.5)) },
     };
-    if al >= 0.999 { format!("hsl({:.0} {:.0}% {:.1}%)", h, s2 * 100.0, l2 * 100.0) } else { format!("hsl({:.0} {:.0}% {:.1}% / {})", h, s2 * 100.0, l2 * 100.0, al) }
+    let tail = if al >= 0.999 { String::new() } else { format!(" / {}", al) };
+    // 나만의 테마(theme.rs)가 바꿀 수 있는 자리: 강조색 갈래는 색상만, 회색 갈래는 색상 · 진하기 · 밝기. 값을 주지 않으면 예전 색 그대로
+    if s > 0.25 && (165.0..215.0).contains(&h) { return format!("hsl(var(--thA,{:.0}) {:.0}% {:.1}%{})", h, s2 * 100.0, l2 * 100.0, tail); }
+    if s > 0.25 && l < 0.97 { return format!("hsl({:.0} {:.0}% {:.1}%{})", h, s2 * 100.0, l2 * 100.0, tail); } // 뜻이 있는 색(빨강 · 노랑)
+    let (ks, kl) = match k { Kind::Back if l2 > 0.25 => (0.6, 0.3), // 먹색 단추: 흰 글자가 읽히게
+         Kind::Text => (0.3, 0.0), Kind::Back => (1.0, 1.0), Kind::Line => (0.8, 0.8) };
+    format!("hsl(var(--thH,{:.0}) calc({:.0}% + var(--thS,0%)*{}) calc({:.1}% + var(--thL,0%)*{}){})", h, s2 * 100.0, ks, l2 * 100.0, kl, tail)
 }
 fn hex(s: &str) -> Option<(u8, u8, u8, f64)> {
     if !s.chars().all(|c| c.is_ascii_hexdigit()) { return None; }
@@ -150,10 +156,12 @@ pub fn css(src: &str) -> String {
     // 코드 안에서 바로 쓰는 변수: 이름의 쓰임새대로
     let k_of = |n: &str| if ["--paper", "--bg0", "--sf", "--sf2", "--acc-s"].contains(&n) { Kind::Back } else if n.starts_with("--line") || n == "--rule" { Kind::Line } else { Kind::Text };
     let dark: String = vars.iter().filter(|x| is_col(&x.1)).map(|(n, v)| format!("{}:{};", n, value(v, k_of(n), &map, 0))).collect();
+    // 패널마다 테마가 다를 수 있으므로 색 변수를 패널 자리에서 다시 셈함 (--th* 는 쓰이는 자리의 값으로 풀림)
+    let parts = "body.dark,body.dark header.top,body.dark .ltb,body.dark #side,body.dark #cl,body.dark #board";
     let light: String = vars.iter().filter(|x| is_col(&x.1)).map(|(n, v)| format!("{}:{};", n, v)).collect();
     let mut out = String::from("@media screen{\nhtml.dark{color-scheme:dark;background:#15191A}\n");
     rules(&src, &map, &mut out);
-    out.push_str(&format!("body.dark{{{}}}\nbody.dark .sheet,body.dark .xpw{{{}color-scheme:light}}\nbody.dark .sheet{{color:{}}}\n", dark, light, map.get("--t1").map(|s| s.as_str()).unwrap_or("#171D1F")));
+    out.push_str(&format!("{}{{{}}}\nbody.dark .sheet,body.dark .xpw{{{}color-scheme:light}}\nbody.dark .sheet{{color:{}}}\n", parts, dark, light, map.get("--t1").map(|s| s.as_str()).unwrap_or("#171D1F")));
     out.push_str("body.dark{background:#15191A!important}\n}\n");
     out
 }
@@ -163,9 +171,11 @@ mod t {
     #[test]
     fn dark_css() {
         let c = super::css(":root{--ink:#1B272B;--paper:#E9EDEC}\n/* x{ */body{color:var(--ink)}#a .b,.sheet .c{background:#fff;padding:1px}.d::before{color:#000}@media print{.e{color:#000}}@media (max-width:9px){.f{border:1px solid #ccc}}");
-        assert!(c.contains("body.dark #a .b:not(.sheet *){background:hsl(0 0% 13.5%);}"), "{c}");
+        assert!(c.contains("body.dark #a .b:not(.sheet *){background:hsl(var(--thH,0) calc(0% + var(--thS,0%)*1) calc(13.5% + var(--thL,0%)*1));}"), "{c}");
         assert!(c.contains("body.dark .d:not(.sheet *)::before{"));
         assert!(!c.contains(".sheet .c") && !c.contains(".e") && !c.contains("padding"));
+        assert!(c.contains("body.dark #side,body.dark #cl,body.dark #board{--ink:"));
+        assert!(super::css("a{color:#2E6E79;background:#C23B33}").contains("color:hsl(var(--thA,") && !super::css("a{background:#C23B33}").contains("--th"));
         assert!(c.contains("@media (max-width:9px){body.dark .f:not(.sheet *){border:1px solid "));
     }
 }

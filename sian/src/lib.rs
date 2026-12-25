@@ -92,6 +92,7 @@ mod setwin; // 설정 창
 mod winlink; // 윈도우 연결 · 탐색기에서 연 문서
 mod dmapw; mod memow; // v2.6.28 데이터 지도 · 프로젝트 기억
 mod webm; // 웹 모드 (HTML 원본 그대로 열기)
+mod theme; // 나만의 테마 (패널마다 색 · 밝기 · 무늬)
 mod view; // v2.6.16 넓은 대지 · 마우스 자리 확대 · 어두운 화면
 mod num; mod wdock; // v2.6.20 패널 값 칸
 mod vals; mod dock; mod fbar; mod peek; mod valfind; mod colw; mod oscroll; // v2.6.21 속성 패널
@@ -1379,7 +1380,7 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     stamp::wire(); // v2.6.13 검수 도장
     chat::wire();
     hed::wire(); foot::wire(); // v2.6.23 편집 상태의 누르기를 먼저 받음
-    grp::wire(); pan::wire(); view::wire(); snapto::wire(); tools::wire(); cline::wire(); note::wire(); pg::wire(); pics::wire(); find::wire(); lay::wire(); shp::wire(); art::wire(); num::wire(); dock::wire(); lyr::wire(); fbar::wire(); peek::wire(); valfind::wire(); colw::wire(); oscroll::wire(); aiconn::wire(); aiset::wire(); // v2.6.14 꺾쇠 주기 · 도형 고치기
+    grp::wire(); pan::wire(); view::wire(); theme::wire(); snapto::wire(); tools::wire(); cline::wire(); note::wire(); pg::wire(); pics::wire(); find::wire(); lay::wire(); shp::wire(); art::wire(); num::wire(); dock::wire(); lyr::wire(); fbar::wire(); peek::wire(); valfind::wire(); colw::wire(); oscroll::wire(); aiconn::wire(); aiset::wire(); // v2.6.14 꺾쇠 주기 · 도형 고치기
     keys::wire(); // 창의 초점 · 이름표
     safe::wire(); safe::mark_start(); safe::old_notice();
     // 칸 스타일 · 프로젝트 정보는 통합정보를 읽은 뒤라야 칸에 보임 (v2.6.20)

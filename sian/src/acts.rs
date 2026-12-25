@@ -165,6 +165,7 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
         "cmd" => cline::start(x),
         "act" => { if x == "prop" { open_side(); } edit::act(x) }
         "click" => { if !click(x) { toast("지금은 할 수 없습니다"); } }
+        "look" => theme::open(),
         "snap" => snapto::act(x),
         "q" => { click(&format!("#vqSeg button[data-q=\"{}\"]", x)); }
         "set" => { let Some((k, v)) = x.split_once(':') else { return }; if k == "pas-ui" { click(&format!("#uiSeg button[data-vset=\"{}\"]", x)); } else { view::put(k, v); view::apply_theme(); view::draw(); } }

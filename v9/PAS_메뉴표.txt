@@ -296,6 +296,7 @@ v.log | 지난 명령 기록 | do cllog | F2!, Shift+F2! | | | 켬 cllog | 글�
 v.th0 | 밝게 | set pas-theme:light | | | | 하나 pas-theme:light |
 v.th1 | 다크모드 | set pas-theme:dark | | | | 하나 pas-theme:dark |
 v.th2 | 컴퓨터 설정대로 | set pas-theme:auto | | | | 하나 pas-theme:auto |
+v.look | 나만의 테마… | look open | | | | | 패널마다 색 · 밝기 · 무늬를 정하고 이름 붙여 저장
 v.dark | 다크모드 바꾸기 | cmd DARK | | | | |
 v.wh0 | 위아래로 이동 | set pas-wheel:scroll | | | | 하나 pas-wheel:scroll |
 v.wh1 | 확대 · 축소 | set pas-wheel:zoom | | | | 하나 pas-wheel:zoom | 캐드처럼
@@ -643,6 +644,7 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
     v.th0
     v.th1
     v.th2
+    v.look
   > 표시줄 크기
     v.u0
     v.u1
