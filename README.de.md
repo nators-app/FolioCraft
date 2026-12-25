@@ -16,6 +16,7 @@
 - **Bilder, Zeichnungen, Texte und Tabellen** auf einer Seite, mit eigenen Zellstilen und Farbvorgaben.
 - **Eine Befehlszeile im Editor**, wie in CAD: Zelle auswählen, dann `M` und Enter zum Verschieben oder `CO` und Enter zum Kopieren. Die Kürzel lassen sich in einer Textdatei ändern.
 - **PDF-Export**, standardmäßig mit echtem, durchsuchbarem Text. Exportieren Sie eine Seite, ein Projekt oder das ganze Portfolio.
+- **Export für PowerPoint, InDesign und SVG** (`.pptx`, `.idml`, `.svg`). Texte bleiben dort bearbeitbar, und in PowerPoint- und InDesign-Dateien bleiben Tabellen echte Tabellen. Geprüft wurden die Dateien bisher nur in LibreOffice und Scribus, noch nicht in PowerPoint, InDesign oder Illustrator. Ein Import dieser Formate ist noch nicht möglich.
 - **Layouts aus einem Bild.** Fügen Sie das Bild einer Seite ein, die Ihnen gefällt, und FolioCraft teilt es in Zellen auf. Diese können Sie anpassen, platzieren oder als Vorlage speichern.
 - **Ihre Dateien bleiben auf Ihrem Rechner.** Der Editor öffnet sich im Browser, läuft aber nur auf Ihrem eigenen Rechner (127.0.0.1). Es gibt kein Konto und keinen Upload. Die einzige Ausnahme ist der optionale KI-Chat weiter unten. Er bleibt ausgeschaltet, bis Sie ihn einrichten.
 

@@ -16,6 +16,7 @@
 - **Images, plans, textes et tableaux** sur une même page, avec vos propres styles de cellule et préréglages de couleurs.
 - **Une ligne de commande dans l’éditeur**, comme en CAO : sélectionnez une cellule, puis tapez `M` et Entrée pour la déplacer, ou `CO` et Entrée pour la copier. Les raccourcis se modifient dans un fichier texte.
 - **Export PDF** avec, par défaut, du vrai texte dans lequel on peut faire une recherche. Exportez une page, un projet ou tout le portfolio.
+- **Export PowerPoint, InDesign et SVG** (`.pptx`, `.idml`, `.svg`). Les textes y restent modifiables et, dans les fichiers PowerPoint et InDesign, les tableaux restent de vrais tableaux. Les fichiers n’ont été vérifiés pour l’instant que dans LibreOffice et Scribus, pas encore dans PowerPoint, InDesign ou Illustrator. L’import de ces formats n’est pas encore possible.
 - **Des mises en page à partir d’une image.** Ajoutez l’image d’une page qui vous plaît : FolioCraft la découpe en cellules que vous pouvez ajuster, placer ou enregistrer comme préréglage.
 - **Vos fichiers restent sur votre ordinateur.** L’éditeur s’ouvre dans le navigateur, mais il ne fonctionne que sur votre propre machine (127.0.0.1). Pas de compte, pas d’envoi de fichiers. La seule exception est la discussion avec l’IA présentée plus bas, qui est facultative et reste désactivée tant que vous ne l’avez pas configurée.
 

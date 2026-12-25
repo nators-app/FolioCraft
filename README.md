@@ -16,6 +16,7 @@
 - **Pictures, drawings, text and tables** in one page, with your own cell styles and color presets.
 - **A command line inside the editor**, like in CAD: select a cell, then type `M` and Enter to move it, or `CO` and Enter to copy it. You can change the shortcuts in a text file.
 - **PDF export** with real, searchable text by default. Export one page, one project or the whole portfolio.
+- **PowerPoint, InDesign and SVG export** (`.pptx`, `.idml`, `.svg`) with text you can keep editing. Tables stay real tables in PowerPoint and InDesign. So far the files have been checked only in LibreOffice and Scribus, not in PowerPoint, InDesign or Illustrator. Importing these formats is not supported yet.
 - **Layouts from a picture.** Drop in an image of a page you like and FolioCraft splits it into cells you can adjust, place or save as a preset.
 - **Your files stay on your PC.** The editor opens in your browser but is served only from your own computer (127.0.0.1). There is no account and no upload. The one exception is the optional AI chat below, which stays off until you set it up.
 
