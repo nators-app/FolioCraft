@@ -12,14 +12,21 @@
 
 ## Funktionen
 
+- **Startbildschirm und Fenster für neue Dokumente.** Arbeiten Sie dort weiter, wo Sie aufgehört haben, öffnen Sie ein zuletzt verwendetes Dokument oder legen Sie für ein neues Seitengröße, Ränder und Seitenzahl fest.
 - **Rasterlayout, das ordentlich bleibt.** Zellen rasten beim Ziehen am Seitenraster ein. Wer etwas frei platzieren möchte, schwächt das Einrasten ab oder schaltet es aus.
 - **Bilder, Zeichnungen, Texte und Tabellen** auf einer Seite, mit eigenen Zellstilen und Farbvorgaben.
 - **Eine Befehlszeile im Editor**, wie in CAD: Zelle auswählen, dann `M` und Enter zum Verschieben oder `C` und Enter zum Kopieren. Dabei gibt es vier Arten: einfach, an derselben Stelle, in gleichen Abständen oder von einem Basispunkt aus. Die Kürzel lassen sich in einer Textdatei ändern.
 - **PDF-Export**, standardmäßig mit echtem, durchsuchbarem Text. Der Editor schreibt das PDF selbst, mit eingebetteten Schriften und ohne Umweg über den Druck im Browser. Das Ausgabefenster richtet sich nach der Seite, die Sie bearbeiten, und kann Schnittmarken setzen oder mehrere Seiten auf ein Blatt bringen. Diese Funktion ist neu und auf einem Windows-PC noch nicht geprüft. Exportieren Sie eine Seite, ein Projekt oder das ganze Portfolio.
 - **Export für PowerPoint, InDesign und SVG** (`.pptx`, `.idml`, `.svg`). Texte bleiben dort bearbeitbar, und in PowerPoint- und InDesign-Dateien bleiben Tabellen echte Tabellen. Geprüft wurden die Dateien bisher nur in LibreOffice und Scribus, noch nicht in PowerPoint, InDesign oder Illustrator. Ein Import dieser Formate ist noch nicht möglich.
+- **Automatisches Speichern und Verpacken.** Die letzten zehn automatischen Sicherungen liegen getrennt von den Dateien, die Sie selbst speichern. Dokument, PDF, Bilder, Texte und Schriftenliste lassen sich in einem Ordner sammeln, oder Sie exportieren alles als eine einzige HTML-Datei.
+- **Ein Formeneditor.** Öffnen Sie eine einzelne Zelle in einem großen Fenster und zeichnen Sie Linien, Formen, Punkte und Hinweistexte über einen Plan oder ein Foto. Die Zelle lässt sich als SVG-Datei speichern und später wieder hineinziehen.
+- **Verknüpfte Zellvorlagen.** Speichern Sie eine Zelle als Vorlage und verwenden Sie sie auf vielen Seiten. Ändern Sie eine Kopie und übernehmen Sie das in die Vorlage, ziehen die anderen Kopien nach. Vorher sehen Sie, wie viele Stellen sich ändern.
 - **Layouts aus einem Bild.** Fügen Sie das Bild einer Seite ein, die Ihnen gefällt, und FolioCraft teilt es in Zellen auf. Diese können Sie anpassen, platzieren oder als Vorlage speichern.
-- **Ein eigenes Farbschema.** Geben Sie jedem Bedienfeld eine eigene Farbe, Helligkeit und Musterung. Das ändert nur den Editor, nicht Ihre Seiten oder PDFs.
+- **Skins und eigene Designs.** Wählen Sie einen von drei mitgelieferten Skins oder geben Sie jedem Bedienfeld eigene Farben, Muster und Bilder, auch bewegte. Ein Skin ist eine ZIP-Datei, die Sie bearbeiten und weitergeben können. Das ändert nur den Editor, nicht Ihre Seiten oder PDFs.
+- **Abtrennbare Bedienfelder.** Das rechte Bedienfeld und die linke Werkzeugleiste lassen sich jeweils in einem eigenen Fenster öffnen, etwa für einen zweiten Monitor. Ihre Position bleibt gespeichert.
 - **Ihre Dateien bleiben auf Ihrem Rechner.** Der Editor öffnet sich im Browser, läuft aber nur auf Ihrem eigenen Rechner (127.0.0.1). Es gibt kein Konto und keinen Upload. Die einzige Ausnahme ist der optionale KI-Chat weiter unten. Er bleibt ausgeschaltet, bis Sie ihn einrichten.
+
+![Der Editor mit dem mitgelieferten Skin „Abendzug“](docs/skin-evening-train.png)
 
 ## Arbeiten mit KI
 
@@ -27,7 +34,7 @@ FolioCraft enthält einen MCP-Server. Damit kann eine KI-App wie Claude Ihr Doku
 
 ![Ein KI-Vorschlag mit Schaltflächen zum Annehmen und Verwerfen neben der Seite](docs/ai-proposal.png)
 
-Auch im Editor selbst gibt es einen Chat. Er arbeitet mit Ihrem eigenen API-Schlüssel für Claude und andere KI-Anbieter oder mit einem Modell auf Ihrem Rechner. Wenn Sie die KI eines Anbieters nutzen, werden die benötigten Texte und Bilder der Seite an diesen Anbieter gesendet. Der Editor weist Sie vorher darauf hin.
+Auch im Editor selbst gibt es einen Chat. Er arbeitet mit Ihrem eigenen API-Schlüssel für Claude und andere KI-Anbieter oder mit einem Modell auf Ihrem Rechner. Wenn Sie die KI eines Anbieters nutzen, werden die benötigten Texte und Bilder der Seite an diesen Anbieter gesendet. Der Editor weist Sie vorher darauf hin. Unter Windows liegen API-Schlüssel in der Windows-Anmeldeinformationsverwaltung, nicht im Dokument oder im Einstellungsordner.
 
 [Bauen Sie das Programm zuerst](#ausprobieren) und tragen Sie dann diesen Befehl als MCP-Server in Ihrer KI-App ein:
 
