@@ -214,7 +214,7 @@ fn fire(lv: usize, n: usize) {
     match row_at(lv, n) {
         Some(Row::Sub(..)) => { open_sub(lv, n, true); }
         Some(Row::Tab(t)) => { close(); info::show_tab(&t); }
-        Some(Row::Do(k)) => { let c = cx::now(); close(); if opens::pick(&k) {} else if k.starts_with("ly:") { edit::act(&k); } else if let Some(c) = c { cx::pick(&c, &k); } }
+        Some(Row::Do(k)) => { let c = cx::now(); close(); if autolist::pick(&k) {} else if k.starts_with("ly:") { edit::act(&k); } else if let Some(c) = c { cx::pick(&c, &k); } }
         Some(Row::Mine(n)) => { close(); edit::act(&format!("dock:mine:{}", n)); }
         Some(Row::Act(id)) => {
             let t = acts::table();

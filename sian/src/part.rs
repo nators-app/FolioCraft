@@ -55,9 +55,9 @@ pub fn mix_html(a: &App, d: &Value, wmm: f64, hmm: f64) -> String {
                 // 돌린 그림: 돌리기 전 크기의 요소를 같은 가운데에 놓고 돌림
                 if r % 2 == 1 { let (ew, eh) = (b[3] * bh / bw, b[2] * bw / bh); b = [b[0] + (b[2] - ew) / 2.0, b[1] + (b[3] - eh) / 2.0, ew, eh]; }
                 let tr = if r == 0 { String::new() } else { format!(";transform:rotate({}deg)", r * 90) };
-                inner += &format!(r#"<img src="{}" draggable="false" data-r="{}" class="pfit" style="object-fit:fill;inset:auto;left:{:.3}%;top:{:.3}%;width:{:.3}%;height:{:.3}%;max-width:none;max-height:none{}">"#, src.url, r, b[0] * 100.0, b[1] * 100.0, b[2] * 100.0, b[3] * 100.0, tr);
+                inner += &format!(r#"<img {} draggable="false" data-r="{}" class="pfit" style="object-fit:fill;inset:auto;left:{:.3}%;top:{:.3}%;width:{:.3}%;height:{:.3}%;max-width:none;max-height:none{}">"#, imgq::attr(&src.url), r, b[0] * 100.0, b[1] * 100.0, b[2] * 100.0, b[3] * 100.0, tr);
             } else {
-                inner += &format!(r#"<img src="{}" draggable="false" style="object-fit:{}">"#, src.url, if k == "dwg" { "contain" } else { "cover" });
+                inner += &format!(r#"<img {} draggable="false" style="object-fit:{}">"#, imgq::attr(&src.url), if k == "dwg" { "contain" } else { "cover" });
             }
         }
         let deco = matches!(k.as_str(), "bar" | "cap" | "num" | "arr" | "kpi");

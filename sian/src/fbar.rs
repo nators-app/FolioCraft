@@ -30,6 +30,7 @@ pub fn html(a: &App) -> String {
         "글" => size() + &b(r#"data-dkfw="1""#, w::F_B, "굵", st["fw"] == true) + s + &chip + &fg + s + &[("왼쪽", "alignl"), ("가운데", "alignc"), ("오른쪽", "alignr")].iter().map(|(v, ic)| b(&format!(r#"data-dkta="{}""#, v), &format!("{} 정렬", v), ic, ta == *v)).collect::<String>(),
         _ => chip.clone() + &b(r#"data-act="front""#, "맨 앞으로", "tofront", false) + &b(r#"data-act="back""#, "맨 뒤로", "toback", false),
     };
+    let mid = if ks.len() == 1 && a.s.dat.get(&ks[0]).map(v2614::is_shape).unwrap_or(a.img_of(&ks[0]).is_some()) { b("data-ved", "도형 편집 창으로 열기", "편집 창", false) + s + &mid } else { mid };
     format!(r#"<i class="ftgr" title="{}"></i>{}{}{}{}{}"#, w::F_GRIP, mid, s, b(r#"data-act="copy""#, "복사 (Ctrl+C)", "copy", false), b(r#"data-act="del""#, "지우기 (Delete)", "trash", false), b(r#"data-act="prop""#, w::F_MORE, "sliders", false))
 }
 /// 옮겨 둔 자리 (없으면 칸 옆)
@@ -44,7 +45,7 @@ fn click(e: &MouseEvent) {
     else if let Some(v) = at("data-dkta") { sty("ta", if v == "왼쪽" { Value::Null } else { json!(v) }); }
     else if let Some(op) = at("data-dkal") { with(|a| multi::arrange(a, &op)); }
     else if at("data-dktb").is_some() { if let Some(k) = with(|a| a.sel.clone()).flatten() { tbl::start_edit(&k); } }
-    else if let Some(v) = at("data-dkim") { let on = has(&x, "on"); with(|a| { kan::prop_change(a, |a, k| { kan::sty_set(a, k, "fit", if on { Value::Null } else { json!(v) }); let r = a.img_of(k).map(|s| turn::of(a, k, &s)).unwrap_or(0); turn::fresh(a, k, r); }); kan::draw_prop(a); }); }
+    else if let Some(v) = at("data-dkim") { let on = has(&x, "on"); with(|a| hub::fit_to(a, if on { Value::Null } else { json!(v) })); }
     else if let Some(v) = at("data-dkpic") {
         if v == "crop" { with(|a| { let k = a.sel.clone(); a.set_mode(Mode::Img); if let Some(k) = k { a.select(&k); } }); }
         else if let Some(k) = with(|a| a.sel.clone()).flatten() { pics::pick(vec![k]); }

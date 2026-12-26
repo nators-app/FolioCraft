@@ -1074,7 +1074,7 @@ dependencies = [
 
 [[package]]
 name = "pas_core"
-version = "2.6.29"
+version = "2.6.30"
 dependencies = [
  "serde",
  "serde_json",
@@ -1099,6 +1099,7 @@ dependencies = [
  "pas_core",
  "pbkdf2",
  "regex",
+ "serde",
  "serde_json",
  "sha2",
  "toml_edit",

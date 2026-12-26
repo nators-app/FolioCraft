@@ -44,7 +44,7 @@ pub(super) fn ctm(e: &JsValue) -> Option<[f64; 6]> {
     Some([g("a")?, g("b")?, g("c")?, g("d")?, g("e")?, g("f")?])
 }
 pub(super) fn inv(m: [f64; 6], x: f64, y: f64) -> [f64; 2] { let d = m[0] * m[3] - m[1] * m[2]; let (x, y) = (x - m[4], y - m[5]); [(m[3] * x - m[2] * y) / d, (m[0] * y - m[1] * x) / d] }
-fn fwd(m: [f64; 6], p: [f64; 2]) -> [f64; 2] { [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]] }
+pub(super) fn fwd(m: [f64; 6], p: [f64; 2]) -> [f64; 2] { [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]] }
 pub(super) fn scale(m: [f64; 6]) -> f64 { (m[0] * m[3] - m[1] * m[2]).abs().sqrt().max(1e-9) }
 /// 이 도형에서 1mm가 몇 단위인지
 pub(super) fn unit_mm(a: &App, k: &str) -> f64 { let (Some(r), Some(sh)) = (root_of(k), blk(k).and_then(|b| b.closest(".sheet").ok().flatten())) else { return 1.0 }; ctm(&r).map(|m| 1.0 / (scale(m) * a.mm_per_px(&sh))).unwrap_or(1.0) }
@@ -57,7 +57,7 @@ pub fn mutate(a: &mut App, k: &str, f: impl FnOnce(&Document, &Element) -> bool)
     let Some(x) = web_sys::DomParser::new().ok().and_then(|p| p.parse_from_string(&src, web_sys::SupportedType::ImageSvgXml).ok()) else { return false };
     let Some(root) = x.document_element() else { return false };
     if !f(&x, &root) { return false; }
-    let s = root.inner_html();
+    let s = v2614::no_ns(&root.inner_html());
     if let Some(d) = a.s.dat.get_mut(k) { d["svg"] = json!(s); pool::pack(d); }
     true
 }
@@ -67,7 +67,7 @@ pub(super) fn locked(a: &App, k: &str, text: bool) -> bool {
     if l == "자유" || (text && l == "글만") { return false; }
     toast(w::lock_move_toast(l)); true
 }
-fn css_strip(e: &Element, prop: &str) {
+pub(super) fn css_strip(e: &Element, prop: &str) {
     if let Some(s) = e.get_attribute("style") {
         let v: Vec<&str> = s.split(';').filter(|x| x.split(':').next().map(|p| p.trim() != prop).unwrap_or(false) && !x.trim().is_empty()).collect();
         if v.is_empty() { let _ = e.remove_attribute("style"); } else { let _ = e.set_attribute("style", &v.join(";")); }
@@ -158,7 +158,7 @@ fn path_pts(d: &str) -> Option<(Vec<[f64; 2]>, bool)> {
     (p.len() >= 2 && p.len() <= 60).then_some((p, closed))
 }
 fn at(e: &Element, n: &str) -> f64 { e.get_attribute(n).and_then(|v| v.trim_end_matches("px").parse().ok()).unwrap_or(0.0) }
-fn verts(e: &Element) -> Vec<[f64; 2]> {
+pub(super) fn verts(e: &Element) -> Vec<[f64; 2]> {
     match e.tag_name().to_lowercase().as_str() {
         "polygon" | "polyline" => { let v = nums(&e.get_attribute("points").unwrap_or_default()); if v.len() <= 120 { v.chunks(2).filter(|c| c.len() == 2).map(|c| [c[0], c[1]]).collect() } else { vec![] } }
         "line" => vec![[at(e, "x1"), at(e, "y1")], [at(e, "x2"), at(e, "y2")]],
@@ -167,9 +167,9 @@ fn verts(e: &Element) -> Vec<[f64; 2]> {
         _ => vec![],
     }
 }
-fn n2(v: f64) -> String { let s = format!("{:.3}", v); s.trim_end_matches('0').trim_end_matches('.').to_string() }
+pub(super) fn n2(v: f64) -> String { let s = format!("{:.3}", v); s.trim_end_matches('0').trim_end_matches('.').to_string() }
 fn join(p: &[[f64; 2]]) -> String { p.iter().map(|q| format!("{},{}", n2(q[0]), n2(q[1]))).collect::<Vec<_>>().join(" ") }
-fn put_verts(e: &Element, p: &[[f64; 2]], vi: usize) {
+pub(super) fn put_verts(e: &Element, p: &[[f64; 2]], vi: usize) {
     match e.tag_name().to_lowercase().as_str() {
         "polygon" | "polyline" => { let _ = e.set_attribute("points", &join(p)); }
         "line" => for (n, v) in [("x1", p[0][0]), ("y1", p[0][1]), ("x2", p[1][0]), ("y2", p[1][1])] { let _ = e.set_attribute(n, &n2(v)); },
@@ -370,6 +370,7 @@ pub fn panel(a: &App, k: &str) -> String {
     }
     let e = ED.with(|e| e.borrow().clone()).filter(|e| e.k == k);
     let mut h = format!(r#"<div class="kp-sec">{} <small>{}</small></div><div class="pg2"><button class="sdbtn pri{}" data-sh="edit" title="{}">{}{}</button></div>"#, w::SHP_TITLE, w::SHP_NOTE, if e.is_some() { " on" } else { "" }, w::SHP_EDIT_TIP, look::svg("pen"), if e.is_some() { w::SHP_END } else { w::SHP_EDIT });
+    h += &ved::button();
     if a.img_of(k).is_some() { h += &format!(r#"<div class="pg2"><button class="sdbtn" data-sh="pic">{}{}</button></div>"#, look::svg("image"), w::PC_CHANGE); }
     h += &art::files_panel(true);
     let root = root_of(k);

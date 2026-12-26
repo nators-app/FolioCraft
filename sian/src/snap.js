@@ -6,7 +6,7 @@ return (async () => {
   const b64 = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
   // 1) 글꼴 · 스타일 (글꼴은 한 번만 만들어 둠)
   let font = window.__pasSnapFont || '', css = '';
-  for (const s of document.styleSheets) { let r; try { r = s.cssRules; } catch (e) { continue; } for (const x of r) { if (x.type === 5) { if (!window.__pasSnapFont) font += x.cssText + '\n'; } else css += x.cssText + '\n'; } }
+  for (const s of document.styleSheets) { if (s.ownerNode && s.ownerNode.id === 'thcss') continue; let r; try { r = s.cssRules; } catch (e) { continue; } for (const x of r) { if (x.type === 5) { if (!window.__pasSnapFont) font += x.cssText + '\n'; } else css += x.cssText + '\n'; } }
   window.__pasSnapFont = font;
   // 2) 페이지 복사 + 바깥 틀(선택자가 맞도록 껍데기만)
   const copy = sheet.cloneNode(true);
@@ -14,6 +14,7 @@ return (async () => {
   let miss = 0;
   await Promise.all(a.map(async (im, i) => {
     try {
+      if (im.dataset.iq) { im.src = im.dataset.iq; delete im.dataset.iq; }
       if (!im.complete || !im.naturalWidth) { im.loading = 'eager'; await im.decode(); }
       const nw = im.naturalWidth, nh = im.naturalHeight, f = Math.min(1, Math.max(im.offsetWidth || parseFloat(im.style.width) * px || W, 8) * k * 1.25 / nw);
       const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(nw * f)); cv.height = Math.max(1, Math.round(nh * f));

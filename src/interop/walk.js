@@ -130,7 +130,7 @@
           const D = nd.data; for (let i = 0; i < D.length;) { const st = i; i += D.codePointAt(i) > 0xffff ? 2 : 1; q.setStart(nd, st); q.setEnd(nd, i); const b0 = q.getClientRects()[0]; if (!b0 || !b0.width) continue; const b = rel(b0), m = b[1] + b[3] / 2; let ch = D.slice(st, i); if (/\s/.test(ch)) ch = ' '; if (a.up) ch = ch.toUpperCase();
             let l = ln.find(l => Math.abs(l.y - m) < big * S * 0.55); if (!l) { l = { x: b[0], y: m, e: b[0], r: [] }; ln.push(l); } l.x = Math.min(l.x, b[0]); l.e = Math.max(l.e, b[0] + b[2]); const z = l.r[l.r.length - 1]; if (z && z.nd === nd) z.t += ch; else l.r.push({ ...a, t: ch, nd, x: n2(b[0]) }); } }
         for (const l of ln) { l.x = n2(l.x); l.w = n2(l.e - l.x); l.y = n2(l.y); delete l.e; for (const r of l.r) delete r.nd; } }
-      push({ ...(ln ? { ln } : {}), t: 't', x, y: top, w, h: H, lh: n2(lhs[0]), ...(bl ? { bl } : {}), al, n: tops.length, tx: [n2(u[0]), n2(u[2])], ps, ...(li ? { li: 1 } : {}) }, cx);
+      push({ ...(ln ? { ln } : {}), t: 't', x, y: top, w, h: H, lh: n2(lhs[0]), ...(bl ? { bl } : {}), al, n: tops.length, tx: [n2(u[0]), n2(u[2])], ps, ...(li ? { li: 1 } : {}), ...(cx.clip && (u[0] < cx.clip[0] - 2 || u[1] < cx.clip[1] - 2 || u[0] + u[2] > cx.clip[0] + cx.clip[2] + 2 || u[1] + u[3] > cx.clip[1] + cx.clip[3] + 2) ? { hid: 1 } : {}) }, cx);
     };
     const pathOf = e => {
       const g = n => { const v = e[n]; return v && v.baseVal ? v.baseVal.value : 0; };
@@ -199,7 +199,10 @@
       let W = b[2], H = b[3]; const f = cs.objectFit, a = Math.min(W / nw, H / nh), c = Math.max(W / nw, H / nh);
       if (f === 'contain' || (f === 'scale-down' && a < 1)) { W = nw * a; H = nh * a; } else if (f === 'cover') { W = nw * c; H = nh * c; } else if (f === 'none' || f === 'scale-down') { W = nw; H = nh; }
       const op = cs.objectPosition.split(' ').map((v, i) => { const s = i ? b[3] - H : b[2] - W; return v.endsWith('%') ? s * parseFloat(v) / 100 : px(v); });
-      const cl = cut(b, cx.clip); if (cl[2] <= 0.2 || cl[3] <= 0.2) return;
+      const cl = cut(b, cx.clip); if (cl[2] <= 0.2 || cl[3] <= 0.2) {
+        // 용지 밖으로 나간 그림은 담지 않고 수만 알림 (칸에 가려진 것은 세지 않음)
+        const q = cx.clip, sw = sheet.offsetWidth, sh = sheet.offsetHeight; if (q && (q[2] <= 0 || q[3] <= 0 || (q[2] >= sw && q[3] >= sh)) && (b[0] > sw + 2 || b[1] > sh + 2 || b[0] + b[2] < -2 || b[1] + b[3] < -2)) push({ t: 'i', n: -1, x: b[0], y: b[1], w: b[2], h: b[3], clip: b.map(n2) }, cx);
+        return; }
       const src = e.tagName === 'CANVAS' ? e.toDataURL('image/png') : e.currentSrc || e.src, o = { t: 'i', n: imgNo(src), x: b[0] + op[0], y: b[1] + (op[1] ?? op[0]), w: W, h: H, clip: cl.map(n2) }; if (e.alt) o.alt = e.alt;
       push(o, cx);
     };

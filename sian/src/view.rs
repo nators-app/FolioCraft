@@ -105,7 +105,11 @@ pub fn home() {
 
 // ───────────────────────── 화면 설정 (밝기 · 휠) ─────────────────────────
 pub fn get(key: &str, d: &str) -> String { win().local_storage().ok().flatten().and_then(|l| l.get_item(key).ok().flatten()).unwrap_or(d.into()) }
-pub fn put(key: &str, v: &str) { if let Ok(Some(l)) = win().local_storage() { let _ = l.set_item(key, v); } }
+/// 이 브라우저에 적고, 이 PC의 화면 설정에도 곧 적게 함 (src/uiset.rs. 1.5초마다 보는 것을 기다리다 꺼지면 앞의 것이 되살아남)
+pub fn put(key: &str, v: &str) {
+    if let Ok(Some(l)) = win().local_storage() { let _ = l.set_item(key, v); }
+    if let Ok(f) = Reflect::get(&win(), &"__pasUiNow".into()) { if let Ok(f) = f.dyn_into::<js_sys::Function>() { let _ = f.call0(&JsValue::NULL); } }
+}
 pub fn theme() -> String { get("pas-theme", "light") }
 pub fn wheel() -> String { get("pas-wheel", "scroll") }
 // v2.6.19 표시줄 크기: 작게 · 중간 · 크게 (작가 12-25 「3가지 형태로 고정하고 마우스 휠이 아닌 아이콘 클릭형으로」)

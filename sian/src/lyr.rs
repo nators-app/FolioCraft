@@ -158,7 +158,7 @@ fn draw(a: &App) {
         let top = body.scroll_top();
         body.set_inner_html(&h);
         body.set_scroll_top(if moved { 0 } else { top });
-        for im in qa_in(&body, "img[data-lyi]") { if let Some(i) = a.imgs.get(&data(&im, "lyi")) { for (k, v) in [("loading", "lazy"), ("decoding", "async"), ("draggable", "false"), ("src", i.url.as_str())] { im.set_attribute(k, v).ok(); } } }
+        for im in qa_in(&body, "img[data-lyi]") { if let Some(i) = a.imgs.get(&data(&im, "lyi")) { for (k, v) in [("loading", "lazy"), ("decoding", "async"), ("draggable", "false")] { im.set_attribute(k, v).ok(); } imgq::put(&im, &i.url); } }
         SIG.with(|s| *s.borrow_mut() = h);
     }
     // 고른 줄 표시 — 화면에서 고른 것이 창 밖에 있으면 보이는 데까지만 굴림

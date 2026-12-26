@@ -343,6 +343,7 @@ pub fn act(act: &str) {
         "group" => grp::group(),
         "ungroup" => grp::ungroup(),
         "reg" => grp::register(),
+        "cpoff" => super::comp::unlink(), "cphere" => super::comp::from_here(), "cpnow" => super::comp::catch_up(),
         "gridin" => super::v269::click("snap"),
         "gridout" => super::v269::click("free"),
         "paste" => paste_menu(None),
@@ -610,6 +611,7 @@ pub fn key(e: &KeyboardEvent) -> bool {
                 a.commit(); kan::draw_prop(a);
                 return;
             }
+            if hub::barred(a, &kk, false) { return; }
             let mut g = a.s.geo[&kk];
             let (dx, dy) = match k.as_str() { "ArrowLeft" => (-1, 0), "ArrowRight" => (1, 0), "ArrowUp" => (0, -1), _ => (0, 1) };
             if e.shift_key() { g[1] = dragx::bound(g[1] + dx, 1, a.g.cols - g[0]); g[3] = dragx::bound(g[3] + dy, 1, a.g.rows - g[2]); }

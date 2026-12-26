@@ -13,7 +13,7 @@ thread_local! {
     static QUIET: Cell<bool> = Cell::new(false);
 }
 
-pub fn init(a: &App) { LAST.with(|l| *l.borrow_mut() = Some(a.s.clone())); }
+pub fn init(a: &App) { log::see(a); LAST.with(|l| *l.borrow_mut() = Some(a.s.clone())); }
 pub fn quiet(b: bool) { QUIET.with(|q| q.set(b)); }
 fn is_quiet() -> bool { QUIET.with(|q| q.get()) }
 pub fn redo_push(s: String) { REDO.with(|r| { let mut r = r.borrow_mut(); r.push(s); if r.len() > 200 { r.remove(0); info::on_redo_trim(); libback::on_redo_trim(); } }); }
@@ -36,6 +36,7 @@ pub fn redo() {
         let cur = serde_json::to_string(&a.s).unwrap_or_default();
         let set = info::on_redo(&t, redo_len(), a.undo.len(), &cur);
         let gone = libback::redo(a, &t, redo_len(), a.undo.len(), &cur);
+        super::comp::on_redo(a, &t, a.undo.len());
         a.undo.push(cur);
         let old = std::mem::replace(&mut a.s, s);
         super::restore_view(a, &old, set);
@@ -215,10 +216,12 @@ pub fn on_save(a: &mut App) -> Option<HashSet<String>> {
     }
     let some = known.is_some();
     let ch = known.unwrap_or_else(|| super::changed_cells(&prev, &a.s));
-    let cmds = diff(&prev, &a.s, &ch);
+    let mut cmds = diff(&prev, &a.s, &ch);
+    if log::actor() == "화면" { trace::attach(a, &prev, &mut cmds); }
+    log::follow(a);
     if !cmds.is_empty() {
         // 하나의 기록(log.rs)에 — AI 제안을 받는 중이면 그쪽이 이미 남겼으므로 건너뜀
-        if log::actor() == "화면" { log::push_many("화면", cmds); }
+        if log::actor() == "화면" { let tags: Vec<String> = cmds.iter().map(|c| log::tag_of(a, Some(&prev), c)).collect(); log::push_tagged("화면", cmds, &tags); }
         if !is_quiet() { REDO.with(|r| r.borrow_mut().clear()); }
     }
     let whole = !some && super::beyond_cells(&prev, &a.s);

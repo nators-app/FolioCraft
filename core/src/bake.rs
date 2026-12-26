@@ -5,7 +5,11 @@ use crate::util::*;
 use serde_json::{json, Map, Value};
 
 /// aspect: 그림 지정(spec) → 잘라 낸 그림의 가로/세로 비 (모르면 None — 그때는 보이는 범위를 무시함)
-pub fn bake(doc: &PasDoc, aspect: &dyn Fn(&Value) -> Option<f64>) -> (Value, Vec<String>) {
+pub fn bake(doc: &PasDoc, aspect: &dyn Fn(&Value) -> Option<f64>) -> (Value, Vec<String>) { run(doc, Some(aspect)) }
+/// 굳히되 그림의 보이는 범위는 자르기로 바꾸지 않고 칸에 「보기」로 붙임 (그림 지정은 원본 그대로).
+/// 화면을 다시 펼칠 때 씀: 자르기 · 맞춤 · 위치만으로는 줄인 그림의 크기를 적을 수 없음 (v2.6.30)
+pub fn bake_open(doc: &PasDoc) -> Value { run(doc, None).0 }
+fn run(doc: &PasDoc, aspect: Option<&dyn Fn(&Value) -> Option<f64>>) -> (Value, Vec<String>) {
     let ed = doc.ed();
     let mut out = doc.plan().clone();
     let orig = fresh_edit(doc.plan());
@@ -22,6 +26,7 @@ pub fn bake(doc: &PasDoc, aspect: &dyn Fn(&Value) -> Option<f64>) -> (Value, Vec
         let mut sp = doc.img_spec(&src)?;
         let o = sp.as_object_mut()?;
         let v = match ed["view"].get(k) { Some(v) if sv(&v["src"]) == src => v.clone(), _ => { if src != k { o.shift_remove("위치"); } return Some(sp); } };
+        let Some(aspect) = aspect else { if src != k { o.shift_remove("위치"); } return Some(sp) };
         crate::util::turn_spec(o, v["r"].as_i64().unwrap_or(0)); // v2.6.16 칸 안 그림 돌림
         let Some(ar) = aspect(&sp).filter(|a| *a > 0.0) else { return Some(sp) };
         let o = sp.as_object_mut()?;
@@ -82,6 +87,10 @@ pub fn bake(doc: &PasDoc, aspect: &dyn Fn(&Value) -> Option<f64>) -> (Value, Vec
             None => { o.shift_remove("자료"); }
         }
     };
+    let look = |k: &str| -> Option<Value> {
+        let v = ed["view"].get(k).filter(|v| aspect.is_none() && v["src"].is_string() && v["src"].as_str() == doc.img_of(k).as_deref())?;
+        Some(json!({"z": v["z"], "ox": v["ox"], "oy": v["oy"], "r": v["r"].as_i64().unwrap_or(0).rem_euclid(4)}))
+    };
     // v2.6.14 검수 도장: 굳힌 뒤의 칸 번호로 바꿔 배치표에 함께 담음 (문서를 다시 열어도 남게)
     let stamps: Vec<Value> = ed["도장"].as_array().cloned().unwrap_or_default().into_iter().map(|mut s| {
         let k = sv(&s["칸"]);
@@ -104,6 +113,7 @@ pub fn bake(doc: &PasDoc, aspect: &dyn Fn(&Value) -> Option<f64>) -> (Value, Vec
             if let Some(l) = ed["lab"].get(&k) { o.insert("label".into(), json!(sv(l))); }
             if ed["txt"].get(&k).is_some() || ed["rt"].get(&k).is_some() { o.insert("text".into(), json!(doc.text(&k))); }
             put_sty_dat(&k, o);
+            if let Some(v) = look(&k) { o.insert("보기".into(), v); }
             nb.push(b);
         }
         if let Some(adds) = ed["add"].as_object() {
@@ -125,6 +135,7 @@ pub fn bake(doc: &PasDoc, aspect: &dyn Fn(&Value) -> Option<f64>) -> (Value, Vec
                     None => if !o.contains_key("text") { o.insert("준비".into(), json!(format!("새 칸 — {}", if ["img", "dwg"].contains(&sv(&a["kind"]).as_str()) { "그림을 넣어 주세요" } else { "글을 채워 주세요" }))); }
                 }
                 o.insert("새칸".into(), json!(true));
+                if let Some(v) = look(k) { o.insert("보기".into(), v); }
                 nb.push(b);
             }
         }

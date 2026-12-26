@@ -32,6 +32,7 @@ fn stale(sh: &Element) { for t in ["data-lz", "data-tx"] { sh.remove_attribute(t
 fn open_up(l: &[Element], on: bool) { for s in l { if on { s.set_attribute("data-fl", "1").ok(); } else { s.remove_attribute("data-fl").ok(); } } }
 fn p_of(sh: &Element) -> usize { data(sh, "p").parse().unwrap_or(usize::MAX) }
 pub fn keep_all() { ALL.with(|x| x.set(true)); }
+pub fn is_all() -> bool { ALL.with(|x| x.get()) }
 pub fn filling() -> bool { FILL.with(|f| f.get()) }
 /// 이번 그리기에 드는 페이지인가
 pub fn pass(p: usize) -> bool { PASS.with(|x| x.borrow().as_ref().map(|s| s.contains(&p)).unwrap_or(true)) }
@@ -115,9 +116,9 @@ pub fn one(a: &App, p: usize) {
     if let Some(s) = sheet_of(p).filter(|s| !s.has_attribute("data-lz")) { fill(a, &[s]); }
 }
 /// 이 시트들을 모두 채움 (내보내기)
-pub fn some(l: &[Element]) { with(|a| fill(a, &l.iter().filter(|s| !s.has_attribute("data-lz")).cloned().collect::<Vec<_>>())); }
+pub fn some(l: &[Element]) { with(|a| fill(a, &l.iter().filter(|s| !s.has_attribute("data-lz")).cloned().collect::<Vec<_>>())); imgq::flush(l); }
 /// 모든 페이지를 채움 (인쇄 · 검사)
-pub fn all(a: &App) { if !filling() { fill(a, &qa("#pages .sheet[data-p]:not([data-lz])")); } }
+pub fn all(a: &App) { if !filling() { fill(a, &qa("#pages .sheet[data-p]:not([data-lz])")); imgq::flush(&sheets()); } }
 
 thread_local! { static WROTE: RefCell<(HashSet<String>, BTreeMap<String, Value>)> = RefCell::new((HashSet::new(), BTreeMap::new())); }
 /// 먼 페이지도 고친 글 · 이름은 바로 맞춤 (그림 · 표 · 도형은 가까이 왔을 때) — 고친 칸만이라 가벼움
@@ -178,7 +179,7 @@ pub fn wire() {
             let t = e.target();
             if e.is_intersecting() { t.set_attribute("data-io", "1").ok(); n += 1; } else { t.remove_attribute("data-io").ok(); }
         }
-        if n > 0 { with(|a| touch(a)); }
+        if n > 0 { with(|a| touch(a)); imgq::kick(); }
     });
     let o = web_sys::IntersectionObserverInit::new();
     o.set_root(view::board().as_ref());

@@ -44,6 +44,13 @@ async fn fetch(ask: bool) -> Option<Vec<(String, Value)>> {
     SEEN.with(|s| *s.borrow_mut() = keep);
     Some(out)
 }
+/// 이 문서에 낸 제안 가운데 받기를 기다리는 것 (AI가 어느 도장까지 했나 셀 때)
+pub async fn waiting() -> Vec<Value> {
+    let l = fetch(false).await.unwrap_or_default();
+    let Some(d) = with(|a| take::doc_now(a, &[])) else { return vec![] };
+    let me = save::cur_doc_name();
+    l.into_iter().map(|x| x.1).filter(|v| !pas_core::find::other_doc(&d, &me, v)).collect()
+}
 /// 이 브라우저 안에 제안 한 장을 둠 (문서 폴더가 없어도 받을 수 있게)
 pub async fn keep(id: &str, prop: &Value) -> Result<(), String> {
     let t = serde_json::to_string_pretty(prop).unwrap_or_default();
@@ -101,6 +108,7 @@ async fn draw() {
             let head = match p { Some(p) => say::page_head(*p), None if cmds.iter().any(|c| sv(&c["명령"]) == pas_core::pgcmd::NAME) => words::PG_PROP.into(), None => "문서 전체 (통합정보 · 묶음 · 도장)".into() };
             body += &format!(r#"<div class="prpg"><b data-p="{}">{}</b><ul>{}</ul></div>"#, p.map(|x| x.to_string()).unwrap_or_default(), esc(&head), ds.iter().map(|d| format!("<li>{}</li>", esc(d))).collect::<String>());
         }
+        let far = if matches!(state, State::Other(_)) { String::new() } else { cmds.iter().filter_map(say::far).map(|t| format!(r#"<p class="prwarn far">{}. {}</p>"#, esc(&t), words::PROP_FAR)).collect() };
         let mut pics = String::new();
         let mut list_p = v["전후그림"].as_array().cloned().unwrap_or_default();
         for x in v["전후"].as_array().into_iter().flatten() { // AI 연결이 만드는 이름
@@ -118,8 +126,8 @@ async fn draw() {
             State::Other(d) => format!(r#"<p class="prwarn bad">「{}」 문서의 제안이라 이 문서에서는 받을 수 없습니다. 그 문서를 열면 받을 수 있습니다.</p>"#, esc(d)),
         };
         let tried = TRIED.with(|t| t.borrow().get(name).cloned()).filter(|_| !matches!(state, State::Bad(_) | State::Other(_))).map(|e| format!(r#"<p class="prwarn bad">받지 못했습니다 (문서는 그대로) — {}</p>"#, esc(&e))).unwrap_or_default();
-        let one = format!(r#"<div class="prop" data-i="{i}"><div class="prh"><b>{desc}</b><small title="{file}">{who} · {when} · 바꿀 것 {n}개</small></div>{note}{tried}{pics}{body}<div class="prb">{ok}<button class="prNo" data-i="{i}">버리기</button></div></div>"#,
-            i = i, desc = esc(&{ let d = sv(&v["설명"]); if d.is_empty() { "(설명 없음)".into() } else { d } }), who = esc(&who_of(v)), when = esc(&say::when(&sv(&v["만든때"]))), n = cmds.len(), file = esc(name), note = note, tried = tried,
+        let one = format!(r#"<div class="prop" data-i="{i}"><div class="prh"><b>{desc}</b><small title="{file}">{who} · {when} · 바꿀 것 {n}개</small></div>{note}{tried}{far}{pics}{body}<div class="prb">{ok}<button class="prNo" data-i="{i}">버리기</button></div></div>"#,
+            i = i, desc = esc(&{ let d = sv(&v["설명"]); if d.is_empty() { "(설명 없음)".into() } else { d } }), who = esc(&who_of(v)), when = esc(&say::when(&sv(&v["만든때"]))), n = cmds.len(), file = esc(name), note = note, tried = tried, far = far,
             pics = if pics.is_empty() { String::new() } else { format!(r#"<div class="prpics">{}</div>"#, pics) }, body = body,
             ok = if state.ok() && !cmds.is_empty() { format!(r#"<button class="prOk" data-i="{}">받기</button>"#, i) } else { String::new() });
         if matches!(state, State::Other(_)) { others += &one; } else { h += &one; }

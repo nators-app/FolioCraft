@@ -204,6 +204,14 @@ pub fn apply(doc: &mut PasDoc, c: &Value, who: &str, when: &str) -> Result<Appli
     let (result, mut said) = run(&mut work, c, &new_key)?;
     if matches!(n.as_str(), "묶음.빼기" | "묶음.되살리기" | "묶음.삭제" | "묶음.순서") { let m = crate::toc::said(&crate::toc::fix_now(&mut work)); if !m.is_empty() { said = format!("{} · {}", said, m); } }
     crate::rules::after(&mut work, c)?;
+    // v2.6.29 기록은 칸의 이름표를 따라감 (페이지를 옮기거나 이름표를 고쳐도)
+    let was = doc.tag(&sv(&c["칸"]));
+    if doc.v["편집"]["tag"] != work.v["편집"]["tag"] {
+        let map = |d: &PasDoc| -> std::collections::BTreeMap<String, String> { d.ed()["tag"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), sv(v))).collect() };
+        let rename = n == "칸.이름표" || (n == "되돌리기" && places.iter().all(|p| p.len() == 3 && p[1] == "tag"));
+        let (a, b) = (map(doc), map(&work));
+        if let Some(l) = work.v["기록"].as_array_mut() { crate::trace::follow(l, &a, &b, rename); }
+    }
     // 바뀐 것이 있는 곳만 되돌리기에 담음
     let mut back = vec![];
     for (p, old) in before {
@@ -214,10 +222,11 @@ pub fn apply(doc: &mut PasDoc, c: &Value, who: &str, when: &str) -> Result<Appli
     let inverse = json!({"명령": "되돌리기", "곳": back});
     // 기록
     let mut rec = c.clone();
+    let tag = Some(doc.tag(if new_key.is_empty() { c["칸"].as_str().unwrap_or("") } else { &new_key })).filter(|t| !t.is_empty()).unwrap_or(was);
     if !new_key.is_empty() { rec["새칸"] = json!(new_key); }
     if let Some(a) = doc.v["기록"].as_array_mut() {
-        a.push(json!({"때": when, "누가": who, "명령": rec}));
-        if a.len() > LOG_MAX { let cut = a.len() - LOG_MAX; a.drain(..cut); }
+        a.push(crate::trace::mark(json!({"때": when, "누가": who, "명령": rec}), &tag));
+        if a.len() > LOG_MAX { crate::trace::trim(a, LOG_MAX); }
     }
     doc.v["고친때"] = json!(when);
     Ok(Applied { inverse, result, said })
@@ -433,6 +442,11 @@ fn run(doc: &mut PasDoc, c: &Value, new_key: &str) -> Result<(Value, String), St
         "칸.보기" => {
             need_kan(doc, &k)?;
             let src = doc.img_of(&k).ok_or(format!("칸 {}에 그림이 없습니다", k))?;
+            // z · ox · oy가 모두 비면 보이는 범위를 지워 처음 상태로 (원본의 「위치」 · 「맞춤」대로, v2.6.30). 화면의 되돌리기도 이렇게 적음
+            if ["z", "ox", "oy", "돌림"].iter().all(|f| c[*f].is_null() || (*f == "돌림" && c[*f] == 0)) {
+                if let Some(o) = doc.v["편집"]["view"].as_object_mut() { o.shift_remove(&k); }
+                return Ok((json!(null), format!("칸 {} 보이는 범위를 처음대로", k)));
+            }
             let z = c["z"].as_f64().unwrap_or(1.0);
             if !(0.05..=50.0).contains(&z) { return Err("확대(z)는 0.05~50".into()); }
             // 「돌림」(시계 방향 0 · 90 · 180 · 270)을 적지 않으면 지금 돌림을 그대로 둠 (v2.6.16)
@@ -954,7 +968,7 @@ pub fn schema() -> Value {
         c("칸.글", json!({"칸": "칸 이름", "글": "맨글 (줄바꿈 \\n, 인적사항은 {이름} 같은 자리표)"}), "칸 글을 바꿈 (서식 있는 글은 지워짐)"),
         c("칸.서식글", json!({"칸": "칸 이름", "조각": [{"t": "글", "b": "굵게", "i": "기울임", "u": "밑줄", "c": "#색", "f": "글꼴", "pt": "크기"}]}), "부분마다 꾸민 글"),
         c("칸.그림", json!({"칸": "칸 이름", "그림": "그림이 든 칸 이름(그 그림을 씀) | {\"파일\":\"자료소스 기준 경로\",\"쪽\":1,\"자르기\":[x0,y0,x1,y1],\"맞춤\":\"cover|contain\",\"추가\":true면 문서 옆 그림} | null(뺌)"}), "칸 그림을 바꿈"),
-        c("칸.보기", json!({"칸": "칸 이름", "z": "확대 (1 = 꽉 참)", "ox": "가로 가운데 0~1", "oy": "세로 가운데 0~1", "돌림?": "그림 회전 0 · 90 · 180 · 270 (오른쪽으로, 안 적으면 지금 그대로)"}), "그림의 보이는 범위 · 회전"),
+        c("칸.보기", json!({"칸": "칸 이름", "z": "확대 (1 = 꽉 참, 1보다 작으면 줄임)", "ox": "가로 가운데 0~1", "oy": "세로 가운데 0~1 (z · ox · oy가 모두 null이면 처음 자리로)", "돌림?": "그림 회전 0 · 90 · 180 · 270 (오른쪽으로, 안 적으면 지금 그대로)"}), "그림의 보이는 범위 · 회전"),
         c("칸.자료", json!({"칸": "칸 이름", "자료": {"종류": "경력|면적표|개요|타임라인|복합…", "표": [["머리1", "머리2"], ["값", "값"]]}}), "자료 칸 내용을 통째로 (null = 뺌)"),
         c("칸.프리셋", json!({"칸?": "이미 있는 칸 이름 (안을 프리셋으로 나눔)", "쪽?": "새 칸을 만들 쪽 (칸 대신)", "자리?": "새 칸 자리 [열, 열수, 줄, 줄수]", "id?": "프리셋 id (pas가 칸프리셋 폴더에서 정의를 찾아 채움, 목록은 pas 프리셋 목록 · MCP list_presets)", "정의?": "프리셋 파일 내용 통째 (id 대신)", "값?": {"열": 3, "강조색": "#C8102E", "…": "프리셋마다 다름 — 범위 밖은 최소/최대로 맞춤"}}),
             "칸 안을 참고 레이아웃 프리셋으로 나눔. 값만 주면 그 칸 프리셋을 다시 나눔(그림 · 손본 글은 그대로)"),

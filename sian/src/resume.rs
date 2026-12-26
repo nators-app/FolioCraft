@@ -53,19 +53,22 @@ pub async fn run() {
     let doc_t = Reflect::get(&r, &"docT".into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
     let Some((slot, t)) = newest().await else { go_pos(); keep::tell(0.0); return };
     let skip = ls().and_then(|s| s.get_item(SKIP).ok().flatten()).and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
-    if take && t > skip && now_ms() - t < 600_000.0 {
-        if restore(slot).await { toast(w::RESUME_DONE); }
+    let newer = after(t, skip, now_ms());
+    if take && newer && (now_ms() - t).abs() < 600_000.0 {
+        if restore(slot, t).await { toast(w::RESUME_DONE); }
         go_pos();
         return;
     }
-    let ask = t > doc_t + 2000.0 && t > skip;
+    let ask = t > doc_t + 2000.0 && newer;
     if !keep::tell(if ask { t } else { 0.0 }) && ask { offer(slot, t); }
 }
 async fn newest() -> Option<(f64, f64)> {
     let r = call("autoList", &[]).await.ok()?;
     let g = |x: &JsValue, k: &str| Reflect::get(x, &k.into()).ok().and_then(|v| v.as_f64());
-    Array::from(&Reflect::get(&r, &"items".into()).ok()?).iter().filter_map(|x| Some((g(&x, "slot")?, g(&x, "t")?))).max_by(|a, b| a.1.total_cmp(&b.1))
+    Array::from(&Reflect::get(&r, &"items".into()).ok()?).iter().filter_map(|x| Some((g(&x, "o")?, g(&x, "slot")?, g(&x, "t")?))).max_by(|a, b| a.0.total_cmp(&b.0)).map(|x| (x.1, x.2)) // o = 쓴 차례 (시계가 앞서 있던 때의 것이 늘 새것으로 보이지 않게)
 }
+/// 이 자동 저장이 「다시 묻지 않음」으로 둔 때보다 뒤의 것인가. 시계가 앞서 있던 때의 것에 답했으면 그것만 다시 묻지 않음 (그 뒤의 진짜 작업까지 묻지 않게 되던 것)
+fn after(t: f64, skip: f64, now: f64) -> bool { if skip > now + 60_000.0 { t != skip } else { t > skip } }
 /// 지금까지의 자동 저장은 다시 묻지 않음
 pub fn skip_now() { if let Some(s) = ls() { let _ = s.set_item(SKIP, &now_ms().to_string()); } }
 /// 아직 파일로 저장한 것은 아님
@@ -81,8 +84,9 @@ pub async fn open_auto(slot: f64, text: String) {
     } else { opens::gate(w::AUTO_ASK, move || spawn_local(async move { if restore_text(text).await { toast(w::RESUME_DONE2); } })); }
 }
 /// 자동 저장 → 화면. 같은 바탕이면 손본 그대로, 다르면 문서로 저장해 그 문서를 엶
-async fn restore(slot: f64) -> bool {
-    let Some(text) = call("autoGet", &[JsValue::from_f64(slot)]).await.ok().and_then(|v| v.as_string()) else { return false };
+async fn restore(slot: f64, t: f64) -> bool {
+    let Some(text) = call("autoGet", &[JsValue::from_f64(slot), JsValue::from_f64(t)]).await.ok().and_then(|v| v.as_string()) else { return false };
+    if text.is_empty() { toast(w::AUTO_MOVED); return false; }
     restore_text(text).await
 }
 async fn restore_text(text: String) -> bool {
@@ -102,7 +106,10 @@ async fn restore_text(text: String) -> bool {
     let how = save::save_new(&arr, &of, &mut name).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
     if how.is_empty() || how == "download" || how == "blocked" { toast(w::RESUME_FAIL); return false; }
     Reflect::set(&win(), &"__pasLeave".into(), &true.into()).ok();
-    pg::open_base(name, None).await;
+    // 저장한 적이 없는 새 그림은 그 그림을 넣은 브라우저에만 있음: 빈칸으로 열리는 까닭을 알림
+    let have: Vec<String> = call("listFiles", &["그림".into(), "".into()]).await.ok().filter(|l| Array::is_array(l)).map(|l| Array::from(&l).iter().filter_map(|x| Reflect::get(&x, &"name".into()).ok().and_then(|v| v.as_string())).collect()).unwrap_or_default();
+    let miss = v["그림"].as_object().map(|o| o.keys().filter(|k| { let f = k.rsplit('/').next().unwrap_or(k); !f.is_empty() && !have.iter().any(|h| h == f) }).count()).unwrap_or(0);
+    pg::open_base_say(name, None, &if miss > 0 { w::open_pic_miss(miss) } else { String::new() }).await;
     false
 }
 fn offer(slot: f64, t: f64) {
@@ -114,7 +121,16 @@ fn offer(slot: f64, t: f64) {
     listen::<MouseEvent>(&b.clone(), "click", None, move |e| {
         let Some(x) = closest(&e.target(), "[data-r]") else { return };
         b.remove();
-        if data(&x, "r") == "1" { spawn_local(async move { if restore(slot).await { toast(w::RESUME_DONE2); } }); }
+        if data(&x, "r") == "1" { spawn_local(async move { if restore(slot, t).await { toast(w::RESUME_DONE2); } }); }
         else if let Some(s) = ls() { let _ = s.set_item(SKIP, &t.to_string()); }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test] fn answer_to_a_future_one_does_not_hide_later_work() {
+        let now = 1_000_000_000.0;
+        assert!(super::after(now - 5.0, now - 900.0, now) && !super::after(now - 900.0, now - 900.0, now) && !super::after(now - 950.0, now - 900.0, now));
+        assert!(!super::after(now + 9e7, now + 9e7, now) && super::after(now - 5.0, now + 9e7, now));
+    }
 }

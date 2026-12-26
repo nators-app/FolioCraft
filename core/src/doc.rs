@@ -21,13 +21,14 @@ pub const CAP_KEYS: [&str; 15] = ["cap", "cpc", "cpos", "cns", "cbg", "cal", "cf
 /// v2.6.8: sub = 부제 띠 {켬, pt, 모양, 색, 글색, 높이}
 /// v2.6.9: ks = 칸 스타일 이름 (통합정보.칸스타일, 스타일을 고치면 그 스타일을 쓰는 칸이 모두 따라 바뀜)
 /// v2.6.16: gp = 그룹 이름 (같은 쪽에서 이름이 같은 칸들이 한 그룹 — Ctrl+G)
+/// v2.6.29: cn = 등록한 칸에서 붙인 칸의 여덟 자리 코드 (comp.rs)
 /// v2.6.13: 칸 제목 꾸밈 — mk 표시 그림(data:image) · mkw 그림 폭 mm · mkg 그림과 글 사이 mm · mkc 막대 색 · lfs 제목 pt · lff 제목 글꼴 · lfw 제목 굵게 · lfc 제목 글색
 pub const TTL_KEYS: [&str; 8] = ["mk", "mkw", "mkg", "mkc", "lfs", "lff", "lfw", "lfc"];
-pub const STY_KEYS: [&str; 11] = ["bg", "fg", "fs", "bd", "bc", "lb", "z", "ts", "sub", "ks", "gp"];
+pub const STY_KEYS: [&str; 12] = ["bg", "fg", "fs", "bd", "bc", "lb", "z", "ts", "sub", "ks", "gp", "cn"];
 /// 배치표 칸에 따로 이름이 있는 꾸밈 열쇠 — 나머지(fit · rad · op · ts · sub · ks …)는 모두 「칸꾸밈」 묶음으로 굳힘 (v2.6.9: 부제 띠가 다시 만들 때 사라지던 것 고침)
 pub const STY_NAMED: [&str; 7] = ["bg", "fg", "bd", "bc", "lb", "fs", "z"];
 /// 칸 스타일에 옮겨 적지 않는 열쇠 (칸마다 다른 앞뒤 순서 · 스타일 이름 자체)
-pub const STY_NOT_STYLE: [&str; 3] = ["z", "ks", "gp"];
+pub const STY_NOT_STYLE: [&str; 4] = ["z", "ks", "gp", "cn"];
 /// 칸 스타일 이름이 있는 꾸밈에 스타일 값을 밑에 깔아 실제 모양을 만듦 (칸 값이 이김)
 pub fn sty_merge(own: &Value, styles: &Value) -> Value {
     let mut st = if own.is_object() { own.clone() } else { json!({}) };
@@ -118,9 +119,12 @@ pub fn blank_with(now: &str, spec: &Value) -> Result<Value, String> {
 pub struct Loaded { pub doc: PasDoc, pub source: Source, pub images: Vec<(String, String)> }
 
 /// 문자열 → PasDoc. when = 지금 시각 꼬리(YYYYMMDD-HHMMSS)
-pub fn load_str(text: &str, when: &str) -> Result<Loaded, String> {
+pub fn load_str(text: &str, when: &str) -> Result<Loaded, String> { load_str_with(text, when, &|_, _| None) }
+/// ratio(문서의 「그림」 지도, 그림 지정) → 비율 (load_value_with)
+pub fn load_str_with(text: &str, when: &str, ratio: &dyn Fn(&Value, &Value) -> Option<f64>) -> Result<Loaded, String> {
     let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("JSON으로 읽지 못했습니다: {}", e))?;
-    load_value(v, when)
+    let gmap = v["그림"].clone();
+    load_value_with(v, when, &|sp| ratio(&gmap, sp))
 }
 
 /// 화면 문서의 도장 → 굳힌 배치표 기준: 남은 배치표 칸(뺀 칸만큼 당겨짐) 다음에 새 칸이 차례로 옴
@@ -145,7 +149,9 @@ fn move_stamps(v: &Value) -> Vec<Value> {
         Some(s)
     }).collect()
 }
-pub fn load_value(mut v: Value, when: &str) -> Result<Loaded, String> {
+pub fn load_value(v: Value, when: &str) -> Result<Loaded, String> { load_value_with(v, when, &|_| None) }
+/// ratio: 그림 지정 → 그림(자르기 · 돌리기까지)의 가로/세로 비. 「원본」을 적지 않던 예전 저장본에서 줄인 그림을 되찾을 때 씀
+pub fn load_value_with(mut v: Value, when: &str, ratio: &dyn Fn(&Value) -> Option<f64>) -> Result<Loaded, String> {
     if !v.is_object() { return Err("문서가 아닙니다 (맨 바깥이 { } 가 아님)".into()); }
     if v.get("PAS문서").is_some() {
         // v2.6.7: 화면이 저장한 문서는 「배치표」가 이미 편집을 굳힌 것이고 「편집」은 바탕 시안 기준이다
@@ -161,7 +167,10 @@ pub fn load_value(mut v: Value, when: &str) -> Result<Loaded, String> {
             // v2.6.14 검수 도장: 편집에 있던 것을 굳힌 배치표의 칸 번호로 옮겨 살림 (예전엔 다시 열면 사라짐)
             let st = move_stamps(&v);
             if let Some(o) = v["배치표"].as_object_mut() { if st.is_empty() { o.shift_remove("도장"); } else { o.insert("도장".into(), Value::Array(st)); } }
+            let old = v["편집"].take();
+            let views = crate::unbake::restore_views(&old, &mut v["배치표"], ratio); // 굳힌 자르기 → 원본 그림 + 보이는 범위
             let mut ed = fresh_edit(&v["배치표"]);
+            ed["view"] = Value::Object(views);
             ed["pan"] = pan;
             v["편집"] = ed;
             let sig = base_sig(&v["배치표"]);
@@ -321,12 +330,15 @@ impl PasDoc {
         let mut used: std::collections::HashSet<String> = self.ed()["tag"].as_object().map(|o| o.values().map(sv).collect()).unwrap_or_default();
         let mut keys = vec![];
         for p in 0..self.page_count() { keys.extend(self.page_keys(p)); }
+        let mut fresh = vec![];
         for k in keys {
             if self.ed()["tag"].get(&k).and_then(|t| t.as_str()).map(|t| !t.is_empty()).unwrap_or(false) { continue; }
             let t = self.new_tag(&self.label(&k), &self.kind(&k), &used);
             used.insert(t.clone());
             self.v["편집"]["tag"][&k] = json!(t);
+            fresh.push((k, t));
         }
+        if let Some(l) = self.v["기록"].as_array_mut() { crate::trace::forget(l, &fresh); } // 지운 칸이 쓰던 이름이면 그 기록은 이 칸 것이 아님
     }
     /// 보이는 이름 → 아직 안 쓴 이름표 (빈 이름은 종류 이름, 겹치면 「이름 2」 「이름 3」…)
     pub fn new_tag(&self, label: &str, kind: &str, used: &std::collections::HashSet<String>) -> String {
@@ -483,6 +495,7 @@ impl PasDoc {
         if let Some(ks) = st["ks"].as_str() { o["칸스타일"] = json!(ks); o["실제꾸밈"] = self.sty_eff(k); }
         if self.mm(k).is_some() { o["mm고정"] = json!(true); }
         if let Some(d) = self.ed()["dat"].get(k).filter(|v| v.is_object()) { o["자료종류"] = d["종류"].clone(); if d["표"].is_array() { o["표크기"] = json!([d["표"].as_array().unwrap().len(), d["표"][0].as_array().map(|a| a.len()).unwrap_or(0)]); } }
+        if let Some(z) = crate::pic::size(self, k) { o["자료종류"] = json!("도형"); o["도형"] = z; }
         if let Some(b) = self.block(k) { for f in ["특수", "준비", "메모"] { if !b[f].is_null() { o[f] = b[f].clone(); } } }
         if self.is_added(k) { o["새칸"] = json!(true); }
         if self.ed()["rt"].get(k).is_some() { o["서식글"] = self.ed()["rt"][k].clone(); }

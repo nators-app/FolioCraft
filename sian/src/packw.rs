@@ -126,12 +126,18 @@ async fn look(live: &dyn Fn() -> bool) -> Result<Value, String> {
     v["그림수"] = json!(v["그림수"].as_u64().unwrap_or(0) + sent.len() as u64);
     Ok(v)
 }
-/// 스마트 오브젝트 (파일 이름, 내용) — svg를 만드는 함수가 합쳐지면 여기에 잇고 SMART_ON을 켬. 등록한 칸의 정보는 「이름.json」으로
-const SMART_ON: bool = false;
-async fn smart_files() -> Vec<(String, String)> { vec![] }
+/// 스마트 오브젝트 (파일 이름, 내용): 도형은 svg 하나씩, 이 문서에 쓴 등록한 칸은 정보를 json 하나씩
+async fn smart_files() -> Vec<(String, String)> {
+    let mut o = smart::package().await;
+    for x in with(|a| comp::used_items(a)).unwrap_or_default() {
+        let (n, c) = (pas_core::doc::safe_name(&sv(&x["name"])), sv(&x["코드"]));
+        o.push((format!("등록한 칸_{}_{}.json", n, c), serde_json::to_string_pretty(&x).unwrap_or_default()));
+    }
+    o
+}
 fn form() {
     let v = SEEN.with(|s| s.borrow().clone());
-    let opts: String = w::OPTS.iter().filter(|o| SMART_ON || o.0 != "smart").map(|(id, n, d, on)| format!(r#"<label class="pko"><input type="checkbox" id="pk_{}"{}><span>{}<small>{}</small></span></label>"#, id, if *on { " checked" } else { "" }, n, d)).collect();
+    let opts: String = w::OPTS.iter().map(|(id, n, d, on)| format!(r#"<label class="pko"><input type="checkbox" id="pk_{}"{}><span>{}<small>{}</small></span></label>"#, id, if *on { " checked" } else { "" }, n, d)).collect();
     let miss = v["빠짐"].as_array().cloned().unwrap_or_default();
     let miss = if miss.is_empty() { String::new() } else { format!(r#"<details class="pkm"><summary class="bad">{}</summary><p>{}</p><div class="pkl">{}</div></details>"#, w::miss(miss.len()), w::MISS_NOTE, lost(&miss)) };
     frame(&format!(r#"<p>{}</p><p><b>{}</b> <span id="pkSum"></span></p>{}{}<div class="pkn"><p id="pkDocW">{}</p><p>{}</p><p id="pkOutW">{}</p></div><div class="pkw1"><b>{}</b><span id="pkDir"></span>{}</div><p id="pkMsg" class="bad" role="status"></p>"#,

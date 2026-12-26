@@ -13,6 +13,16 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 /// 이보다 작은 도형은 그대로 둠 (pool.rs MIN 과 같음)
 const MIN: usize = 1200;
 
+/// 아직 자르지 않은 그림의 주소 끝에 붙는 표: 화면이 이런 그림만 셋씩 부름 (imgq.rs). 이미 잘라 둔 것은 바로 나가므로 붙이지 않음
+pub const SLOW: &str = "?w";
+/// 화면이 불러 지금 만드는 그림의 수
+static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+struct Asked;
+impl Asked { fn new() -> Asked { ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst); Asked } }
+impl Drop for Asked { fn drop(&mut self) { ASKED.fetch_sub(1, std::sync::atomic::Ordering::SeqCst); } }
+/// 뒤에서 미리 만드는 일은 화면이 부른 그림에 자리를 내줌
+pub fn give_way() { while ASKED.load(std::sync::atomic::Ordering::SeqCst) > 0 { std::thread::sleep(std::time::Duration::from_millis(50)); } }
+
 /// 화면에 내줄 그림 파일
 #[derive(Clone)]
 pub struct Pic { pub path: PathBuf, pub w: u32, pub h: u32, pub id: String,
@@ -22,7 +32,7 @@ impl std::fmt::Debug for Pic { fn fmt(&self, f: &mut std::fmt::Formatter) -> std
 impl Pic {
     /// 파일 바이트와 종류 (아직이면 지금 만듦)
     pub fn read(&self) -> io::Result<(&'static str, Vec<u8>)> {
-        self.make()?;
+        { let _w = self.todo.as_ref().filter(|_| !self.path.exists()).map(|_| Asked::new()); self.make()?; }
         let b = std::fs::read(&self.path)?;
         Ok((kind_of(&b), b))
     }
@@ -108,6 +118,14 @@ pub fn screen_sig(light: &str) -> Option<String> {
     }
     let _ = h.write(b"]");
     Some(format!("{:016x}", h.0))
+}
+/// 화면이 이름(@지문)으로 보낸 도형에 알맹이를 도로 넣음 (화면에 열린 문서를 AI가 읽을 때). 모르는 이름은 그대로 둠
+pub fn fill(v: &mut Value) {
+    match v {
+        Value::Object(o) => { if let Some(Value::String(s)) = o.get_mut("svg") { if is_ref(s) { if let Some(x) = svg(s) { *s = x.to_string(); } } } for x in o.values_mut() { fill(x); } }
+        Value::Array(l) => for x in l { fill(x); },
+        _ => {}
+    }
 }
 /// JSON 글 속 `"svg":"@지문"` 자리에 알맹이를 넣어 씀. 모르는 지문이 있으면 그 지문을 돌려줌(쓰기를 멈춤)
 /// html = <script> 안에 넣는 글 (「<」를 \u003c 로)

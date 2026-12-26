@@ -7,6 +7,7 @@ publish = false
 description = "PAS-Project 포트폴리오 — P-001 자료목록화 · P-002 배치조립 · P-004 배치생성 (Rust)"
 
 [dependencies]
+serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 encoding_rs = "0.8"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "tiff"] }

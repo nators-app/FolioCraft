@@ -84,7 +84,7 @@ fn first_text(e: &Element) -> String {
 }
 fn home(e: &Element, cur: &str) -> String {
     let inner = |s: &str| e.matches(s).unwrap_or(false) || e.query_selector(s).ok().flatten().is_some();
-    if has(e, "kp-h") { HEAD } else if has(e, "kpmulti") { w::S_ALN } else if has(e, "laylist") { TAIL }
+    if has(e, "kp-h") || has(e, "cpl") || has(e, "vedb") { HEAD } else if has(e, "kpmulti") { w::S_ALN } else if has(e, "laylist") { TAIL }
     else if has(e, "v9tag") || inner("#kpSaveName") { w::S_TAG } else if has(e, "namer") || has(e, "ksub") || has(e, "kttl") { w::S_TTL }
     else if has(e, "v9mm") { w::S_POS } else if has(e, "shtx") { w::S_SHP } else if has(e, "kpre") || has(e, "kpart") || inner("#kpBld") { w::S_PRT }
     else if inner("#kpDk") { w::S_DAT } else { cur }.to_string()

@@ -27,21 +27,46 @@ pub fn init() {
     LKEY.with(|x| *x.borrow_mut() = k);
     let v = win().local_storage().ok().flatten().and_then(|ls| ls.get_item(&key()).ok().flatten())
         .and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    // 저장한 문서를 바탕으로 다시 연 것이면 그 문서에 적힌 고친 과정을 이어받음 (칸 번호는 새로 매겨졌어도 이름표로 찾음)
+    let v = if v.is_empty() { q("#editlog").and_then(|e| e.text_content()).and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default() } else { v };
     LOG.with(|l| *l.borrow_mut() = v);
+}
+// ───── 어느 칸의 기록인가 (v2.6.29) ─────
+// 칸 번호는 페이지를 옮기거나 다시 열면 바뀌므로, 기록 줄마다 그 칸의 이름표를 함께 적음
+thread_local! { static SEEN: RefCell<BTreeMap<String, String>> = const { RefCell::new(BTreeMap::new()) }; }
+/// 지금 이름표들을 바탕으로 삼음 (문서를 열거나 페이지 차례가 바뀐 때)
+pub fn see(a: &App) { SEEN.with(|s| s.borrow_mut().clone_from(&a.s.tag)); }
+/// 이름표를 고쳤으면 앞의 기록도 새 이름으로
+pub fn follow(a: &App) {
+    SEEN.with(|s| {
+        let mut s = s.borrow_mut();
+        if *s == a.s.tag { return; }
+        LOG.with(|l| pas_core::trace::follow(&mut l.borrow_mut(), &s, &a.s.tag, true));
+        super::comp::renamed(a, &s);
+        s.clone_from(&a.s.tag);
+    });
+}
+/// 새로 붙인 이름표(칸, 이름표): 지운 칸이 쓰던 이름이면 그 기록은 버림
+pub fn forget(fresh: &[(String, String)]) { if !fresh.is_empty() { LOG.with(|l| pas_core::trace::forget(&mut l.borrow_mut(), fresh)); } }
+/// 명령이 고친 칸의 이름표. 이제 없는 칸이면 앞 상태에서
+pub fn tag_of(a: &App, prev: Option<&St>, c: &Value) -> String {
+    let Some(k) = c["칸"].as_str().filter(|k| !k.is_empty()) else { return String::new() };
+    a.s.tag.get(k).or_else(|| prev.and_then(|p| p.tag.get(k))).cloned().unwrap_or_else(|| if a.s.tag.values().any(|t| t == k) { k.into() } else { String::new() })
 }
 /// 화면에서 한 명령을 기록
 pub fn push(cmd: Value) { push_by("화면", cmd); }
 /// 누가(화면 · Claude …)를 정해 기록
 pub fn push_by(who: &str, cmd: Value) { push_many(who, vec![cmd]); }
 /// 여러 명령을 한 번에 (보관은 한 번만 — v2.6.18)
-pub fn push_many(who: &str, cmds: Vec<Value>) {
+pub fn push_many(who: &str, cmds: Vec<Value>) { push_tagged(who, cmds, &[]) }
+/// tags = 명령마다 그 칸의 이름표 (없으면 고친 과정을 읽을 때 안 씀)
+pub fn push_tagged(who: &str, cmds: Vec<Value>, tags: &[String]) {
     if cmds.is_empty() { return; }
     let who = &ai::on_log(who, &cmds);
     LOG.with(|l| {
         let mut l = l.borrow_mut();
-        for cmd in cmds { l.push(json!({"때": stamp(), "누가": who, "명령": cmd})); }
-        let n = l.len();
-        if n > MAX { l.drain(0..n - MAX); }
+        for (i, cmd) in cmds.into_iter().enumerate() { l.push(pas_core::trace::mark(json!({"때": stamp(), "누가": who, "명령": cmd}), tags.get(i).map(|t| t.as_str()).unwrap_or(""))); }
+        pas_core::trace::trim(&mut l, MAX);
     });
     store();
 }
@@ -50,8 +75,7 @@ pub fn all() -> Value { LOG.with(|l| Value::Array(l.borrow().clone())) }
 /// 불러온 문서의 기록으로 바꿈
 pub fn set_all(v: &Value) {
     let mut a = v.as_array().cloned().unwrap_or_default();
-    let n = a.len();
-    if n > MAX { a.drain(0..n - MAX); }
+    pas_core::trace::trim(&mut a, MAX);
     LOG.with(|l| *l.borrow_mut() = a);
     store();
 }

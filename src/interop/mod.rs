@@ -2,6 +2,7 @@
 //! 가운데에 「물건 목록」 하나를 둠: 페이지마다 글 · 그림 · 네모 · 도형 · 표를 px(1/96인치)로 적은 것.
 //!   내보내기 = 그려진 화면 → 물건 목록(walk.js) → 형식마다의 쓰기   /   들여오기 = 형식마다의 읽기 → 물건 목록 → 새 PAS 문서
 //! 형식의 짜임은 공개 규격(ECMA-376 · IDML 규격서 · SVG 1.1)만 보고 새로 짬.
+mod crop;
 pub mod geom;
 pub mod idml;
 pub mod job;
@@ -9,10 +10,12 @@ pub mod pdf;
 mod pdffont;
 mod pdfobj;
 pub mod pptx;
+mod spool;
 pub mod svg;
 pub mod zipx;
 
 use serde_json::{json, Value};
+pub use spool::{Raw, Spool};
 use std::path::Path;
 use std::time::Duration;
 
@@ -21,7 +24,7 @@ pub fn walk() -> &'static str {
     static W: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     W.get_or_init(|| miniz_oxide::inflate::decompress_to_vec(include_bytes!(concat!(env!("OUT_DIR"), "/walk.js.z"))).ok().and_then(|b| String::from_utf8(b).ok()).expect("build.rs가 눌러 담은 글"))
 }
-pub struct Pic { pub ext: &'static str, pub data: Vec<u8>, pub w: u32, pub h: u32 }
+pub struct Pic { pub ext: &'static str, pub data: Raw, pub w: u32, pub h: u32 }
 /// 페이지들 + 그림들
 pub struct Scene { pub title: String, pub pages: Vec<Value>, pub pics: Vec<Option<Pic>> }
 
@@ -34,6 +37,8 @@ pub fn x(s: &str) -> String {
     for c in s.chars() { match c { '&' => o += "&amp;", '<' => o += "&lt;", '>' => o += "&gt;", '"' => o += "&quot;", '\t' | '\n' | '\r' => o.push(c), c if (c as u32) < 32 || c == '\u{fffe}' || c == '\u{ffff}' => {} c => o.push(c) } }
     o
 }
+/// 파일을 쓰지 못한 까닭 (우리가 적은 까닭이면 그대로)
+fn unwritten(e: std::io::Error) -> String { if e.get_ref().is_some() { e.to_string() } else { crate::fsname::why(&e, Path::new("내보낼 파일")) } }
 /// 숫자를 짧게
 pub fn n(v: f64) -> String { pas_core::shapes::num(v) }
 
@@ -66,15 +71,16 @@ fn bare_png(d: &[u8]) -> Option<Vec<u8>> {
     let mut o = d.get(..8)?.to_vec(); let mut i = 8;
     loop { let e = i + 12 + u32::from_be_bytes(d.get(i..i + 4)?.try_into().ok()?) as usize; let b = d.get(i..e)?; let k = &b[4..8]; if !matches!(k, b"tEXt" | b"zTXt" | b"iTXt" | b"eXIf" | b"tIME") { o.extend(b); } if k == b"IEND" { return Some(o); } i = e; }
 }
+impl Pic { pub fn put_away(self, at: &Option<std::sync::Arc<Spool>>) -> Pic { match at { Some(s) => Pic { data: s.keep(self.data), ..self }, None => self } } }
 pub fn pic_bytes(raw: Vec<u8>) -> Option<Pic> {
     use image::ImageFormat as F;
     let k = image::guess_format(&raw).ok()?;
     let r = image::ImageReader::with_format(std::io::Cursor::new(&raw), k);
     let (w, h) = r.into_dimensions().ok()?;
     match k {
-        F::Png => Some(Pic { ext: "png", data: bare_png(&raw).unwrap_or(raw), w, h }),
-        F::Jpeg => Some(Pic { ext: "jpg", data: bare_jpeg(&raw).or_else(|| again(&raw))?, w, h }),
-        _ => { let im = image::load_from_memory_with_format(&raw, k).ok()?; let mut o = std::io::Cursor::new(vec![]); im.write_to(&mut o, F::Png).ok()?; Some(Pic { ext: "png", data: o.into_inner(), w, h }) }
+        F::Png => Some(Pic { ext: "png", data: Raw::Mem(bare_png(&raw).unwrap_or(raw)), w, h }),
+        F::Jpeg => Some(Pic { ext: "jpg", data: Raw::Mem(bare_jpeg(&raw).or_else(|| again(&raw))?), w, h }),
+        _ => { let im = image::load_from_memory_with_format(&raw, k).ok()?; let mut o = std::io::Cursor::new(vec![]); im.write_to(&mut o, F::Png).ok()?; Some(Pic { ext: "png", data: Raw::Mem(o.into_inner()), w, h }) }
     }
 }
 
@@ -102,10 +108,10 @@ pub fn scene_in(c: &mut crate::cdp::Cdp, title: &str, how: &str) -> Result<Scene
         pages.push(v);
     }
     let top = pages.iter().flat_map(|p| arr(&p["items"])).filter_map(|o| o["n"].as_u64().filter(|_| o["t"] == "i")).max().map(|m| m as usize + 1).unwrap_or(0);
-    let mut pics = vec![];
+    let (mut pics, at) = (vec![], Spool::new()); // 그림은 임시 파일에 두고 하나씩 꺼내 씀
     for i in 0..top {
         cdp::step(&format!("그림 담는 중 {}/{}", i + 1, top), i + 1, top)?;
-        pics.push(c.eval_wait(&format!("window.__pasImg({})", i)).ok().and_then(|u| pic(st(&u))));
+        pics.push(c.eval_wait(&format!("window.__pasImg({})", i)).ok().and_then(|u| pic(st(&u))).map(|p| p.put_away(&at)));
     }
     Ok(Scene { title: title.into(), pages, pics })
 }
@@ -132,13 +138,17 @@ pub fn trim(p: &mut Value) {
     *items = o;
     if out > 0 { p["out"] = json!(out); } // 알릴 때 씀
 }
+/// 돌린 상자를 두르는 네모 [왼쪽, 위, 오른쪽, 아래]
+fn around(o: &Value, x: f64, y: f64, w: f64, h: f64) -> [f64; 4] {
+    let (cx, cy, a, _) = geom::turned(o, x, y, w, h); let (s, c) = a.to_radians().sin_cos(); let (p, q) = ((w * c).abs() + (h * s).abs(), (w * s).abs() + (h * c).abs());
+    [cx - p / 2.0, cy - q / 2.0, cx + p / 2.0, cy + q / 2.0]
+}
 /// 용지 밖에 완전히 나간 물건인지 (돌린 것은 돌린 자리로). 파일에 넣지 않음 — 다른 문서와 합칠 때 튀어나오지 않게
 fn gone(o: &Value, w: f64, h: f64) -> bool {
     let b = if o["d"].is_string() { geom::bounds(&geom::path_of(o)) } else {
         if !["x", "y", "w", "h"].iter().all(|k| o[*k].is_number()) { return false; }
         let (mut x, y, mut bw, bh) = (f(&o["x"]), f(&o["y"]), f(&o["w"]), f(&o["h"])); if o["tx"].is_array() { let (a, e) = (f(&o["tx"][0]), x + bw); bw = e.max(a + f(&o["tx"][1])); x = x.min(a); bw -= x; } // 상자보다 넘친 글까지
-        let (cx, cy, a, _) = geom::turned(o, x, y, bw, bh); let (s, c) = a.to_radians().sin_cos(); let (p, q) = ((bw * c).abs() + (bh * s).abs(), (bw * s).abs() + (bh * c).abs());
-        [cx - p / 2.0, cy - q / 2.0, cx + p / 2.0, cy + q / 2.0]
+        around(o, x, y, bw, bh)
     };
     let m = 1.0 + f(&o["s"]["w"]); b[2] < -m || b[3] < -m || b[0] > w + m || b[1] > h + m
 }
@@ -181,10 +191,10 @@ mod t {
     #[test] fn photo_notes_are_removed() {
         use image::ImageDecoder; let im = image::RgbImage::from_fn(40, 24, |x, y| image::Rgb([x as u8 * 5, y as u8 * 9, 80])); let mut j = vec![]; image::codecs::jpeg::JpegEncoder::new_with_quality(&mut j, 90).encode_image(&im).unwrap();
         let mut e = b"Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0GPSHERE".to_vec(); let mut d = j[..2].to_vec(); for k in [0xE1, 0xED, 0xFE] { d.extend([0xFF, k, 0, e.len() as u8 + 2]); d.extend(&e); e = b"GPSHERE".to_vec(); } d.extend(&j[2..]); d.extend(b"GPSHERE");
-        let p = pic_bytes(d.clone()).unwrap(); assert!(!p.data.windows(7).any(|w| w == b"GPSHERE")); assert_eq!(image::load_from_memory(&p.data).unwrap().to_rgb8(), image::load_from_memory(&d).unwrap().to_rgb8());
-        assert_eq!(image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(&p.data[..])).unwrap().orientation().unwrap().to_exif(), 6);
-        assert_eq!(pic_bytes(p.data.clone()).unwrap().data, p.data); assert!(pic_bytes(j[..j.len() - 2].to_vec()).is_some());
-        let mut g = std::io::Cursor::new(vec![]); im.write_to(&mut g, image::ImageFormat::Png).unwrap(); let g = g.into_inner(); let mut t = g[..33].to_vec(); t.extend([0, 0, 0, 7]); t.extend(b"tEXtGPSHERE\0\0\0\0"); t.extend(&g[33..]); assert_eq!(pic_bytes(t).unwrap().data, g);
+        let p = pic_bytes(d.clone()).unwrap(); assert!(!p.data.get().windows(7).any(|w| w == b"GPSHERE")); assert_eq!(image::load_from_memory(&p.data.get()).unwrap().to_rgb8(), image::load_from_memory(&d).unwrap().to_rgb8());
+        assert_eq!(image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(&p.data.get()[..])).unwrap().orientation().unwrap().to_exif(), 6);
+        assert_eq!(pic_bytes(p.data.get().to_vec()).unwrap().data.get(), p.data.get()); assert!(pic_bytes(j[..j.len() - 2].to_vec()).is_some());
+        let mut g = std::io::Cursor::new(vec![]); im.write_to(&mut g, image::ImageFormat::Png).unwrap(); let g = g.into_inner(); let mut t = g[..33].to_vec(); t.extend([0, 0, 0, 7]); t.extend(b"tEXtGPSHERE\0\0\0\0"); t.extend(&g[33..]); assert_eq!(pic_bytes(t).unwrap().data.get(), g);
     }
     #[test] fn outside_items_are_dropped() {
         let far = json!({"a": 20, "cx": 1845, "cy": 325}); let near = json!({"a": 45, "cx": 1020, "cy": 125});

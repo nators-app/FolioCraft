@@ -116,7 +116,7 @@ pub fn end_in(a: &mut App, k: &str, t: &Element) -> bool {
 /// x의 모양을 base 위에 (이름 · 순서 · 묶음은 base 것)
 fn look_of(a: &App, x: &str, base: &Value) -> Value {
     let mut st = style::effective(a, x);
-    for f in ["z", "lb", "gp", "mir"] { match base.get(f) { Some(v) if !v.is_null() => st[f] = v.clone(), _ => { if let Some(o) = st.as_object_mut() { o.remove(f); } } } }
+    for f in ["z", "lb", "gp", "cn", "mir"] { match base.get(f) { Some(v) if !v.is_null() => st[f] = v.clone(), _ => { if let Some(o) = st.as_object_mut() { o.remove(f); } } } }
     st
 }
 pub fn copy_look() {
@@ -135,7 +135,7 @@ pub fn paste_look() {
         for k in &ks {
             let base = a.s.sty.get(k).cloned().unwrap_or(json!({}));
             let mut st = v.clone();
-            for f in ["z", "lb", "gp", "mir"] { if let Some(x) = base.get(f).filter(|x| !x.is_null()) { st[f] = x.clone(); } }
+            for f in ["z", "lb", "gp", "cn", "mir"] { if let Some(x) = base.get(f).filter(|x| !x.is_null()) { st[f] = x.clone(); } }
             // 안쪽 여백은 칸 크기에 딸린 것이라 위 여백만 받는 칸 것을 지킴
             if st["va"] != "가운데" { if let (Some(p), Some(q)) = (st["pdl"].as_array().cloned(), base["pdl"].as_array()) { let mut p = p; p[0] = q[0].clone(); st["pdl"] = Value::Array(p); } }
             a.s.sty.insert(k.clone(), st);

@@ -121,7 +121,9 @@ fn pull_down(e: &PointerEvent) {
     EAT.with(|x| x.set(false));
     if e.button() != 0 { return; }
     let Some((el, d)) = grab(e) else { return };
-    let from = d.map(|d| with(|a| multi::targets(a).into_iter().filter_map(|k| vals::get(a, &k, d.id).map(|v| (k, v))).collect::<Vec<_>>()).unwrap_or_default()).unwrap_or_default();
+    // 모두 잠겼으면 끌기를 시작하지 않고 까닭만 (작가 12-26)
+    if let Some(d) = d { if with(|a| { let ks = multi::targets(a); let no = !ks.is_empty() && ks.iter().all(|k| vals::barred(a, k, d.id)); if no { toast(super::wdock::V_LOCK); } no }).unwrap_or(false) { return; } }
+    let from = d.map(|d| with(|a| multi::targets(a).into_iter().filter(|k| !vals::barred(a, k, d.id)).filter_map(|k| vals::get(a, &k, d.id).map(|v| (k, v))).collect::<Vec<_>>()).unwrap_or_default()).unwrap_or_default();
     let one = if d.is_some() { from.last().map(|f| f.1).unwrap_or(0.0) } else { cur(&el) };
     PULL.with(|p| *p.borrow_mut() = Some(Pull { el, d, x: e.client_x() as f64, at: 0.0, from, was: vec![], one, moved: false, pid: e.pointer_id() }));
 }

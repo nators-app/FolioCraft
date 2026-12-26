@@ -80,7 +80,10 @@ pub async fn make(ps: &[usize], pics: usize, say: &dyn Fn(usize, usize)) -> Resu
     pdfout::hush();
     r.map_err(why)?;
     parts.push(&"</main></div></body></html>".into());
-    Ok(parts)
+    // 페이지에는 그림 주소만 있음 → 파일 하나로 보이도록 그림을 글 안에 넣음 (본체 주소와 원본 이름도 함께 사라짐)
+    let far = parts.iter().filter_map(|p| p.as_string()).any(|p| [r#" src="http"#, r#" src="blob:"#].iter().any(|k| p.contains(k)));
+    if !far { return Ok(parts); }
+    call("embed", &[parts.into()]).await.map_err(why)?.dyn_into::<Array>().map_err(why)
 }
 /// 만들어 저장. 돌려줌 = (파일 이름, 저장한 폴더 이름 — 빈 글이면 내려받기)
 pub async fn go(ps: &[usize], pics: usize, say: &dyn Fn(usize, usize)) -> Result<(String, String), String> {

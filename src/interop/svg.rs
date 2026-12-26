@@ -47,7 +47,7 @@ pub fn page(s: &Scene, i: usize) -> String {
             "i" => {
                 let Some(Some(pc)) = s.pics.get(it["n"].as_u64().unwrap_or(0) as usize) else { continue };
                 let c = &it["clip"]; let cut = c.is_array() && ((f(&c[0]) - bx).abs() > 0.3 || (f(&c[1]) - by).abs() > 0.3 || (f(&c[2]) - bw).abs() > 0.3 || (f(&c[3]) - bh).abs() > 0.3);
-                let im = format!(r#"<image x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none" xlink:href="data:image/{};base64,{}"/>"#, n(bx), n(by), n(bw), n(bh), if pc.ext == "png" { "png" } else { "jpeg" }, pas_core::b64::encode(&pc.data));
+                let im = format!(r#"<image x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none" xlink:href="data:image/{};base64,{}"/>"#, n(bx), n(by), n(bw), n(bh), if pc.ext == "png" { "png" } else { "jpeg" }, pas_core::b64::encode(&pc.data.get()));
                 if cut { no += 1; defs += &format!(r#"<clipPath id="c{no}"><rect x="{}" y="{}" width="{}" height="{}"/></clipPath>"#, n(f(&c[0])), n(f(&c[1])), n(f(&c[2])), n(f(&c[3]))); o += &format!(r#"<g{at}><g clip-path="url(#c{no})">{im}</g></g>"#); } else { o += &format!("<g{at}>{im}</g>"); }
             }
             "v" => {

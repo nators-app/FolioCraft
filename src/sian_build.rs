@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 
 use crate::{lite, lite::Pic, pdfr, tabread};
 
-pub const VERSION: &str = "P-002 v2.6.29 (Rust+WASM)";
+pub const VERSION: &str = "P-002 v2.6.30 (Rust+WASM)";
 /// 머리줄에 보이는 판 이름
-pub const SHOW_VER: &str = "v2.6.29 · 시안 v9.29";
+pub const SHOW_VER: &str = "v2.6.30 · 시안 v9.30";
 const ADD_DPI: f64 = 300.0; // v2.6.14 작가님이 넣은 그림은 더 곱게 (A3 출력)
 const EMBED_DPI: f64 = 150.0; // 시안에 넣는 그림 해상도(블록 실제 크기 기준)
 const SRC_DPI: f64 = 300.0; // 원본을 300dpi로 보고 배율을 잰다(가이드 009 §9)
@@ -447,7 +447,7 @@ pub fn build(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str, t
     Ok(m.out)
 }
 /// 만든 시안: 그림 · 큰 도형 자리는 표만 있음 (lite.rs)
-pub struct Made { pub out: Out, html: String, ejson: String, log: String, pics: Vec<Pic>, mark: String, sig: String, nonce: String }
+pub struct Made { pub out: Out, html: String, ejson: String, log: String, pics: Vec<Pic>, mark: String, sig: String, nonce: String, told: String }
 impl Made {
     /// 본체가 켠 화면에 보내는 HTML — 그림은 /img/ 에서 필요할 때, 큰 도형은 이름만
     pub fn screen(&self) -> Result<String, String> {
@@ -455,8 +455,9 @@ impl Made {
         // 손보기 프로그램도 글로 싣지 않고 파일로 받음 (브라우저가 받으면서 바로 준비함)
         lite::fill_marks(&self.html, &self.mark, false, &mut o, |n, w| match (n, self.pic(n)) {
             ("바탕지문", _) => w.write_all(self.sig.as_bytes()),
+            ("고친기록", _) => w.write_all(self.told.as_bytes()), // 화면에만. 혼자 열리는 시안 HTML에는 안 실음
             ("가벼운화면", _) => write!(w, "<script nonce=\"{}\">window.__pasLite=fetch('/pas.wasm?v={}');</script>", self.nonce, build_mark()),
-            (_, Some(p)) => write!(w, r#"src="/img/{}" loading="lazy" data-w="{}" data-h="{}""#, p.id, p.w, p.h),
+            (_, Some(p)) => write!(w, r#"src="/img/{}{}" loading="lazy" data-w="{}" data-h="{}""#, p.id, if p.todo.is_some() { lite::SLOW } else { "" }, p.w, p.h),
             _ => Ok(()),
         }).map_err(|e| e.to_string())?;
         String::from_utf8(o).map_err(|e| e.to_string())
@@ -464,7 +465,7 @@ impl Made {
     /// 아직 자르지 않은 그림을 뒤에서 만듦 (두 갈래만 — 그동안 손보는 화면이 느려지지 않게)
     pub fn make_pics(&self) {
         let next = std::sync::atomic::AtomicUsize::new(0);
-        std::thread::scope(|sc| for _ in 0..2 { sc.spawn(|| while let Some(p) = self.pics.get(next.fetch_add(1, std::sync::atomic::Ordering::SeqCst)) { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.make())); }); });
+        std::thread::scope(|sc| for _ in 0..2 { sc.spawn(|| while let Some(p) = self.pics.get(next.fetch_add(1, std::sync::atomic::Ordering::SeqCst)) { lite::give_way(); let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.make())); }); });
     }
     fn pic(&self, n: &str) -> Option<&Pic> { n.parse::<usize>().ok().and_then(|i| self.pics.get(i)) }
     /// 혼자 열리는 파일들
@@ -494,12 +495,13 @@ pub fn compose(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str,
     if !plan.is_object() || !doc_pages.is_array() { return Err("배치표에 「쪽」이 없습니다".into()); }
     lite::collapse(&mut plan);
     let mut pas_log: Vec<String> = vec![];
+    let mut told = String::new();
     // v2.6.3: PAS 문서(.pas.json) — 편집을 배치표에 굳혀서 그대로 그림 (추가 그림은 문서 옆 그림\ 에서)
     if plan.get("PAS문서").is_some() {
-        let ed = plan["편집"].clone();
-        let (baked, n) = bake_pas(plan, src_root, &plan_dir)?;
-        plan = baked;
-        pas_core::unbake::restore_views(&ed, &mut plan); // v2.6.20 굳힌 자르기 → 원본 + 보이는 범위
+        told = script_json(&pas_core::trace::carry(&plan["기록"]).to_string()); // v2.6.29 다시 열어도 고친 과정이 이어지게
+        let doc = open_pas(plan, src_root, &plan_dir)?;
+        let n = doc.v["그림"].as_object().map(|o| o.len()).unwrap_or(0);
+        plan = pas_core::bake::bake_open(&doc); // 그림은 원본 + 보이는 범위(「보기」) 그대로
         pas_log.push(format!("  ▣ PAS 문서 {}판을 읽음 (편집을 배치표에 굳힘 · 추가 그림 {}장은 그림 폴더에서)", sv(&plan["PAS문서판"]), n));
     }
     // 막 만든 폴더에는 자료목록이 아직 없음
@@ -811,6 +813,7 @@ pub fn compose(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str,
         ("WASM_GLUE", SIAN_GLUE.to_string()),
         ("WASM_B64", format!("⟦{}:프로그램⟧", mark)),
         ("바탕지문", format!("⟦{}:바탕지문⟧", mark)),
+        ("고친기록", format!("⟦{}:고친기록⟧", mark)),
         ("가벼운화면", format!("⟦{}:가벼운화면⟧", mark)),
         ("글꼴", b64(FONT_WOFF2)),
         ("HTML들여오기", HTML_IN.to_string()),
@@ -859,7 +862,7 @@ pub fn compose(src_root: &Path, work_dir: &Path, out_dir: &Path, plan_arg: &str,
     }
     lines.extend(report);
     let sig = lite::screen_sig(&light).unwrap_or_default();
-    Ok(Made { out: Out { html: hp, json: jp, txt: tp, summary }, html: html_out, ejson, log: lines.join("\n") + "\n", pics, mark, sig, nonce })
+    Ok(Made { out: Out { html: hp, json: jp, txt: tp, summary }, html: html_out, ejson, log: lines.join("\n") + "\n", pics, mark, sig, nonce, told })
 }
 
 /// <script> 안에 넣는 JSON: 「<」를 모두 \u003c 로 (글자 값은 그대로, 태그로 읽히지 않음)
@@ -1017,26 +1020,32 @@ mod newest_test {
 /// 앞 값이 비면 뒤 값 (통합정보에서 고친 번호 · 설명이 먼저)
 fn or(v: &Value, a: &str, b: &str) -> String { let x = sv(&v[a]); if x.trim().is_empty() { sv(&v[b]) } else { x } }
 
+/// 그림 지정 → 그 그림(돌리기 · 자르기까지)의 가로/세로 비. gmap = 문서의 「그림」 지도
+pub fn ratio(gmap: &Value, src_root: &Path, plan_dir: &Path, sp: &Value) -> Option<f64> {
+    let mut file = sv(&sp["파일"]);
+    let added = sp.get("추가").and_then(|x| x.as_bool()).unwrap_or(false);
+    if added { if let Some(t) = gmap.get(&file).and_then(|t| t.as_str()) { file = t.to_string(); } }
+    let path = join_rel(if added { plan_dir } else { src_root }, &file);
+    let rot = sp.get("돌리기").and_then(|v| v.as_i64()).unwrap_or(0);
+    let swap = matches!(rot, 90 | -90 | 270);
+    let (w, h) = if file.to_lowercase().ends_with(".pdf") {
+        pdfr::page_mm(&path, sp.get("쪽").and_then(|v| v.as_i64()).unwrap_or(1).max(1) as usize).ok()?
+    } else { let (a, b) = oriented_dims(&path).ok()?; (a as f64, b as f64) };
+    let (w, h) = if swap { (h, w) } else { (w, h) };
+    let c: Vec<f64> = sp.get("자르기").and_then(|x| x.as_array()).map(|a| a.iter().map(f).collect()).filter(|c: &Vec<f64>| c.len() == 4).unwrap_or(vec![0.0, 0.0, 1.0, 1.0]);
+    let (cw, ch) = ((c[2] - c[0]) * w, (c[3] - c[1]) * h);
+    if cw > 0.0 && ch > 0.0 { Some(cw / ch) } else { None }
+}
+/// PAS 문서를 읽음. 예전 저장본의 줄인 그림은 원본 파일의 비율로 되찾음 (v2.6.30)
+pub fn open_pas(v: Value, src_root: &Path, plan_dir: &Path) -> Result<pas_core::PasDoc, String> {
+    let gmap = v["그림"].clone();
+    Ok(pas_core::doc::load_value_with(v, &Local::now().format("%Y%m%d-%H%M%S").to_string(), &|sp| ratio(&gmap, src_root, plan_dir, sp))?.doc)
+}
 /// PAS 문서 → 배치표 (pas_core::bake). 그림 비율은 원본 파일에서 잼(보이는 범위를 자르기로 바꿀 때 씀)
 pub fn bake_pas(v: Value, src_root: &Path, plan_dir: &Path) -> Result<(Value, usize), String> {
-    let doc = pas_core::doc::load_value(v, &Local::now().format("%Y%m%d-%H%M%S").to_string())?.doc;
-    let gmap = doc.v["그림"].clone();
-    let aspect = |sp: &Value| -> Option<f64> {
-        let mut file = sv(&sp["파일"]);
-        let added = sp.get("추가").and_then(|x| x.as_bool()).unwrap_or(false);
-        if added { if let Some(t) = gmap.get(&file).and_then(|t| t.as_str()) { file = t.to_string(); } }
-        let path = join_rel(if added { plan_dir } else { src_root }, &file);
-        let rot = sp.get("돌리기").and_then(|v| v.as_i64()).unwrap_or(0);
-        let swap = matches!(rot, 90 | -90 | 270);
-        let (w, h) = if file.to_lowercase().ends_with(".pdf") {
-            pdfr::page_mm(&path, sp.get("쪽").and_then(|v| v.as_i64()).unwrap_or(1).max(1) as usize).ok()?
-        } else { let (a, b) = oriented_dims(&path).ok()?; (a as f64, b as f64) };
-        let (w, h) = if swap { (h, w) } else { (w, h) };
-        let c: Vec<f64> = sp.get("자르기").and_then(|x| x.as_array()).map(|a| a.iter().map(f).collect()).filter(|c: &Vec<f64>| c.len() == 4).unwrap_or(vec![0.0, 0.0, 1.0, 1.0]);
-        let (cw, ch) = ((c[2] - c[0]) * w, (c[3] - c[1]) * h);
-        if cw > 0.0 && ch > 0.0 { Some(cw / ch) } else { None }
-    };
-    let (plan, _log) = pas_core::bake::bake(&doc, &aspect);
+    let doc = open_pas(v, src_root, plan_dir)?;
+    let gmap = &doc.v["그림"];
+    let (plan, _log) = pas_core::bake::bake(&doc, &|sp| ratio(gmap, src_root, plan_dir, sp));
     Ok((plan, gmap.as_object().map(|o| o.len()).unwrap_or(0)))
 }
 

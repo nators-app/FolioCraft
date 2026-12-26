@@ -18,7 +18,7 @@ mod info;
 mod kan;
 mod out;
 mod save;
-mod opens; mod pgback; mod libback;
+mod opens; mod autolist; mod pgback; mod libback;
 // v2.6.3 (B) 화면 편집: 머리 칸 · 표 편집 · 서식 있는 글 · 글꼴/글자 스타일 · 여러 칸 · 다시 하기 · 잠금 · 인쇄 모드 · 검사 · 기록
 mod hub; mod webhub; mod tip;
 #[path = "../../ai/src/guard.rs"] mod guard; // AI가 낸 명령을 거르는 문은 ai 와 한 벌
@@ -29,7 +29,7 @@ mod tbl;
 mod rt;
 mod style;
 mod multi;
-mod rec;
+mod rec; mod trace; // v2.6.29 고친 과정
 mod prt;
 mod pdfout; // v2.6.20 단추 한 번으로 PDF 파일
 mod chk;
@@ -57,7 +57,7 @@ mod stamp; // v2.6.13 검수 도장
 mod v269; // v2.6.9 칸 스타일 · 밀리미터 자리 · 칸 이름표
 mod vq; // v2.6.13 그림 보기 품질
 mod v2614; // v2.6.14 도형 · 꾸밈 더함
-mod pool; mod lazy; // v2.6.14 큰 도형 모아 두기
+mod pool; mod imgq; mod lazy; // v2.6.14 큰 도형 모아 두기
 mod pgl; // 페이지 차례를 화면 안에서 바로
 mod pedit; // v2.6.22 「편집」 탭 · 통합정보 「쪽 구성」
 mod note;
@@ -74,7 +74,9 @@ mod picback; // v2.6.20 다시 펼친 문서의 보이는 범위
 mod pg; // v2.6.14 페이지 차례 · 문서 바꿔 열기 // v2.6.14 꺾쇠 주기
 mod aiconn; // AI 연결 창
 mod aiset; // 통합정보의 AI · API · MCP · 플러그인 자리
-mod shp; // v2.6.14 도형 고치기
+mod shp;
+mod ved;
+mod smart; // v2.6.29 스마트 오브젝트 파일 하나로 꺼내기 · 끌어다 놓기 // 도형 편집 창 // v2.6.14 도형 고치기
 mod hed; // v2.6.23 머리말 편집
 mod foot; // 꼬리말 편집
 mod cx; // 오른쪽 클릭 메뉴 (누른 영역별)
@@ -82,6 +84,7 @@ mod away; mod pan; // 작은 창 닫기 한 곳 · 화면 끌기
 mod art; // v2.6.27 도형 꾸미기 · SVG 가져오기/내보내기
 mod turn; // v2.6.16 칸 안 그림 돌리기
 mod grp; // v2.6.16 그룹 · 칸 등록
+mod comp; // v2.6.29 등록한 칸을 고치면 쓴 곳도 함께
 mod cline; mod copyx; mod cwords; mod md; // v2.6.17 명령어 창
 mod draw; // v2.6.17 그리기 · 변형 도구
 mod jsx; mod keep; mod crash; mod dragx; // v2.6.20 보관 자리 · 멈춤 알림 · 끌기 그만두기
@@ -96,6 +99,8 @@ mod winlink; // 윈도우 연결 · 탐색기에서 연 문서
 mod packw; mod htmlout; mod wpack; // 파일 메뉴: 패키지 만들기 · HTML로 내보내기
 mod dmapw; mod memow; mod memweb; // v2.6.28 데이터 지도 · 프로젝트 기억
 mod webm; // 웹 모드 (HTML 원본 그대로 열기)
+#[path = "../../src/interop/zipx.rs"] #[allow(dead_code)] mod zipx;
+mod skin; // 스킨 파일 (자리마다 그림 · 움직임)
 mod theme; // 나만의 테마 (패널마다 색 · 밝기 · 무늬)
 mod view; // v2.6.16 넓은 대지 · 마우스 자리 확대 · 어두운 화면
 mod num; mod wdock; // v2.6.20 패널 값 칸
@@ -121,7 +126,8 @@ fn qa_in(el: &Element, sel: &str) -> Vec<Element> {
     let nl = el.query_selector_all(sel).unwrap();
     (0..nl.length()).filter_map(|i| nl.item(i).and_then(|n| n.dyn_into::<Element>().ok())).collect()
 }
-fn he(el: &Element) -> HtmlElement { el.clone().dyn_into::<HtmlElement>().unwrap() }
+/// 화면 요소로 봄. svg 요소가 와도 멈추지 않게 확인 없이 바꿈 (style · focus 는 둘 다 있고, 없는 값은 0으로 읽힘)
+fn he(el: &Element) -> HtmlElement { el.clone().unchecked_into::<HtmlElement>() }
 fn css(el: &Element, k: &str, v: &str) { let v = view::spot(el, k, v).unwrap_or_else(|| v.to_string()); let _ = he(el).style().set_property(k, &v); }
 fn cls(el: &Element, c: &str, on: bool) { let _ = el.class_list().toggle_with_force(c, on); }
 fn has(el: &Element, c: &str) -> bool { el.class_list().contains(c) }
@@ -462,7 +468,7 @@ impl App {
         self.undo.push(serde_json::to_string(&self.s).unwrap());
         // 되돌리기 200번 · 합쳐 80MB까지
         let mut sum: usize = self.undo.iter().map(|u| u.len()).sum();
-        while self.undo.len() > 200 || (sum > 80_000_000 && self.undo.len() > 10) { sum -= self.undo.remove(0).len(); info::on_trim(); }
+        while self.undo.len() > 200 || (sum > 80_000_000 && self.undo.len() > 10) { sum -= self.undo.remove(0).len(); info::on_trim(); comp::on_trim(); }
     }
     fn save(&mut self) {
         v269::fill_tags(self); // v2.6.9 이름표 없는 칸에 이름표
@@ -588,7 +594,7 @@ impl App {
         let it = &self.imgs[&src];
         if im.is_none() { let i = create("img", "fill"); i.set_attribute("draggable", "false").ok(); let _ = el.insert_before(&i, el.first_child().as_ref()); im = Some(i); }
         let im = im.unwrap();
-        if data(&im, "u") != src { im.set_attribute("src", &it.url).ok(); im.set_attribute("data-u", &src).ok(); }
+        if data(&im, "u") != src { imgq::put(&im, &it.url); im.set_attribute("data-u", &src).ok(); }
         if cap.is_none() { let c = create("div", "src"); el.append_child(&c).ok(); cap = Some(c); }
         cap.unwrap().set_text_content(Some(&it.name));
         let (bw, bh, ar, w0) = self.base(k, &src);
@@ -744,7 +750,9 @@ impl App {
             edit::update_ftb(self);
         }
         hub::after_render(self);
-        for k in self.s.geo.keys().filter(|k| self.wanted(k)) { if let Some(el) = blk(k) { char_count(&el); } } // 서식 글까지 놓인 뒤에 셈 (v2.6.18)
+        let mut cc = vec![]; // 먼저 다 읽고 나서 씀 (번갈아 하면 칸마다 자리를 다시 셈함)
+        for k in self.s.geo.keys().filter(|k| self.wanted(k)) { if let Some(el) = blk(k) { cc.push((count_of(&el), el)); } }
+        for (n, el) in cc { put_count(&el, n); } // 서식 글까지 놓인 뒤에 셈 (v2.6.18)
         stamp::draw(self);
         note::draw(self); shp::after(self); hed::after(self); foot::after(self); // v2.6.14
         edit::z_draw(self); handles::draw(self); // v2.6.20
@@ -846,8 +854,8 @@ impl App {
             let it = &self.imgs[s];
             let lab = if it.label.is_empty() { &it.name } else { &it.label };
             let (w, no) = badge(s);
-            h += &format!(r#"<div class="th{}" data-s="{}" title="{}"><img src="{}" draggable="false" loading="lazy" decoding="async"><span>{}</span><em{}>{}</em>{}</div>"#,
-                if it.added { " add" } else { "" }, esc(s), esc(&it.name), it.url, esc(lab), if no { r#" class="no""# } else { "" }, w,
+            h += &format!(r#"<div class="th{}" data-s="{}" title="{}"><img {} draggable="false" loading="lazy" decoding="async"><span>{}</span><em{}>{}</em>{}</div>"#,
+                if it.added { " add" } else { "" }, esc(s), esc(&it.name), imgq::attr(&it.url), esc(lab), if no { r#" class="no""# } else { "" }, w,
                 if it.added { r#"<b class="rm" title="서랍에서 빼기 (쓰는 칸도 비게 됨)">×</b>"# } else { "" });
         }
         h += &safe::bin_row(hid.len());
@@ -893,6 +901,8 @@ impl App {
         let one = pat.slots.len() == 1;
         // v2.6.16 등록한 칸: 글 · 이름 · mm 자리까지 그대로, 여러 칸이면 그룹으로 들어옴
         let grp = if !one && pat.inner.is_object() { Some(grp::fresh_name(self)) } else { None };
+        // v2.6.29 등록한 칸이면 칸마다 여덟 자리 코드 (견본을 고치면 함께 바뀌게)
+        let codes = match (&pat.user, pat.page) { (Some(u), false) => comp::codes(self, u), _ => vec![] };
         // 넣은 칸은 이 쪽의 맨 앞에 (등록할 때의 앞뒤 순서 값은 쓰지 않음)
         let front = self.s.geo.keys().filter(|k| self.page_of(k) == p).map(|k| self.z_of(k)).max().unwrap_or(0).max(0);
         for (j, s) in pat.slots.iter().enumerate() {
@@ -908,6 +918,7 @@ impl App {
             if pat.inner["rt"][j].is_array() { self.s.rt.insert(k.clone(), pat.inner["rt"][j].clone()); }
             if let Some(m) = pas_core::doc::mm_of(&pat.inner["mm"][j]) { self.s.mm.insert(k.clone(), [self.g.x(c) + m[0], self.g.y(r) + m[1], m[2], m[3]]); }
             if let Some(g) = &grp { grp::set_name(self, &k, Some(g)); }
+            if let Some(v) = codes.get(j) { kan::sty_set(self, &k, pas_core::comp::KEY, json!(v)); }
         }
     }
     /// 오른쪽 견본 목록 다시 그리기 (카테고리 · 배치 방식 드롭다운)
@@ -1097,7 +1108,7 @@ impl App {
         for d in self.s.dat.values() { for f in kan::part_srcs(d) { if self.imgs.get(&f).map(|i| i.added).unwrap_or(false) && !files.contains(&f) { files.push(f); } } }
         let o = out.as_object_mut().unwrap();
         if !self.s.pan.is_null() { o.insert("판".into(), self.pan_eff()); log.push("판 — 간격 · 여백 · 머리 · 색 바꿈".into()); }
-        if self.lib_used() { o.insert("내견본".into(), self.lib.clone()); }
+        if self.lib_used() { o.insert("내견본".into(), comp::lib_out(self)); }
         // 통합정보에서 고친 프로젝트 번호 · 제목 · 설명 · 결과 → 배치표 「프로젝트」에도 (시안만 다시 만들어도 남게)
         let set = info::set_now();
         if let Some(pi) = set["프로젝트정보"].as_object() {
@@ -1139,18 +1150,21 @@ fn wrap_label(el: &Element) {
     l.append_child(&t).ok();
 }
 /// 글자수 표시 (화면에서만 — 출력 · PDF에는 안 나옴): 글만 쓰는 칸에 「N자 · 공백 빼고 M자」
-pub(crate) fn char_count(el: &Element) {
-    let tx = el.query_selector(":scope > .tx").ok().flatten();
-    let text_only = tx.is_some() && !has(el, "hasimg") && !has(el, "hasdat") && !has(el, "xmix");
-    let txt = tx.as_ref().map(|t| he(t).inner_text()).unwrap_or_default();
+pub(crate) fn char_count(el: &Element) { put_count(el, count_of(el)); }
+fn count_of(el: &Element) -> Option<String> {
+    if has(el, "hasimg") || has(el, "hasdat") || has(el, "xmix") { return None; }
+    let txt = he(&el.query_selector(":scope > .tx").ok().flatten()?).inner_text();
     let txt = txt.trim_end_matches('\n');
-    let mut cc = el.query_selector(":scope > .cc").ok().flatten();
-    if !text_only || txt.trim().is_empty() { if let Some(c) = cc { c.remove(); } return; }
-    if cc.is_none() { let c = create("div", "cc"); c.set_attribute("title", "글자수 (화면에서만 보이고 출력에는 안 나옴)").ok(); el.append_child(&c).ok(); cc = Some(c); }
+    if txt.trim().is_empty() { return None; }
     let all = txt.chars().filter(|c| *c != '\n' && *c != '\r').count();
     let nosp = txt.chars().filter(|c| !c.is_whitespace()).count();
-    let lines = txt.lines().count();
-    cc.unwrap().set_text_content(Some(&format!("{}자 · 공백 빼고 {}자 · {}줄", all, nosp, lines)));
+    Some(format!("{}자 · 공백 빼고 {}자 · {}줄", all, nosp, txt.lines().count()))
+}
+fn put_count(el: &Element, n: Option<String>) {
+    let cc = el.query_selector(":scope > .cc").ok().flatten();
+    let Some(n) = n else { if let Some(c) = cc { c.remove(); } return };
+    let c = cc.unwrap_or_else(|| { let c = create("div", "cc"); c.set_attribute("title", "글자수 (화면에서만 보이고 출력에는 안 나옴)").ok(); el.append_child(&c).ok(); c });
+    if c.text_content().as_deref() != Some(&n) { c.set_text_content(Some(&n)); }
 }
 fn decorate(el: &Element) {
     if el.query_selector(":scope > .swap").ok().flatten().is_some() { return; }
@@ -1200,29 +1214,30 @@ fn img_from_rec(name: &str, file: &str, url: String, w: f64, h: f64) -> Img {
     Img { url, name: format!("추가 · {}", name), spec: json!({"파일": format!("추가그림/{}", file), "자르기": [0, 0, 1, 1], "맞춤": "cover", "추가": true}),
           w: w.max(1.0), h: h.max(1.0), label: name.into(), added: true, file: file.into() }
 }
+/// 그림 하나를 서랍에 넣음 → 이름. 열 수 없으면 None
+async fn add_blob(name: &str, b: &web_sys::Blob) -> Option<String> {
+    let id = format!("a{}{}", (now_ms() as u64) % 1_000_000_000, rand36());
+    let file = format!("{}_{}", &id[1..], safe_name(name));
+    let rec = js_sys::Object::new();
+    Reflect::set(&rec, &"name".into(), &name.into()).ok();
+    Reflect::set(&rec, &"file".into(), &file.clone().into()).ok();
+    Reflect::set(&rec, &"blob".into(), b).ok();
+    let _ = call("idbPut", &[id.clone().into(), rec.clone().into()]).await;
+    match info_of(&rec).await {
+        Some((url, w, h)) if w >= 1.0 && h >= 1.0 => { let im = img_from_rec(name, &file, url, w, h); with(|a| { a.imgs.insert(id.clone(), im); a.draw_tray(); }); Some(id) }
+        _ => { let _ = call("idbDel", &[id.into()]).await; None }
+    }
+}
 async fn add_files(files: Vec<web_sys::File>) -> Vec<String> {
     let mut ids = vec![];
     let mut bad: Vec<String> = vec![];
     for f in files {
+        // v2.6.29 밖에서 온 svg는 스크립트 · 이벤트 · 바깥 주소를 뺀 것을 넣음
+        if smart::is_svg(&f) { match smart::filtered(&f).await { Ok(b) => { match add_blob(&f.name(), &b).await { Some(id) => ids.push(id), None => bad.push(f.name()) } } Err(m) => toast(&format!("{}: {}", f.name(), m)) } continue; }
         if !f.type_().starts_with("image/") { toast(&format!("그림 파일(jpg · png · webp)만 넣을 수 있습니다: {}", f.name())); continue; }
-        let id = format!("a{}{}", (now_ms() as u64) % 1_000_000_000, rand36());
-        let file = format!("{}_{}", &id[1..], safe_name(&f.name()));
-        let rec = js_sys::Object::new();
-        Reflect::set(&rec, &"name".into(), &f.name().into()).ok();
-        Reflect::set(&rec, &"file".into(), &file.clone().into()).ok();
-        Reflect::set(&rec, &"blob".into(), &f).ok();
-        let _ = call("idbPut", &[id.clone().into(), rec.clone().into()]).await;
-        match info_of(&rec).await {
-            Some((url, w, h)) if w >= 1.0 && h >= 1.0 => {
-                let im = img_from_rec(&f.name(), &file, url, w, h);
-                with(|a| { a.imgs.insert(id.clone(), im); });
-                ids.push(id);
-            }
-            // v2.6.20 열 수 없는 파일(깨짐 · PSD · TIFF)은 넣지 않고 알림
-            _ => { let _ = call("idbDel", &[id.into()]).await; bad.push(f.name()); }
-        }
+        // v2.6.20 열 수 없는 파일(깨짐 · PSD · TIFF)은 넣지 않고 알림
+        match add_blob(&f.name(), &f).await { Some(id) => ids.push(id), None => bad.push(f.name()) }
     }
-    with(|a| a.draw_tray());
     if !bad.is_empty() {
         let msg = format!("열 수 없는 그림이라 넣지 않았습니다: {} — PSD · TIFF는 JPG나 PNG로 저장해 넣어 주세요", bad.join(", "));
         toast(&msg);
@@ -1322,6 +1337,7 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     app.lib = kan::load_lib(&app.plan);
     app.s = win().local_storage().ok().flatten().and_then(|ls| ls.get_item(&key).ok().flatten()).and_then(|t| read_st(&t)).unwrap_or_else(|| app.fresh());
     pool::pack_all(&mut app.s.dat);
+    comp::init(&mut app);
     app.cat = catalog(&app.plan);
     kan::add_lib_pats(&mut app);
     app.g = G::new(&app.pan_eff());
@@ -1354,6 +1370,7 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     let pname = app.plan_name.clone();
     APP.with(|a| *a.borrow_mut() = Some(app));
     setwin::wire(); // 설정 창의 Esc: 위에 뜬 창보다 나중에 닫히는지 먼저 봐야 함
+    ved::wire(); // 편집 창이 열려 있으면 뒤 화면보다 먼저 받음
     away::wire(); // 바깥을 누르면 작은 창을 닫음: 누구보다 먼저 받아야 함
     mover::wire(); // 끄는 동안의 글쇠를 먼저 받게 맨 앞
     conv::wire(); // 고른 셀 글쇠를 먼저 받음
@@ -1412,6 +1429,7 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     pg::import_note(); ai::wire();
     Reflect::set(&win(), &"__sianReady".into(), &true.into()).ok();
     lazy::wire();
+    { let t = comp::news(); if !t.is_empty() && !vq::print_win() { toast(&t); } }
     prt::maybe();
     spawn_local(async { resume::run().await; winlink::check().await; });
     pool::keep_later();
@@ -1677,6 +1695,7 @@ fn wire() {
             if let Some(pt) = closest(&t, ".part.pimg[data-j]").filter(|_| a.s.dat.get(&k).map(|d| d["종류"] == "복합").unwrap_or(false)) {
                 let j: usize = data(&pt, "j").parse().unwrap_or(0);
                 e.prevent_default();
+                if hub::barred(a, &k, true) { return; }
                 if a.save_timer.is_none() { a.snap(); }
                 if let Some(d) = a.s.dat.get_mut(&k) {
                     let p = d["칸"][j].clone();
@@ -1694,6 +1713,7 @@ fn wire() {
             }
             let Some(src) = a.img_of(&k) else { return };
             e.prevent_default();
+            if hub::barred(a, &k, false) { return; }
             if a.save_timer.is_none() { a.snap(); } // v2.6.18 이미 손본 그림도 휠 한 묶음마다 되돌리기 한 자리
             let mut v = a.get_view(&k, &src);
             let (bw, bh, ar, w0) = a.base(&k, &src);
@@ -1727,7 +1747,7 @@ fn wire() {
             let Some(el) = closest(&t, ".blk[data-k]") else { return };
             let k = data(&el, "k");
             if a.mode == Mode::Img {
-                if !a.s.view.contains_key(&k) { return; }
+                if !a.s.view.contains_key(&k) || hub::barred(a, &k, false) { return; }
                 a.snap(); let r = a.img_of(&k).map(|s| turn::of(a, &k, &s)).unwrap_or(0); turn::fresh(a, &k, r); a.place(&k); cls(&el, "edited", a.edited(&k)); a.save();
             } else if a.mode == Mode::Blk && grp::enter(a, &k) {
                 // 그룹 안으로 들어감 — 글을 고치려면 한 번 더 두 번 누르기 (v2.6.16)
@@ -1794,8 +1814,11 @@ fn wire() {
     // 손본 것을 아직 안 내보냈는데 창을 닫으려 하면 한 번 묻기
     listen::<web_sys::Event>(win().as_ref(), "beforeunload", None, |e| {
         resume::keep_pos();
-        if Reflect::get(&win(), &"__pasLeave".into()).map(|v| v.is_truthy()).unwrap_or(false) { return; } // 새 버전으로 바꾸는 중 (자동 저장을 마쳤음)
-        if with(|a| a.unexported()).unwrap_or(true) { e.prevent_default(); let _ = Reflect::set(&e, &"returnValue".into(), &"".into()); }
+        let ask = |e: &web_sys::Event| { e.prevent_default(); let _ = Reflect::set(e, &"returnValue".into(), &"".into()); };
+        let go = Reflect::get(&win(), &"__pasLeave".into()).unwrap_or(JsValue::NULL);
+        if go.as_f64() != Some(2.0) && ved::unsaved() { ask(&e); return; } // 도형 편집 창의 것은 자동 저장에도 없음 (2 = 멈춘 화면을 다시 켬)
+        if go.is_truthy() { return; } // 새 버전으로 바꾸는 중 (자동 저장을 마쳤음)
+        if with(|a| a.unexported()).unwrap_or(true) { ask(&e); }
     });
     listen::<KeyboardEvent>(&d, "keydown", None, |e| {
         let t = e.target().and_then(|t| t.dyn_into::<HtmlElement>().ok());
@@ -1875,6 +1898,10 @@ fn wire() {
         let target = u.b.map(|b| data(&b, "k"));
         let sheet = u.sh.clone();
         spawn_local(async move {
+            let (files, done) = smart::take(files, target.clone(), sheet.clone(), dx, dy).await;
+            if files.is_empty() { return; }
+            // 스마트 오브젝트와 함께 놓은 그림은 방금 채운 칸을 덮지 않게 서랍으로
+            let (target, sheet) = if done { (None, None) } else { (target, sheet) };
             let ids = add_files(files).await;
             if ids.is_empty() { return; }
             with(|a| {
@@ -1952,9 +1979,12 @@ fn undo() {
         let set = info::on_undo(&t, a.undo.len(), &cur);
         libback::undo(a, &t, a.undo.len(), &cur, rec::redo_len());
         if let Ok(s) = serde_json::from_str::<St>(&t) {
+            comp::on_undo(a, &t, a.undo.len(), &cur);
             rec::redo_push(cur);
             let old = std::mem::replace(&mut a.s, s);
+            trace::undoing(true);
             restore_view(a, &old, set);
+            trace::undoing(false);
         }
     });
 }

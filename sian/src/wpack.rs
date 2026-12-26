@@ -10,7 +10,7 @@ pub fn looking(what: &str, at: u64, all: u64) -> String { if all > 0 { format!("
 pub const OPTS: [(&str, &str, &str, bool); 4] = [
     ("doc", "문서 파일", "다른 PC의 PAS에서 이 폴더만으로 다시 열어 고칠 수 있습니다", true),
     ("pdf", "PDF", "전체 페이지를 인쇄용으로 만듭니다", true),
-    ("smart", "스마트 오브젝트", "고친 도형과 등록한 칸을 svg 파일로 하나씩 넣습니다", true),
+    ("smart", "스마트 오브젝트", "도형은 svg 파일로, 쓴 등록 칸은 정보 파일(json)로 하나씩 넣습니다", true),
     ("font", "Pretendard 글꼴", "프로그램에 든 무료 글꼴을 라이선스 글과 함께 넣습니다. 다른 글꼴은 이름만 적습니다", false),
 ];
 pub const WARN_DOC: &str = "문서 파일에 인적사항과 도장 메모, 작업 기록이 들어 있습니다. 남에게 줄 때는 문서 파일을 빼세요.";

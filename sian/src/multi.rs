@@ -305,6 +305,8 @@ pub fn wire() {
             let lv = hub::lock_of(&a.s, &k, a.page_of(&k));
             if lv == "자유" { return false; }
             if on("kill") { toast(&format!("{} 칸이라 뺄 수 없습니다 — 고른 칸 → 잠금에서 풀기", lv)); return true; }
+            // 복합 칸의 그림 조각: 조각 설정은 꾸밈이라 「꾸밈만」이면 됨
+            if a.mode == Mode::Img && lv != "꾸밈만" && closest(&t, ".part.pimg").is_some() { a.select(&k); toast(super::words::lock_move_toast(lv)); return true; }
             if on("swap") || on("rzh") || a.mode == Mode::Blk || (a.mode == Mode::Img && a.img_of(&k).is_some()) {
                 a.select(&k);
                 toast(super::words::lock_move_toast(lv));

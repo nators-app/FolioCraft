@@ -154,7 +154,8 @@ pub fn run(items: Vec<Result<Item, String>>) -> Vec<Result<Done, String>> {
         match &r {
             Ok(done) => {
                 if let Some(s) = seen { hist::gone(s, if it.title.is_empty() { "명령으로 지움" } else { "제안 받음" }, &it.who, &it.title, &done.cmds); }
-                log::push_many(&it.who, done.cmds.iter().map(for_log).collect());
+                let tags = with(|a| { log::follow(a); done.cmds.iter().map(|c| log::tag_of(a, None, c)).collect::<Vec<_>>() }).unwrap_or_default();
+                log::push_tagged(&it.who, done.cmds.iter().map(for_log).collect(), &tags);
                 who = it.who.clone();
             }
             Err(_) => drop_pics(&it.pics),

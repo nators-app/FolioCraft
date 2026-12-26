@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use pas_core::{check, cmd, find as cfind, rules};
 
 #[derive(Default)]
-struct Ui { talk: String, job: u64, doc: String, who: String, past: bool, /** 지난 부탁에 쓴 달러 */ last: Option<f64>, /** 이번에 화면을 연 뒤 이 대화에서 읽은 페이지 */ seen: BTreeSet<usize> }
+struct Ui { talk: String, job: u64, doc: String, who: String, past: bool, /** 지난 부탁에 쓴 달러 */ last: Option<f64>, /** 이번에 화면을 연 뒤 이 대화에서 읽은 페이지 */ seen: BTreeSet<usize>, /** 도형만 따로 읽은 칸 */ cells: BTreeSet<String>,
+    /** 차례표: 차마다의 도장 번호 · 지금 몇 차(0부터). 차마다 새 대화라 작은 AI도 앞 차의 글 없이 함 */ turns: Vec<Vec<u64>>, turn: usize }
 thread_local! { static UI: RefCell<Ui> = RefCell::new(Ui::default()); }
 fn ui<R>(f: impl FnOnce(&mut Ui) -> R) -> R { UI.with(|u| f(&mut u.borrow_mut())) }
 
@@ -75,6 +76,7 @@ fn build() {
     put(&r, &s); let c = node("span", "mut2", ""); c.set_id("chWho"); put(&r, &c); put(&f, &r);
     let r = create("div", "row"); put(&r, &btn("chStamp", "도장 확인해서 작업 시작", "찍어 둔 검수 도장을 AI가 읽고 제안을 만듦")); put(&r, &btn("chPage", "이 페이지 봐 줘", "지금 페이지를 AI가 보고 고칠 점을 말함")); put(&f, &r);
     let i = create("textarea", ""); i.set_id("chIn"); i.set_attribute("placeholder", "부탁할 일을 적어 주세요 (Enter 보내기 · Shift+Enter 줄 바꾸기)").ok(); i.set_attribute("aria-label", "부탁할 일").ok(); put(&f, &i);
+    let o = node("div", "mut2", ""); o.set_id("chTurn"); o.set_attribute("hidden", "").ok(); put(&f, &o);
     let o = node("div", "mut2", ""); o.set_id("chOut"); put(&f, &o);
     let r = create("div", "row"); let c = node("span", "mut2", ""); c.set_id("chCost"); css(&c, "flex", "1"); put(&r, &c);
     let s = btn("chStop", "멈춤", ""); s.set_attribute("hidden", "").ok(); put(&r, &s); let g = btn("chGo", "보내기", ""); g.set_class_name("go"); put(&r, &g); put(&f, &r);
@@ -85,14 +87,12 @@ fn build() {
         let Some(b) = closest(&e.target(), "button") else { return };
         match b.id().as_str() {
             "chX" => open(false),
-            "chNew" => { if ui(|u| u.job) != 0 { toast("일하는 중입니다. 멈춘 뒤에 새로 시작해 주세요."); } else { ui(|u| { u.talk.clear(); u.last = None; u.seen.clear(); }); hello(); past(false); cost(); } }
+            "chNew" => { ui(|u| if u.job == 0 { u.turns.clear(); }); step(); if ui(|u| u.job) != 0 { toast("일하는 중입니다. 멈춘 뒤에 새로 시작해 주세요."); } else { ui(|u| { u.talk.clear(); u.last = None; u.seen.clear(); u.cells.clear(); }); hello(); past(false); cost(); } }
             "chOld" => past(!ui(|u| u.past)),
             "chCfg" => aiset::go("aiSet"),
-            "chStamp" => {
-                if with(|a| a.s.stamp.is_empty()).unwrap_or(true) { toast("찍어 둔 도장이 없습니다. 먼저 고칠 곳에 검수 도장을 찍고 부탁을 적어 주세요."); } else { send("도장 확인해서 작업 시작해 줘".into(), "다듬기"); }
-            }
+            "chStamp" => spawn_local(stamps()),
             "chPage" => send("지금 페이지를 보고 고치면 좋을 점을 알려 줘. 아직 제안은 만들지 말고.".into(), "채팅"),
-            "chGo" => send(val("#chIn"), &val("#chWork")),
+            "chGo" => chat(),
             "chStop" => { b.set_attribute("disabled", "").ok(); let j = ui(|u| u.job); spawn_local(async move { let _ = api("stop", Some(json!({"일": j}))).await; }); }
             "chProp" => { if q("#propPop.on").is_none() { if let Some(x) = q("#bProp") { he(&x).click(); } } }
             _ => {
@@ -108,7 +108,7 @@ fn build() {
         e.stop_propagation();
         if e.key() == "Escape" { open(false); return; }
         let id = e.target().and_then(|t| t.dyn_into::<Element>().ok()).map(|e| e.id()).unwrap_or_default();
-        if e.key() == "Enter" && !e.is_composing() && !e.shift_key() { if id == "chIn" { e.prevent_default(); send(val("#chIn"), &val("#chWork")); } }
+        if e.key() == "Enter" && !e.is_composing() && !e.shift_key() { if id == "chIn" { e.prevent_default(); chat(); } }
     });
 }
 fn open(on: bool) {
@@ -162,7 +162,7 @@ fn read(id: String) {
     if ui(|u| u.job) != 0 { toast("일하는 중입니다. 멈춘 뒤에 열어 주세요."); return; }
     spawn_local(async move {
         match api(&format!("read?대화={}", enc(&id)), None).await {
-            Ok(v) => { ui(|u| { u.talk = id; u.seen.clear(); }); hello(); for m in v["말"].as_array().into_iter().flatten() { say(if m["누가"] == "나" { "me" } else { "ai" }, &sv(&m["글"])); } past(false); }
+            Ok(v) => { ui(|u| { u.talk = id; u.seen.clear(); u.cells.clear(); }); hello(); for m in v["말"].as_array().into_iter().flatten() { say(if m["누가"] == "나" { "me" } else { "ai" }, &sv(&m["글"])); } past(false); }
             Err(e) => toast(&e.1),
         }
     });
@@ -192,11 +192,47 @@ pub fn fill(cells: Value, page: usize, topic: String) {
     let n = cells["칸"].as_array().map(|a| a.len()).unwrap_or(0);
     let t = format!("레이아웃 그림에서 나눈 칸 {}개를 {}페이지에 채워 줘.{}", n, page + 1, if topic.trim().is_empty() { String::new() } else { format!(" 내용: {}", topic.trim()) });
     build(); if let Some(p) = q("#chatPane") { cls(&p, "on", true); }
-    ui(|u| { u.talk.clear(); u.last = None; u.seen.clear(); }); hello(); past(false);
+    ui(|u| { u.talk.clear(); u.last = None; u.seen.clear(); u.cells.clear(); }); hello(); past(false);
     if let Some(s) = q("#chWork").and_then(|e| e.dyn_into::<web_sys::HtmlSelectElement>().ok()) { s.set_value("시안"); }
     go(t, "시안", Some(json!({"칸목록": cells, "쪽": page, "내용": topic, "문서값": d.v})));
 }
-fn send(t: String, work: &str) { go(t, work, None) }
+fn send(t: String, work: &str) { if ui(|u| u.job) == 0 { ui(|u| u.turns.clear()); step(); } go(t, work, None) }
+fn chat() { send(val("#chIn"), &val("#chWork")) }
+// ───────────── 도장을 차례대로 (작가 12-26 「6000자씩 나눠서 … N차 작업을 실시하는걸로」) ─────────────
+/// 전체 양을 재고 차례를 짜서 1차부터. 이미 제안한 도장은 빼므로 끊겨도 남은 것부터
+async fn stamps() {
+    if ui(|u| u.job) != 0 { return; }
+    if with(|a| a.s.stamp.is_empty()).unwrap_or(true) { toast("찍어 둔 도장이 없습니다. 먼저 고칠 곳에 검수 도장을 찍고 부탁을 적어 주세요."); return; }
+    let props = propose::waiting().await;
+    let Some(mut d) = with(|a| { v269::fill_tags(a); take::doc_now(a, &[]) }) else { return };
+    let done = pas_core::turns::proposed(&d, &props);
+    let l: Vec<Value> = pas_core::stamp::listing(&d).into_iter().filter(|s| !done.contains(&s["번호"].as_u64().unwrap_or(0))).collect();
+    if l.is_empty() { toast("도장마다 이미 제안이 와 있습니다. 「AI 제안」에서 받거나 버린 뒤에 다시 눌러 주세요."); return; }
+    let ks = pas_core::refer::kans(&d, |_| true);
+    if !ks.is_empty() { with(|x| trace::fill(x, &mut d, &ks)); }
+    let t = pas_core::turns::plan(&d, &l);
+    if t.len() > 1 { say("end", &format!("도장 {}개를 {}차로 나눠서 합니다. 서로 이어진 도장은 같은 차에 묶었습니다.{}", l.len(), t.len(), if done.is_empty() { String::new() } else { format!(" 이미 제안이 온 {}개는 건너뜁니다.", done.len()) })); }
+    ui(|u| { u.turns = t.into_iter().map(|t| t.stamps).collect(); u.turn = 0; });
+    start();
+}
+/// 지금 차를 새 대화로 시작
+fn start() {
+    let Some((i, n, l)) = ui(|u| u.turns.get(u.turn).map(|l| (u.turn, u.turns.len(), l.clone()))) else { return };
+    step();
+    if n < 2 { ui(|u| u.turns.clear()); go("도장 확인해서 작업 시작해 줘".into(), "다듬기", None); return; }
+    ui(|u| { u.talk.clear(); u.seen.clear(); u.cells.clear(); });
+    go(format!("도장 확인해서 작업 시작해 줘. ({}차 가운데 {}차: 도장 {}번만)", n, i + 1, l.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ")), "다듬기", None);
+}
+/// 한 차가 끝남: 잘 끝났으면 다음 차로, 멈췄으면 거기서 멈춤
+fn next(ok: bool, made: usize) {
+    let (i, n) = ui(|u| (u.turn, u.turns.len()));
+    if n < 2 { return; }
+    if !ok { say("end", &format!("{}차 가운데 {}차에서 멈췄습니다. 「도장 확인해서 작업 시작」을 다시 누르면 남은 도장부터 이어 합니다.", n, i + 1)); ui(|u| u.turns.clear()); step(); return; }
+    say("end", &format!("{}차 가운데 {}차 끝{}", n, i + 1, if made == 0 { " (이번 차에는 낸 제안이 없습니다)" } else { "" }));
+    if i + 1 < n { ui(|u| u.turn = i + 1); start(); } else { ui(|u| u.turns.clear()); step(); }
+}
+/// 몇 차 가운데 몇 차인지 한 줄
+fn step() { let (i, n) = ui(|u| (u.turn, u.turns.len())); show("#chTurn", n > 1); text("#chTurn", &format!("도장 {}차 가운데 {}차 하는 중{}", n, i + 1, if i > 0 { format!(" · {}차까지 끝", i) } else { String::new() })); }
 fn go(t: String, work: &str, fill: Option<Value>) {
     let t = t.trim().to_string();
     if t.is_empty() || ui(|u| u.job) != 0 { return; }
@@ -210,18 +246,19 @@ fn go(t: String, work: &str, fill: Option<Value>) {
                 let (j, id) = (v["일"].as_u64().unwrap_or(0), sv(&v["대화"]));
                 say("me", &t);
                 if val("#chIn").trim() == t { if let Some(i) = q("#chIn").and_then(|e| e.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) { i.set_value(""); } }
-                if let Some(s) = ss() { let _ = s.set_item("pas-chat", &json!({"일": j, "대화": id, "문서": base_key()}).to_string()); }
+                if let Some(s) = ss() { let _ = s.set_item("pas-chat", &json!({"일": j, "대화": id, "문서": base_key(), "차례": ui(|u| u.turns.clone()), "차": ui(|u| u.turn)}).to_string()); }
                 let who = sv(&p["이름"]);
                 ui(|u| { u.job = j; u.talk = id; u.doc = base_key(); u.who = who.split(' ').next().unwrap_or("AI").into(); }); foot();
-                hear(j).await;
+                let (ok, made) = hear(j).await; next(ok, made);
             }
-            Err(e) => { ui(|u| u.job = 0); say("no", &e.1); if e.0 == 423 { acts::ai_open("aibar"); } aiset::load().await; }
+            Err(e) => { ui(|u| u.job = 0); next(false, 0); say("no", &e.1); if e.0 == 423 { acts::ai_open("aibar"); } aiset::load().await; }
         }
     });
 }
 /// 끝날 때까지 이어 듣고 도구에 답함
-async fn hear(job: u64) {
-    let (mut from, mut miss, mut made) = (0u64, 0, 0);
+/// 돌려줌: 잘 끝났나 · 낸 제안 수
+async fn hear(job: u64) -> (bool, usize) {
+    let (mut from, mut miss, mut made, mut good) = (0u64, 0, 0usize, false);
     let mut ai: Option<Element> = None;
     'all: loop {
         let v = match api(&format!("events?일={}&부터={}", job, from), None).await {
@@ -250,6 +287,7 @@ async fn hear(job: u64) {
                 "비용" => { aiset::spent(&x["달"]); ui(|u| u.last = Some(fv(&x["부탁"]))); cost(); }
                 "다시" => { ai = None; say("end", &format!("{} 다시 해 봅니다.", sv(&x["까닭"]).split(". ").next().unwrap_or("").trim_end_matches('.').to_string() + ".")); }
                 "끝" => {
+                    good = x["됨"] == true;
                     if x["됨"] != true { say("no", &sv(&x["말"])); let m = sv(&x["자세히"]); if !m.is_empty() { say("end", &format!("자세히: {}", m.chars().take(300).collect::<String>())); } }
                     if x["못보냄"] == true && val("#chIn").trim().is_empty() { say("end", "보낸 말은 대화에 남지 않았습니다. 다시 보내 주세요."); }
                     if made > 0 { if let Some(l) = say("end", &format!("「AI 제안」에 {}건을 넣었습니다. ", made)) { put(&l, &btn("chProp", "제안 보기", "")); } }
@@ -263,12 +301,13 @@ async fn hear(job: u64) {
     if let Some(s) = ss() { let _ = s.remove_item("pas-chat"); }
     ui(|u| u.job = 0);
     foot();
+    (good, made)
 }
 /// 지금 하는 일 한 줄 (페이지는 1부터)
 fn doing(n: &str, a: &Value) -> String {
     let p = a["page"].as_u64().map(|p| format!("{}페이지", p + 1));
     match n {
-        "outline" => "문서를 훑어보는 중".into(), "recall" => "기억을 읽는 중".into(), "list_stamps" => "도장을 읽는 중".into(), "stamp_picture" => format!("도장 {}번에 붙인 그림을 보는 중", a["stamp"]), "get_page" => format!("{}를 읽는 중", p.unwrap_or_default()), "preview_page" => format!("{} 그림을 보는 중", p.unwrap_or_default()),
+        "outline" => "문서를 훑어보는 중".into(), "recall" => "기억을 읽는 중".into(), "list_stamps" => "도장을 읽는 중".into(), "read_edits" => "작가가 고친 과정을 읽는 중".into(), "stamp_picture" => format!("도장 {}번에 붙인 그림을 보는 중", a["stamp"]), "get_page" => format!("{}를 읽는 중", p.unwrap_or_default()), "preview_page" => format!("{} 그림을 보는 중", p.unwrap_or_default()),
         "find" => format!("「{}」 찾는 중", sv(&a["text"]).chars().take(30).collect::<String>()), "list_commands" => "고치는 방법을 찾아보는 중".into(), "propose" => format!("제안을 만드는 중: {}", sv(&a["title"]).chars().take(80).collect::<String>()), "check" => "문서를 검사하는 중".into(),
         "screen_look" | "screen_find" => "화면을 살펴보는 중".into(), "screen_say" => "화면에 말을 붙이는 중".into(), "screen_apply" if a["undo"] == true => "AI가 화면에서 한 것을 되돌리는 중".into(), "screen_apply" => format!("화면에서 바로 고치는 중: {}", sv(&a["note"]).chars().take(80).collect::<String>()),
         "ext_list" => "켜 둔 바깥 프로그램을 보는 중".into(), "ext_call" => format!("바깥 프로그램 「{}」에 맡긴 일을 기다리는 중", sv(&a["app"])),
@@ -282,7 +321,7 @@ async fn tool(n: &str, a: &Value, job: u64, id: u64) -> Result<Value, String> {
     let page = a["page"].as_u64().map(|p| p as usize);
     let mut d = with(|a| { v269::fill_tags(a); take::doc_now(a, &[]) }).ok_or_else(none)?;
     // 도형 알맹이는 이번에 읽거나 고칠 칸 것만 (긴 문서에서 모두 받지 않게)
-    let ks: Vec<String> = match n { "get_page" => d.page_keys(page.unwrap_or(0)), "propose" => a["commands"].as_array().into_iter().flatten().filter_map(|c| c["칸"].as_str()).filter_map(|k| d.resolve(k).ok()).collect(), _ => vec![] };
+    let ks: Vec<String> = match n { "propose" => a["commands"].as_array().into_iter().flatten().filter_map(|c| c["칸"].as_str()).filter_map(|k| d.resolve(k).ok()).collect(), _ => vec![] };
     if !ks.is_empty() { with(|x| take::fill_shapes(x, &mut d, ks)); }
     let last = d.page_count();
     if let Some(p) = page { if p >= last { return Err(format!("그런 페이지가 없습니다 (0~{})", last.saturating_sub(1))); } }
@@ -294,11 +333,25 @@ async fn tool(n: &str, a: &Value, job: u64, id: u64) -> Result<Value, String> {
         }
         "list_stamps" => {
             let l: Vec<Value> = pas_core::stamp::listing(&d).into_iter().filter(|s| page.map(|p| s["쪽"] == json!(p)).unwrap_or(true)).collect();
-            let at = a["from"].as_u64().unwrap_or(0) as usize;
-            let some: Vec<Value> = l.iter().skip(at).take(10).cloned().collect();
-            let left = l.len().saturating_sub(at + some.len());
-            let read: serde_json::Map<String, Value> = pas_core::stamp::seen(&d).into_iter().filter(|(n, _)| some.iter().any(|s| sv(&s["번호"]) == *n)).collect();
-            Ok(json!({"읽은도장": read, "도장번호": some.iter().map(|s| s["번호"].clone()).collect::<Vec<_>>(), "글": {"모두": l.len(), "여기": some, "남은것": left, "이어보기": if left > 0 { json!({"from": at + 10}) } else { Value::Null }}}))
+            let mut want: Vec<u64> = a["stamps"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()).collect();
+            // 차례대로 하는 중이면 이번 차의 도장만
+            let now = ui(|u| u.turns.get(u.turn).cloned()).unwrap_or_default();
+            if !now.is_empty() { want.retain(|n| now.contains(n)); if want.is_empty() { want = now.clone(); } }
+            let done = pas_core::turns::proposed(&d, &propose::waiting().await);
+            let ks = pas_core::refer::kans(&d, |_| true);
+            if !ks.is_empty() { with(|x| trace::fill(x, &mut d, &ks)); }
+            let g = pas_core::turns::give(&d, &l, &want, &done);
+            let here = g.here;
+            let read: serde_json::Map<String, Value> = pas_core::stamp::seen(&d).into_iter().filter(|(n, _)| here.iter().any(|s| sv(&s["번호"]) == *n)).collect();
+            let no: Vec<Value> = here.iter().map(|s| s["번호"].clone()).collect();
+            let mut say = g.note.unwrap_or_else(|| json!({"모두": l.len(), "여기": here}));
+            if !now.is_empty() { if let Some(o) = say.as_object_mut() { for k in ["차례", "지금", "다음차", "이미제안", "모두"] { o.shift_remove(k); } o.insert("하는법".into(), json!(format!("이번에는 도장 {}개만 합니다. {}이 도장들을 고친 제안 하나를 내고 끝내세요. 나머지 도장은 다음 차에 따로 부탁합니다", now.len(), if o.contains_key("이어읽기") { "「이어읽기」의 번호까지 마저 읽은 뒤 " } else { "" }))); } }
+            Ok(json!({"읽은도장": read, "도장번호": no, "글": say}))
+        }
+        "read_edits" => {
+            let k = pas_core::refer::target(&d, &a["kan"], &a["stamp"])?;
+            with(|x| trace::fill(x, &mut d, std::slice::from_ref(&k)));
+            out(json!(pas_core::trace::report(&d, &k, pas_core::trace::FULL)))
         }
         "stamp_picture" => {
             let st = pas_core::stamp::listing(&d).into_iter().find(|s| s["번호"] == a["stamp"]).ok_or("그런 도장이 없습니다")?;
@@ -307,7 +360,12 @@ async fn tool(n: &str, a: &Value, job: u64, id: u64) -> Result<Value, String> {
             let b64 = small(&f).await.ok_or("붙인 그림을 열지 못했습니다. 작가에게 알리세요")?;
             Ok(json!({"글": format!("도장 {}번에 붙인 그림 {}/{}", a["stamp"], i + 1, l.len()), "그림": b64, "꼴": "image/jpeg"}))
         }
-        "get_page" => { let p = page.unwrap_or(0); let v = d.page_detail(p).ok_or_else(none)?; ui(|u| u.seen.insert(p)); out(v) }
+        "get_page" => {
+            // 칸 하나의 도형: 그 칸만 읽은 것으로 침 (같은 페이지의 다른 칸을 고치려면 페이지를 읽어야 함)
+            if !sv(&a["kan"]).trim().is_empty() { let k = pas_core::refer::target(&d, &a["kan"], &Value::Null)?; with(|x| trace::fill_pics(x, &mut d, std::slice::from_ref(&k))); let v = pas_core::pic::read(&d, page, &json!(k), &a["part"])?; ui(|u| u.cells.insert(k)); return out(v); }
+            let p = page.unwrap_or(0); let ks = d.page_keys(p); with(|x| trace::fill_pics(x, &mut d, &ks));
+            let v = pas_core::pic::read(&d, Some(p), &Value::Null, &Value::Null)?; ui(|u| u.seen.insert(p)); out(v)
+        }
         "check" => out(json!({"검사": check::check(&d, page.as_ref().map(std::slice::from_ref))})),
         "find" => {
             let w = sv(&a["text"]).to_lowercase(); if w.trim().is_empty() { return Err("찾을 말이 비었습니다".into()); }
@@ -360,10 +418,15 @@ async fn small(path: &str) -> Option<String> {
 }
 /// 명령 묶음 → 「AI 제안」 파일. 지금 문서의 사본에 모두 해 보고, 하나라도 틀리면 내지 않음
 async fn propose(d: pas_core::PasDoc, a: &Value, job: u64, id: u64) -> Result<Value, String> {
-    let (who, seen) = ui(|u| (rules::outside(&u.who), u.seen.clone()));
+    let (who, mut seen, cells) = ui(|u| (rules::outside(&u.who), u.seen.clone(), u.cells.clone()));
+    // 페이지는 안 읽었어도 고칠 칸을 모두 하나씩 읽었으면 됨
+    let mut by: BTreeMap<usize, bool> = BTreeMap::new();
+    for k in a["commands"].as_array().into_iter().flatten().filter_map(|c| c["칸"].as_str()).filter_map(|k| d.resolve(k).ok()) { if let Some(p) = d.page_of(&k) { *by.entry(p).or_insert(true) &= cells.contains(&k); } }
+    seen.extend(by.into_iter().filter(|x| x.1).map(|x| x.0));
+    let far: Vec<String> = a["commands"].as_array().into_iter().flatten().filter_map(say::far).collect();
     let (prop, said, new) = make(&d, a, &who, &seen)?;
     let b = out::blob(serde_json::to_string_pretty(&prop).unwrap_or_default().as_bytes(), "application/json").map_err(|_| "제안을 만들지 못했습니다")?;
-    let kept = || Ok(json!({"글": {"알림": "제안을 냈습니다. 문서는 아직 그대로이고 작가가 받거나 버립니다.", "결과": said, "새로생긴검사거리": new}}));
+    let kept = || { let mut o = json!({"알림": "제안을 냈습니다. 문서는 아직 그대로이고 작가가 받거나 버립니다.", "결과": said, "새로생긴검사거리": new}); if !far.is_empty() { o["많이달라진그림"] = json!(far); } Ok(json!({"글": o})) };
     if memweb::ai() { propose::keep(&format!("{}_{:02}", job, id), &prop).await?; return kept(); }
     let name = format!("제안/제안_대화_{}_{:02}.json", job, id);
     if !call("quietPut", &[name.into(), b.into()]).await.map(|v| v.is_truthy()).unwrap_or(false) { return Err("제안 파일을 저장하지 못했습니다. 작가에게 알리세요".into()); }
@@ -401,12 +464,12 @@ pub fn wire() {
     let job = v["일"].as_u64().unwrap_or(0);
     if !(pg::server() || memweb::ai()) || job == 0 { return; }
     if sv(&v["문서"]) != base_key() { if let Some(s) = ss() { let _ = s.remove_item("pas-chat"); } spawn_local(async move { let _ = api("stop", Some(json!({"일": job}))).await; }); return; }
-    ui(|u| { u.job = job; u.talk = sv(&v["대화"]); u.doc = sv(&v["문서"]); });
-    open(true);
+    ui(|u| { u.job = job; u.talk = sv(&v["대화"]); u.doc = sv(&v["문서"]); u.turn = v["차"].as_u64().unwrap_or(0) as usize; u.turns = serde_json::from_value(v["차례"].clone()).unwrap_or_default(); });
+    open(true); step();
     spawn_local(async move {
         aiset::load().await;
         let who = sv(&aiset::who("채팅")["이름"]); ui(|u| u.who = who.split(' ').next().unwrap_or("AI").into());
         if let Ok(t) = api(&format!("read?대화={}", enc(&ui(|u| u.talk.clone()))), None).await { for m in t["말"].as_array().into_iter().flatten() { say(if m["누가"] == "나" { "me" } else { "ai" }, &sv(&m["글"])); } }
-        hear(job).await;
+        let (ok, made) = hear(job).await; next(ok, made);
     });
 }

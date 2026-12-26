@@ -1,6 +1,6 @@
 //! 도형(SVG) 공용 — 받은 SVG 거르기 · 가져오기/내보내기 · 화살촉 · 해치 · 그라데이션 · 다각형/별/호
 //! 화면(WASM) · 명령줄 · AI 도구가 같이 씀. 바깥 의존 없음.
-//! 거르기 규칙(TAGS · attr_ok)은 여기 한 곳 — 화면에 그리는 v2614::clean, AI 계산 도구 calc/src/svg.rs도 이것을 씀
+//! 거르기 규칙(TAGS · attr_keep)은 여기 한 곳 — 화면에 그리는 v2614::clean, AI 계산 도구 calc/src/svg.rs도 이것을 씀
 
 /// 남기는 태그 (소문자로 견줌) — 나머지는 안의 내용까지 뺌
 pub const TAGS: [&str; 24] = ["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "defs", "marker", "clippath", "lineargradient", "radialgradient", "stop", "pattern", "mask", "symbol", "use", "image", "title", "desc"];
@@ -8,8 +8,8 @@ pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_DEPTH: usize = 200;
 const MAX_NODES: usize = 100_000;
 
-struct Node { name: String, attrs: Vec<(String, String)>, kids: Vec<Kid> }
-enum Kid { El(Node), Text(String) }
+pub(crate) struct Node { pub name: String, pub attrs: Vec<(String, String)>, pub kids: Vec<Kid> }
+pub(crate) enum Kid { El(Node), Text(String) }
 
 fn bad() -> String { "SVG 파일을 읽지 못했습니다 (형식이 깨졌습니다)".to_string() }
 
@@ -37,8 +37,11 @@ fn decode(s: &str) -> Result<String, String> {
 fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
 fn name_ok(n: &str) -> bool { !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.')) && n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') }
 
-fn parse(src: &str) -> Result<Node, String> {
+pub(crate) fn parse(src: &str) -> Result<Node, String> {
     if src.len() > MAX_BYTES { return Err("4MB보다 큰 SVG는 받지 않습니다".to_string()); }
+    parse_any(src)
+}
+fn parse_any(src: &str) -> Result<Node, String> {
     let mut s = src.trim_start_matches('\u{feff}');
     let mut stack: Vec<Node> = vec![];
     let mut root: Option<Node> = None;
@@ -103,22 +106,79 @@ fn parse(src: &str) -> Result<Node, String> {
     Ok(root)
 }
 
-/// 속성 값이 괜찮은지 — 스크립트 · 바깥 주소
-fn value_ok(name: &str, v: &str) -> bool {
-    let l: String = v.chars().filter(|c| !c.is_whitespace() && !c.is_control()).collect::<String>().to_lowercase();
-    if l.contains("javascript:") || l.contains("@import") || l.contains("expression(") { return false; }
-    if l.match_indices("url(").any(|(i, _)| !l.get(i + 4..).map(|r| r.starts_with('#')).unwrap_or(false)) { return false; }
-    // CSS 는 \75rl( 처럼 글자를 숨겨 적을 수 있음
-    if l.contains('\\') && name != "d" { return false; }
-    if name == "href" || name == "xlink:href" { return v.starts_with('#') || (l.starts_with("data:image/") && !l.starts_with("data:image/svg")); }
-    true
+// ───── 거르기: 허락한 것만 남김 (막을 것을 하나씩 적으면 새 꼴이 빠져나감) ─────
+/// 칸 도형에 남기는 속성. 그 밖의 것(on… · class · data-k …)은 버림
+const ATTRS: [&str; 127] = [
+    "id", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "fr", "dx", "dy", "width", "height", "d", "points", "pathlength", "transform", "transform-origin",
+    "viewbox", "preserveaspectratio", "version", "href", "xlink:href", "xml:space", "style", "clippathunits", "gradientunits", "gradienttransform", "spreadmethod", "offset",
+    "maskunits", "maskcontentunits", "patternunits", "patterncontentunits", "patterntransform", "markerwidth", "markerheight", "markerunits", "refx", "refy", "orient",
+    "textlength", "lengthadjust", "rotate", "startoffset", "method", "spacing", "side",
+    "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset",
+    "stop-color", "stop-opacity", "opacity", "color", "display", "visibility", "overflow", "clip-path", "clip-rule", "mask", "mask-type", "filter", "marker", "marker-start", "marker-mid", "marker-end",
+    "paint-order", "vector-effect", "shape-rendering", "text-rendering", "image-rendering", "color-rendering", "color-interpolation", "mix-blend-mode", "isolation",
+    "font", "font-family", "font-size", "font-size-adjust", "font-style", "font-weight", "font-stretch", "font-variant", "font-kerning", "font-feature-settings", "font-variation-settings",
+    "text-anchor", "text-decoration", "text-transform", "letter-spacing", "word-spacing", "line-height", "white-space", "writing-mode", "text-orientation", "direction", "unicode-bidi",
+    "dominant-baseline", "alignment-baseline", "baseline-shift", "glyph-orientation-vertical", "glyph-orientation-horizontal",
+    // 저희가 적는 것: 레이어 이름 · 잠금, 돌린 각 · 크기, 무늬 · 그라데이션 값
+    "data-name", "data-lock", "data-rot", "data-sc", "data-pas", "data-kind", "data-c", "data-bg", "data-gap", "data-ang",
+];
+/// 화살표 · 치수 묶음과 번호 글에 저희가 붙이는 이름
+const CLASSES: [&str; 2] = ["pasg", "shno"];
+/// 그림으로만 쓰는 svg에 더 남기는 태그 · 속성 (필터)
+const PIC_TAGS: [&str; 30] = ["style", "filter", "switch", "view", "feblend", "fecolormatrix", "fecomponenttransfer", "fecomposite", "feconvolvematrix", "fediffuselighting", "fedisplacementmap", "fedistantlight", "fedropshadow", "feflood", "fefunca", "fefuncb", "fefuncg", "fefuncr", "fegaussianblur", "feimage", "femerge", "femergenode", "femorphology", "feoffset", "fepointlight", "fespecularlighting", "fespotlight", "fetile", "feturbulence", "color-profile"];
+const PIC_ATTRS: [&str; 47] = ["class", "type", "media", "in", "in2", "result", "mode", "values", "operator", "k1", "k2", "k3", "k4", "order", "kernelmatrix", "divisor", "bias", "targetx", "targety", "edgemode", "preservealpha", "kernelunitlength", "surfacescale", "diffuseconstant", "specularconstant", "specularexponent", "limitingconeangle", "azimuth", "elevation", "z", "pointsatx", "pointsaty", "pointsatz", "scale", "xchannelselector", "ychannelselector", "stddeviation", "tablevalues", "slope", "intercept", "amplitude", "exponent", "radius", "basefrequency", "numoctaves", "seed", "stitchtiles"];
+const PIC_LOOK: [&str; 7] = ["filterunits", "primitiveunits", "flood-color", "flood-opacity", "lighting-color", "color-interpolation-filters", "enable-background"];
+/// 값에 써도 되는 함수. 주소를 받는 것은 url( 하나뿐이고 그것도 #안쪽만
+const FUNCS: [&str; 63] = ["url", "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix", "calc", "min", "max", "clamp", "var", "matrix", "matrix3d", "translate", "translatex", "translatey", "translatez", "translate3d", "scale", "scalex", "scaley", "scalez", "scale3d", "rotate", "rotatex", "rotatey", "rotatez", "rotate3d", "skew", "skewx", "skewy", "perspective", "blur", "brightness", "contrast", "drop-shadow", "grayscale", "hue-rotate", "invert", "opacity", "saturate", "sepia", "linear-gradient", "radial-gradient", "conic-gradient", "inset", "circle", "ellipse", "polygon", "path", "not", "is", "where", "nth-child", "nth-of-type", "nth-last-child", "nth-last-of-type"];
+
+/// url("#g") · url( '#g' ) → url(#g). 따옴표가 든 안쪽 주소도 같은 뜻이라 꼴을 하나로 맞춤
+pub fn bare_url(v: &str) -> String {
+    let low = v.to_ascii_lowercase();
+    let (mut o, mut at) = (String::with_capacity(v.len()), 0);
+    while let Some(i) = low[at..].find("url(").map(|i| at + i) {
+        o.push_str(&v[at..i]); at = i + 4;
+        let inside = v[at..].split_once(')').map(|(a, _)| a);
+        let t = inside.unwrap_or("").trim();
+        let t = ['"', '\''].iter().find_map(|q| t.strip_prefix(*q).and_then(|t| t.strip_suffix(*q))).unwrap_or(t).trim();
+        match inside {
+            Some(a) if t.len() > 1 && t.starts_with('#') && !t.contains(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '(' | '\\')) => { o.push_str("url("); o.push_str(t); at += a.len(); }
+            _ => o.push_str(&v[at - 4..at]),
+        }
+    }
+    o.push_str(&v[at..]);
+    o
 }
-/// 이 속성을 남겨도 되나 (이름에 앞가지까지: xlink:href)
-pub fn attr_ok(n: &str, v: &str) -> bool {
+/// 값이 괜찮은지 — 스크립트 · 바깥 주소. 받는 글은 bare_url을 거친 것
+fn value_ok(name: &str, v: &str) -> bool {
+    if name == "d" || name == "data-name" { return true; }
+    let l: String = v.chars().filter(|c| !c.is_whitespace() && !c.is_control()).collect::<String>().to_lowercase();
+    if name == "href" || name == "xlink:href" { return v.starts_with('#') || (l.starts_with("data:image/") && !l.starts_with("data:image/svg")); }
+    if l.contains("javascript:") || l.contains("@import") { return false; }
+    // CSS 는 \75rl( 처럼 글자를 숨겨 적을 수 있음
+    if l.contains('\\') { return false; }
+    if l.match_indices("url(").any(|(i, _)| !l[i + 4..].starts_with('#')) { return false; }
+    // image-set("http://…") 처럼 url( 없이 주소를 받는 함수도 있으므로 아는 함수만
+    let w = v.to_lowercase();
+    w.match_indices('(').all(|(i, _)| { let h = &w[..i]; let f = &h[h.rfind(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).map(|j| j + h[j..].chars().next().map_or(1, char::len_utf8)).unwrap_or(0)..]; f.is_empty() || name == "font-family" || FUNCS.contains(&f) })
+}
+/// style 글에서 괜찮은 선언만. 하나가 나쁘다고 나머지까지 버리지 않음
+fn decls(v: &str, pic: bool) -> String {
+    let v = bare_url(v);
+    v.split(';').map(str::trim).filter(|d| match d.split_once(':') {
+        Some((p, x)) => { let p = p.trim().to_ascii_lowercase(); !x.trim().is_empty() && (pic || p.starts_with("--") || (ATTRS.contains(&p.as_str()) && !p.starts_with("data-") && p != "style" && !p.contains(':'))) && value_ok(if p == "font-family" { "font-family" } else { "style" }, d) }
+        None => false,
+    }).collect::<Vec<_>>().join(";")
+}
+/// 속성 하나를 거름 → 남길 값 (없으면 버림). 이름에 앞가지까지: xlink:href
+pub fn attr_keep(n: &str, v: &str) -> Option<String> { keep(n, v, false) }
+fn keep(n: &str, v: &str, pic: bool) -> Option<String> {
     let l = n.to_ascii_lowercase();
-    if l.starts_with("on") || l.starts_with("xmlns") { return false; }
-    if l.contains(':') && l != "xlink:href" && l != "xml:space" { return false; }
-    value_ok(&l, v)
+    let l = l.as_str();
+    if l == "class" && !pic { let t: Vec<&str> = v.split_whitespace().filter(|c| CLASSES.contains(c)).collect(); return (!t.is_empty()).then(|| t.join(" ")); }
+    if !(ATTRS.contains(&l) || pic && (PIC_ATTRS.contains(&l) || PIC_LOOK.contains(&l))) { return None; }
+    if l == "style" { return Some(decls(v, pic)).filter(|t| !t.is_empty()); }
+    let v = bare_url(v);
+    value_ok(l, &v).then_some(v)
 }
 
 // ───── <style> 의 .이름 · 태그 규칙을 요소에 옮겨 적음 (그림 도구가 이렇게 내보냄) ─────
@@ -131,7 +191,7 @@ fn css_rules(n: &Node, out: &mut Vec<Rule>) {
             let Some((sel, decl)) = block.split_once('{') else { continue };
             if sel.trim_start().starts_with('@') { continue; }
             for s in sel.split(',') {
-                for d in decl.split(';') { if let Some((p, v)) = d.split_once(':') { let (p, v) = (p.trim(), v.trim()); if name_ok(p) && !v.is_empty() && value_ok("style", v) { out.push((s.trim().to_string(), format!("{}:{}", p, v))); } } }
+                for d in decl.split(';') { if let Some((p, v)) = d.split_once(':') { let d = decls(&format!("{}:{}", p.trim(), v.trim()), false); if !d.is_empty() { out.push((s.trim().to_string(), d)); } } }
             }
         }
         return;
@@ -153,15 +213,14 @@ fn write(n: &Node, rules: &[Rule], o: &mut String) {
     let mut styled = false;
     for (a, v) in &n.attrs {
         if a == "style" {
-            // 선언 하나가 나쁘다고 나머지까지 버리지 않음
-            let own: Vec<&str> = v.split(';').filter(|d| !d.trim().is_empty() && value_ok("style", d)).collect();
-            let all = if css.is_empty() { own.join(";") } else { format!("{};{}", css, own.join(";")) };
+            let own = decls(v, false);
+            let all = if css.is_empty() { own } else { format!("{};{}", css, own) };
             let all = all.trim_end_matches(';');
             if !all.is_empty() { o.push_str(&format!(" style=\"{}\"", esc(all))); }
             styled = true;
             continue;
         }
-        if attr_ok(a, v) { o.push_str(&format!(" {}=\"{}\"", a, esc(v))); }
+        if let Some(v) = attr_keep(a, v) { o.push_str(&format!(" {}=\"{}\"", a, esc(&v))); }
     }
     if !styled && !css.is_empty() { o.push_str(&format!(" style=\"{}\"", esc(&css))); }
     if n.kids.is_empty() { o.push_str("/>"); return; }
@@ -185,7 +244,7 @@ pub fn clean_svg(src: &str) -> Result<String, String> {
     let root = parse(src)?;
     let mut rules = vec![]; css_rules(&root, &mut rules);
     let mut o = format!("<svg{}", NS);
-    for (a, v) in &root.attrs { if attr_ok(a, v) { o.push_str(&format!(" {}=\"{}\"", a, esc(v))); } }
+    for (a, v) in &root.attrs { if let Some(v) = attr_keep(a, v) { o.push_str(&format!(" {}=\"{}\"", a, esc(&v))); } }
     o.push('>'); o.push_str(&inner(&root, &rules)); o.push_str("</svg>");
     Ok(o)
 }
@@ -212,8 +271,8 @@ pub fn import_svg(src: &str) -> Result<([f64; 4], String), String> {
     };
     let mut body = inner(&root, &rules);
     if body.is_empty() { return Err("SVG 안에 가져올 도형이 없습니다".to_string()); }
-    let mut carry: String = root.attrs.iter().filter(|(a, v)| a != "style" && CARRY.contains(&a.as_str()) && attr_ok(a, v)).map(|(a, v)| format!(" {}=\"{}\"", a, esc(v))).collect();
-    let css = [style_of(&root, &rules), get("style").map(|v| v.split(';').filter(|d| !d.trim().is_empty() && value_ok("style", d)).collect::<Vec<_>>().join(";")).unwrap_or_default()].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(";");
+    let mut carry: String = root.attrs.iter().filter(|(a, _)| a != "style" && CARRY.contains(&a.as_str())).filter_map(|(a, v)| attr_keep(a, v).map(|v| format!(" {}=\"{}\"", a, esc(&v)))).collect();
+    let css = [style_of(&root, &rules), get("style").map(|v| decls(v, false)).unwrap_or_default()].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(";");
     if !css.is_empty() { carry += &format!(" style=\"{}\"", esc(&css)); }
     if !carry.is_empty() { body = format!("<g{}>{}</g>", carry, body); }
     Ok((vb, body))
@@ -223,6 +282,117 @@ pub fn import_svg(src: &str) -> Result<([f64; 4], String), String> {
 pub fn export_svg(vb: [f64; 4], par: &str, body: &str, mm: [f64; 2]) -> String {
     let par: String = par.chars().filter(|c| c.is_ascii_alphabetic() || *c == ' ').collect();
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg{} width=\"{}mm\" height=\"{}mm\" viewBox=\"{} {} {} {}\" preserveAspectRatio=\"{}\">{}</svg>\n", NS, num(mm[0]), num(mm[1]), num(vb[0]), num(vb[1]), num(vb[2]), num(vb[3]), par, body)
+}
+
+// ───── 스마트 오브젝트 (v2.6.29): 칸 하나 = 보통 .svg 하나 ─────
+/// 그림을 파일 안에 담으므로 도형보다 크게 받음
+pub const SMART_MAX: usize = 60 * 1024 * 1024;
+const SMART_META: &str = "foliocraft-smart";
+const SMART_PIC: &str = "foliocraft-picture";
+const SMART_SHAPE: &str = "foliocraft-shape";
+pub const SMART_KIND: &str = "FolioCraft 스마트 오브젝트";
+
+/// 칸의 그림: data URL · 돌리기 전 크기(mm) · 가운데 자리(mm) · 시계 방향 90도 몇 번
+pub struct SmartPic { pub data: String, pub size: [f64; 2], pub center: [f64; 2], pub turn: i64 }
+/// 칸의 도형: vb · par · 안쪽 svg
+pub struct SmartShape { pub vb: [f64; 4], pub par: String, pub body: String }
+/// 읽은 것. meta = 우리 JSON 글
+pub struct Smart { pub meta: String, pub pic: Option<String>, pub shape: Option<SmartShape> }
+
+/// 칸 하나 → 어디서나 열리는 SVG 글. 그림은 받은 data URL 그대로 담음
+pub fn smart_svg(mm: [f64; 2], pic: Option<&SmartPic>, shape: Option<&SmartShape>, flip: (bool, bool), font: &str, meta: &str) -> String {
+    // 글씨체를 적어 두지 않은 글도 다른 프로그램에서 같은 글씨로 보이게 바깥에 한 번 적음
+    let font: String = font.chars().filter(|c| !c.is_control() && !matches!(c, '<' | '>' | '\\' | ';')).take(300).collect();
+    let wrap = |t: String| if font.is_empty() { t } else { t.replacen("<svg", &format!("<svg font-family=\"{}\"", esc(&font)), 1) };
+    let head = format!("<metadata id=\"{}\">{}</metadata>", SMART_META, esc(meta));
+    if let (None, Some(s), (false, false)) = (pic, shape, flip) { return wrap(export_svg(s.vb, &s.par, &format!("{}{}", head, s.body), mm)); }
+    let mut o = head;
+    let (sx, sy) = (if flip.0 { -1 } else { 1 }, if flip.1 { -1 } else { 1 });
+    if flip != (false, false) { o += &format!("<g transform=\"matrix({} 0 0 {} {} {})\">", sx, sy, if flip.0 { num(mm[0]) } else { "0".into() }, if flip.1 { num(mm[1]) } else { "0".into() }); }
+    if let Some(p) = pic {
+        let (c, z) = (p.center, p.size);
+        let turn = if p.turn.rem_euclid(4) == 0 { String::new() } else { format!(" transform=\"rotate({} {} {})\"", p.turn.rem_euclid(4) * 90, num(c[0]), num(c[1])) };
+        o += &format!("<image id=\"{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\"{} xlink:href=\"{}\"/>", SMART_PIC, num(c[0] - z[0] / 2.0), num(c[1] - z[1] / 2.0), num(z[0]), num(z[1]), turn, esc(&p.data));
+    }
+    if let Some(s) = shape {
+        let par: String = s.par.chars().filter(|c| c.is_ascii_alphabetic() || *c == ' ').collect();
+        o += &format!("<svg id=\"{}\" x=\"0\" y=\"0\" width=\"{}\" height=\"{}\" viewBox=\"{} {} {} {}\" preserveAspectRatio=\"{}\">{}</svg>", SMART_SHAPE, num(mm[0]), num(mm[1]), num(s.vb[0]), num(s.vb[1]), num(s.vb[2]), num(s.vb[3]), par, s.body);
+    }
+    if flip != (false, false) { o += "</g>"; }
+    wrap(export_svg([0.0, 0.0, mm[0], mm[1]], "xMidYMid meet", &o, mm))
+}
+fn by_id<'a>(n: &'a Node, id: &str) -> Option<&'a Node> {
+    if n.attrs.iter().any(|a| a.0 == "id" && a.1 == id) { return Some(n); }
+    n.kids.iter().find_map(|k| match k { Kid::El(c) => by_id(c, id), _ => None })
+}
+/// 우리가 꺼낸 스마트 오브젝트인지 보고 읽음. 우리 JSON이 없으면 None (보통 그림)
+pub fn smart_read(src: &str) -> Result<Option<Smart>, String> {
+    if !src.contains(SMART_META) { return Ok(None); }
+    if src.len() > SMART_MAX { return Err("60MB보다 큰 스마트 오브젝트는 받지 않습니다".to_string()); }
+    let root = parse_any(src)?;
+    let Some(m) = by_id(&root, SMART_META).filter(|m| m.name == "metadata") else { return Ok(None) };
+    let meta: String = m.kids.iter().filter_map(|k| match k { Kid::Text(t) => Some(t.as_str()), _ => None }).collect();
+    let get = |n: &Node, a: &str| n.attrs.iter().find(|x| x.0 == a).map(|x| x.1.clone());
+    let pic = by_id(&root, SMART_PIC).filter(|n| n.name == "image").and_then(|n| get(n, "xlink:href").or_else(|| get(n, "href"))).filter(|d| value_ok("href", d) && d.starts_with("data:"));
+    let part = by_id(&root, SMART_SHAPE).filter(|n| n.name == "svg");
+    // 그림 없이 도형뿐이면 바깥 svg가 그대로 도형임
+    let sh = part.or(if pic.is_none() { Some(&root) } else { None });
+    let shape = match sh {
+        None => None,
+        Some(n) => {
+            let mut rules = vec![]; css_rules(&root, &mut rules);
+            let vb: Vec<f64> = get(n, "viewBox").map(|v| v.split(|c: char| c == ',' || c.is_whitespace()).filter(|x| !x.is_empty()).filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+            let vb = match vb.as_slice() { [x, y, w, h] if *w > 0.0 && *h > 0.0 && vb.iter().all(|v| v.is_finite()) => [*x, *y, *w, *h], _ => return Err(bad()) };
+            let body = inner(n, &rules);
+            if body.trim().is_empty() { None } else { Some(SmartShape { vb, par: get(n, "preserveAspectRatio").unwrap_or_else(|| "xMidYMid meet".into()).chars().filter(|c| c.is_ascii_alphabetic() || *c == ' ').take(30).collect(), body }) }
+        }
+    };
+    Ok(Some(Smart { meta, pic, shape }))
+}
+/// 레이어 짜임: 이름 · 끔 · 잠금 · 안에 든 것 (낱개는 이름을 붙인 것만)
+pub fn layers(body: &str) -> serde_json::Value {
+    fn go(n: &Node, d: usize, left: &mut usize) -> Vec<serde_json::Value> {
+        let mut o = vec![];
+        for k in &n.kids {
+            let Kid::El(e) = k else { continue };
+            let get = |a: &str| e.attrs.iter().find(|x| x.0 == a).map(|x| x.1.as_str());
+            if (e.name != "g" && get("data-name").is_none() && get("data-lock").is_none() && get("display") != Some("none")) || e.name == "defs" || *left == 0 || d > 12 { continue; }
+            *left -= 1;
+            let mut v = serde_json::json!({"이름": get("data-name").unwrap_or(if e.name == "g" { "묶음" } else { "낱개" }), "보임": get("display") != Some("none"), "잠금": get("data-lock") == Some("1")});
+            let kids = go(e, d + 1, left);
+            if !kids.is_empty() { v["안"] = serde_json::json!(kids); }
+            o.push(v);
+        }
+        o
+    }
+    parse_any(&format!("<svg>{}</svg>", body)).map(|r| serde_json::json!(go(&r, 0, &mut 400))).unwrap_or(serde_json::json!([]))
+}
+/// 그림으로 쓸 바깥 SVG: 보이는 모양(필터 · 스타일)은 두고 스크립트 · 이벤트 · 바깥 주소만 뺌
+pub fn safe_picture(src: &str) -> Result<String, String> {
+    if src.len() > SMART_MAX { return Err("60MB보다 큰 SVG는 받지 않습니다".to_string()); }
+    let root = parse_any(src)?;
+    fn css(t: &str) -> String {
+        let mut t = t.to_string();
+        while let Some(i) = t.find("/*") { let e = t[i..].find("*/").map(|e| i + e + 2).unwrap_or(t.len()); t.replace_range(i..e, " "); }
+        while let Some(i) = t.to_ascii_lowercase().find("@import") { let e = t[i..].find(';').map(|e| i + e + 1).unwrap_or(t.len()); t.replace_range(i..e, ""); }
+        bare_url(&t).split_inclusive('}').filter(|b| value_ok("style", b)).collect()
+    }
+    fn go(n: &Node, top: bool, o: &mut String) {
+        let l = n.name.to_ascii_lowercase();
+        // 링크는 껍데기만 벗김
+        let bare = l == "a";
+        if !bare && !top && !TAGS.contains(&l.as_str()) && !PIC_TAGS.contains(&l.as_str()) { return; }
+        if !bare {
+            o.push('<'); o.push_str(&n.name);
+            if top { o.push_str(NS); }
+            for (a, v) in &n.attrs { if let Some(v) = keep(a, v, true) { o.push_str(&format!(" {}=\"{}\"", a, esc(&v))); } }
+            o.push('>');
+        }
+        for k in &n.kids { match k { Kid::El(c) => go(c, false, o), Kid::Text(t) => o.push_str(&esc(&if l == "style" { css(t) } else { t.clone() })) } }
+        if !bare { o.push_str("</"); o.push_str(&n.name); o.push('>'); }
+    }
+    let mut o = String::with_capacity(src.len()); go(&root, true, &mut o);
+    Ok(o)
 }
 
 // ───── 화살촉 · 무늬 · 그라데이션 (svg 안 defs) ─────
@@ -354,5 +524,64 @@ mod tests {
         assert_eq!(star_pts([0.0, 0.0], [0.0, -2.0], 5, 0.5).split(' ').count(), 10);
         assert_eq!(arc_d([0.0, 0.0], [1.0, 0.0], [0.0, 1.0], false), "M1,0A1 1 0 0 1 0,1");
         assert!(arc_d([0.0, 0.0], [1.0, 0.0], [0.0, -1.0], true).contains("0 1 1 0,-1L0,0Z"));
+    }
+    #[test] fn smart_round() {
+        let body = r#"<g data-name="주기" data-lock="1"><text x="1" y="2">가 &amp; 나</text></g><path data-name="선" display="none" d="M0 0L5 5"/><g><rect width="2" height="2"/></g>"#;
+        let meta = r#"{"형식":"x","이름":"<b> & \"q\""}"#;
+        let sh = SmartShape { vb: [0.0, 0.0, 50.0, 40.0], par: "xMidYMid meet".into(), body: body.into() };
+        let pic = SmartPic { data: "data:image/png;base64,AAAA".into(), size: [60.0, 40.0], center: [25.0, 20.0], turn: 1 };
+        for (p, s, f) in [(None, true, (false, false)), (Some(&pic), true, (false, false)), (Some(&pic), false, (true, false)), (None, true, (false, true))] {
+            let t = smart_svg([100.0, 80.0], p, s.then_some(&sh), f, "\"가 체\", sans-serif", meta);
+            let r = smart_read(&t).unwrap().unwrap();
+            assert_eq!(r.meta, meta);
+            assert_eq!(r.pic.is_some(), p.is_some());
+            assert_eq!(r.shape.as_ref().map(|x| x.body.as_str()), s.then_some(body), "{}", t);
+            if s { assert_eq!(r.shape.unwrap().vb, [0.0, 0.0, 50.0, 40.0]); }
+        }
+        let l = layers(body);
+        assert_eq!(l.as_array().unwrap().len(), 3);
+        assert_eq!((l[0]["이름"].as_str(), l[0]["잠금"].as_bool(), l[1]["보임"].as_bool()), (Some("주기"), Some(true), Some(false)));
+        assert!(smart_read("<svg><g/></svg>").unwrap().is_none());
+    }
+    #[test] fn smart_bad() {
+        // 우리 표시를 달고 온 나쁜 파일도 같은 규칙으로 거름
+        let t = r##"<svg viewBox="0 0 9 9" xmlns:xlink="x"><metadata id="foliocraft-smart">{}</metadata><script>alert(1)</script><g onclick="x()"><rect width="3" height="3" style="fill:url(http://e/x);stroke:red"/></g><image xlink:href="http://e/a.png"/></svg>"##;
+        let b = smart_read(t).unwrap().unwrap().shape.unwrap().body;
+        assert!(!b.contains("script") && !b.contains("onclick") && !b.contains("http") && b.contains("stroke:red"), "{}", b);
+        assert!(smart_read(r#"<svg viewBox="0 0 9 9"><metadata id="foliocraft-smart">{}</metadata><image id="foliocraft-picture" href="http://e/a.png"/></svg>"#).unwrap().unwrap().pic.is_none());
+    }
+    /// v2.6.29 밖에서 온 svg가 화면을 멈추게 하던 이름표: 칸 이름표(class="blk" data-k)를 흉내 냄
+    #[test] fn no_foreign_labels() {
+        let t = r##"<svg viewBox="0 0 9 9"><metadata id="foliocraft-smart">{}</metadata><style>.blk{fill:red}</style><g class="pasg blk" data-name="기둥(가)" data-lock="1"><rect class="blk" data-k="3_1" data-act="x" tabindex="0" contenteditable="true" width="3" height="3"/></g></svg>"##;
+        let b = smart_read(t).unwrap().unwrap().shape.unwrap().body;
+        for bad in ["blk", "data-k", "data-act", "tabindex", "contenteditable"] { assert!(!b.contains(bad), "{} {}", bad, b); }
+        for ok in ["class=\"pasg\"", "data-name=\"기둥(가)\"", "data-lock=\"1\"", "style=\"fill:red\""] { assert!(b.contains(ok), "{} {}", ok, b); }
+    }
+    /// v2.6.29 url( 없이 바깥 주소를 부르는 꼴
+    #[test] fn no_address_without_url() {
+        for bad in ["background-image:image-set('http://e/a.png' 1x)", "mask-image:-webkit-image-set(\"http://e/a.png\" 1x)", "cursor:image-set('http://e/a.png' 1x),auto", "mask:image-set('http://e/a.png' 1x)", "fill:image('http://e/a.png')", "fill:src('http://e/a.png')",
+            "mask:/*'*/image-set('http://e/a.png' 1x)/*'*/", "mask:cross-fade(url('http://e/a.png'),red)", "fill:url('http://e/#g')", "fill:url(\"#g\" , url(http://e/a))", "fill:url( 'http://e/a.png' )", "fill:URL(//e/a.png)", "mask:\\69mage-set('http://e/a.png' 1x)"] {
+            let one = clean_svg(&format!("<svg><rect style=\"{};stroke:red\" width=\"3\"/></svg>", bad.replace('"', "&quot;"))).unwrap();
+            assert!(!one.contains("//e") && one.contains("stroke:red"), "{} {}", bad, one);
+            let pic = safe_picture(&format!("<svg><style>.a{{{}}}.b{{fill:red}}</style><rect class=\"a\" style=\"{};stroke:red\" width=\"3\"/></svg>", bad, bad.replace('"', "&quot;"))).unwrap();
+            assert!(!pic.contains("//e") && pic.contains("stroke:red") && pic.contains(".b{fill:red}"), "{} {}", bad, pic);
+        }
+        for ok in ["fill:rgb(1, 2, 3)", "transform:translate(3px, 4px) rotate(5deg)", "stroke:hsl(20 30% 40%)", "font-family:'가람 (바탕)'", "fill:var(--a)"] { assert_eq!(attr_keep("style", ok).as_deref(), Some(ok)); }
+        assert_eq!(attr_keep("transform", "translate (3 4) scale(2)").as_deref(), Some("translate (3 4) scale(2)"));
+        assert_eq!(attr_keep("transform", "image-set('http://e')"), None);
+    }
+    /// v2.6.29 따옴표가 든 안쪽 주소가 지워져 그라데이션 · 자르기가 사라지던 것
+    #[test] fn quoted_inner_url() {
+        let t = r##"<svg><style>.a{fill:url("#g")}</style><rect class="a" clip-path="url('#c')" style="stroke:url( &quot;#g&quot; ) red;filter:URL(#f)" width="3"/></svg>"##;
+        let o = clean_svg(t).unwrap();
+        for ok in ["fill:url(#g)", "clip-path=\"url(#c)\"", "stroke:url(#g) red", "filter:url(#f)"] { assert!(o.contains(ok), "{} {}", ok, o); }
+        let p = safe_picture(t).unwrap();
+        for ok in [".a{fill:url(#g)}", "clip-path=\"url(#c)\"", "stroke:url(#g) red"] { assert!(p.contains(ok), "{} {}", ok, p); }
+    }
+    #[test] fn picture_filter() {
+        let t = r##"<svg width="9" height="9" onload="a()" xmlns:q="z" q:v="1"><style>@import url(http://e/a.css);.a{fill:red}.b{fill:url(http://e)}.c{fill:url(#g)}</style><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><a href="http://e"><rect class="a" filter="url(#f)" width="3" height="3"/></a><script>x</script><foreignObject><p/></foreignObject><q:k/><image href="//e/a.png"/><image href="data:image/png;base64,AA"/></svg>"##;
+        let o = safe_picture(t).unwrap();
+        for bad in ["http://e", "onload", "script", "foreignObject", "import", "//e", "q:"] { assert!(!o.contains(bad), "{} {}", bad, o); }
+        for ok in ["feGaussianBlur", "url(#f)", "url(#g)", "data:image/png", "class=\"a\"", ".a{fill:red}", "xmlns=\"http"] { if ok.starts_with("xmlns") { assert!(o.contains("w3.org/2000/svg")); } else { assert!(o.contains(ok), "{} {}", ok, o); } }
     }
 }

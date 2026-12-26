@@ -175,7 +175,7 @@ fn draw() {
             let uses = rs.iter().filter(|x| x.src.is_some() && x.src == r.src).count();
             let nm = im.map(|i| if i.label.is_empty() { i.name.clone() } else { i.label.clone() }).unwrap_or_default();
             h += &format!(r#"<div class="pcr {}" data-k="{}"><span class="pct">{}</span><span class="pcn" title="{}">{}<small>{}</small></span><span class="pcs">{:.0}×{:.0}mm<small>{}</small></span><em>{}</em><button class="sm" data-pc="one">{}</button>{}</div>"#,
-                cl, esc(&r.k), im.map(|i| format!(r#"<img src="{}" loading="lazy">"#, i.url)).unwrap_or_default(), esc(&im.map(|i| sv(&i.spec["파일"])).filter(|f| !f.is_empty()).map(|f| format!("그림 파일: {}", f)).unwrap_or_default()), esc(&label(a, &r.k)), esc(&nm), r.mm[0], r.mm[1],
+                cl, esc(&r.k), im.map(|i| format!(r#"<img {} loading="lazy">"#, imgq::attr(&i.url))).unwrap_or_default(), esc(&im.map(|i| sv(&i.spec["파일"])).filter(|f| !f.is_empty()).map(|f| format!("그림 파일: {}", f)).unwrap_or_default()), esc(&label(a, &r.k)), esc(&nm), r.mm[0], r.mm[1],
                 im.map(|i| format!("{:.0}×{:.0}px", i.w, i.h)).unwrap_or_default(), note, if im.is_some() { w::PC_SWAP } else { w::PC_PUT },
                 if uses > 1 { format!(r#"<button class="sm" data-pc="all">{} {}{}</button>"#, w::PC_ALL, uses, w::PC_ALL2) } else { String::new() });
         }

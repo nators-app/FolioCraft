@@ -81,6 +81,7 @@ pub fn say_new(m: &str) { if let Some(s) = ss() { let _ = s.set_item("pas-say", 
 /// 다시 열린 뒤의 말에 more를 덧붙임
 pub async fn open_base_say(name: String, list: Option<String>, more: &str) { match make_base(name, list).await { Ok(m) => { if !more.is_empty() { say_after(&format!("{} {}", m, more)); } reload() } Err(e) => toast(&e) } }
 pub(super) async fn make_base(name: String, list: Option<String>) -> Result<String, String> {
+    if ved::unsaved() { return Err(w::VED_FIRST.into()); }
     match call("openBase", &[name.clone().into(), list.clone().unwrap_or_default().into()]).await {
         Ok(v) => {
             let r: Value = v.as_string().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
@@ -156,7 +157,7 @@ pub(super) fn mini(p: usize) -> String {
         for k in ks.iter().take(160) {
             let r = v269::rect(a, k);
             let bx = format!("left:{:.1}%;top:{:.1}%;width:{:.1}%;height:{:.1}%", r[0] / pw * 100.0, r[1] / ph * 100.0, r[2] / pw * 100.0, r[3] / ph * 100.0);
-            if let Some(i) = a.img_of(k).and_then(|s| a.imgs.get(&s)) { h += &format!(r#"<img src="{}" loading="lazy" draggable="false" style="{}">"#, i.url, bx); continue; }
+            if let Some(i) = a.img_of(k).and_then(|s| a.imgs.get(&s)) { h += &format!(r#"<img {} loading="lazy" draggable="false" style="{}">"#, imgq::attr(&i.url), bx); continue; }
             let bg = a.s.sty.get(k).and_then(|s| s["bg"].as_str()).filter(|c| pas_core::pal::ok(c)).map(pal::css);
             if let Some(c) = bg { h += &format!(r#"<u style="{};background:{}"></u>"#, bx, c); }
             else if !kan::text_of(a, k).trim().is_empty() || a.s.dat.contains_key(k) { h += &format!(r#"<u class="t" style="{}"></u>"#, bx); }
