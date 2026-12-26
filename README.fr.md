@@ -12,11 +12,13 @@
 
 ## Fonctionnalités
 
+- **Un écran d’accueil et une fenêtre de nouveau document.** Reprenez votre travail, ouvrez un document récent ou choisissez le format, les marges et le nombre de pages d’un nouveau document.
 - **Une mise en page qui reste nette.** Les cellules s’alignent sur la grille quand vous les déplacez. Pour placer un élément librement, réduisez l’aimantation ou désactivez-la.
 - **Images, plans, textes et tableaux** sur une même page, avec vos propres styles de cellule et préréglages de couleurs.
 - **Une ligne de commande dans l’éditeur**, comme en CAO : sélectionnez une cellule, puis tapez `M` et Entrée pour la déplacer, ou `C` et Entrée pour la copier. Quatre modes de copie sont proposés : simple, au même endroit, à intervalles réguliers ou depuis un point de base. Les raccourcis se modifient dans un fichier texte.
 - **Export PDF** avec, par défaut, du vrai texte dans lequel on peut faire une recherche. L’éditeur crée lui-même le PDF, polices incorporées, sans passer par l’impression du navigateur. La fenêtre de sortie suit la page en cours d’édition et peut ajouter des traits de coupe ou réunir plusieurs pages sur une feuille. Cette fonction est nouvelle et n’a pas encore été vérifiée sur un PC Windows. Exportez une page, un projet ou tout le portfolio.
 - **Export PowerPoint, InDesign et SVG** (`.pptx`, `.idml`, `.svg`). Les textes y restent modifiables et, dans les fichiers PowerPoint et InDesign, les tableaux restent de vrais tableaux. Les fichiers n’ont été vérifiés pour l’instant que dans LibreOffice et Scribus, pas encore dans PowerPoint, InDesign ou Illustrator. L’import de ces formats n’est pas encore possible.
+- **Enregistrement automatique et assemblage.** Les dix derniers enregistrements automatiques sont conservés à part des fichiers que vous enregistrez vous-même. Vous pouvez aussi réunir le document, le PDF, les images, les textes et la liste des polices dans un dossier, ou tout exporter dans un seul fichier HTML.
 - **Des mises en page à partir d’une image.** Ajoutez l’image d’une page qui vous plaît : FolioCraft la découpe en cellules que vous pouvez ajuster, placer ou enregistrer comme préréglage.
 - **Un thème à vous.** Donnez à chaque panneau sa couleur, sa luminosité et son motif. Seul l’éditeur change, jamais vos pages ni vos PDF.
 - **Des panneaux détachables.** Le panneau de droite et la barre d’outils de gauche peuvent s’ouvrir chacun dans leur propre fenêtre, par exemple sur un second écran. Leur position est mémorisée.
@@ -28,7 +30,7 @@ FolioCraft comprend un serveur MCP : une application d’IA comme Claude peut ai
 
 ![Une proposition de l’IA, avec les boutons pour accepter ou refuser à côté de la page](docs/ai-proposal.png)
 
-L’éditeur contient aussi un panneau de discussion. Il fonctionne avec votre propre clé API pour Claude et d’autres fournisseurs d’IA, ou avec un modèle installé sur votre ordinateur. Si vous utilisez l’IA d’un fournisseur, les textes et images nécessaires de la page lui sont envoyés, et l’éditeur vous en avertit d’abord.
+L’éditeur contient aussi un panneau de discussion. Il fonctionne avec votre propre clé API pour Claude et d’autres fournisseurs d’IA, ou avec un modèle installé sur votre ordinateur. Si vous utilisez l’IA d’un fournisseur, les textes et images nécessaires de la page lui sont envoyés, et l’éditeur vous en avertit d’abord. Sous Windows, les clés API sont conservées dans le Gestionnaire d’identification de Windows, et non dans le document ou le dossier des réglages.
 
 [Compilez d’abord le programme](#essayer), puis indiquez cette commande comme serveur MCP dans votre application d’IA :
 
