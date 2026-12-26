@@ -19,10 +19,14 @@
 - **PDF export** with real, searchable text by default. The editor writes the PDF itself, with the fonts embedded and no browser printing. Its output window follows the page you are editing and can add crop marks or put several pages on one sheet. This writer is new and has not been confirmed on a Windows PC yet. Export one page, one project or the whole portfolio.
 - **PowerPoint, InDesign and SVG export** (`.pptx`, `.idml`, `.svg`) with text you can keep editing. Tables stay real tables in PowerPoint and InDesign. So far the files have been checked only in LibreOffice and Scribus, not in PowerPoint, InDesign or Illustrator. Importing these formats is not supported yet.
 - **Autosave and packaging.** The last ten autosaves are kept apart from the files you save yourself. You can also collect the document, PDF, pictures, text and font list in one folder, or export everything as a single HTML file.
+- **A shape editor.** Open one cell in a full window to draw lines, shapes, points and callouts over a drawing or photo. You can save the cell as an SVG file and drag it back in later.
+- **Reusable cells that stay linked.** Save a cell as a sample and use it on many pages. Change one copy, update the sample, and the other copies follow. FolioCraft shows how many places will change first.
 - **Layouts from a picture.** Drop in an image of a page you like and FolioCraft splits it into cells you can adjust, place or save as a preset.
-- **Your own theme.** Give each panel its own color, brightness and pattern. The theme changes only the editor, never your pages or PDFs.
+- **Skins and your own theme.** Put on one of three built-in skins, or give each panel its own color, pattern and picture, moving ones included. A skin is a zip file you can edit and share. Only the editor changes, never your pages or PDFs.
 - **Panels that detach.** Open the right panel or the left toolbar in its own window, for example to keep it on a second monitor. Each one remembers its place.
 - **Your files stay on your PC.** The editor opens in your browser but is served only from your own computer (127.0.0.1). There is no account and no upload. The one exception is the optional AI chat below, which stays off until you set it up.
+
+![The editor with the built-in “Evening train” skin](docs/skin-evening-train.png)
 
 ## Working with AI
 

@@ -19,10 +19,14 @@
 - **Export PDF** avec, par défaut, du vrai texte dans lequel on peut faire une recherche. L’éditeur crée lui-même le PDF, polices incorporées, sans passer par l’impression du navigateur. La fenêtre de sortie suit la page en cours d’édition et peut ajouter des traits de coupe ou réunir plusieurs pages sur une feuille. Cette fonction est nouvelle et n’a pas encore été vérifiée sur un PC Windows. Exportez une page, un projet ou tout le portfolio.
 - **Export PowerPoint, InDesign et SVG** (`.pptx`, `.idml`, `.svg`). Les textes y restent modifiables et, dans les fichiers PowerPoint et InDesign, les tableaux restent de vrais tableaux. Les fichiers n’ont été vérifiés pour l’instant que dans LibreOffice et Scribus, pas encore dans PowerPoint, InDesign ou Illustrator. L’import de ces formats n’est pas encore possible.
 - **Enregistrement automatique et assemblage.** Les dix derniers enregistrements automatiques sont conservés à part des fichiers que vous enregistrez vous-même. Vous pouvez aussi réunir le document, le PDF, les images, les textes et la liste des polices dans un dossier, ou tout exporter dans un seul fichier HTML.
+- **Un éditeur de formes.** Ouvrez une cellule en grand pour tracer des lignes, des formes, des points et des légendes sur un plan ou une photo. La cellule peut être enregistrée en SVG, puis replacée plus tard par glisser-déposer.
+- **Des cellules modèles liées.** Enregistrez une cellule comme modèle et utilisez-la sur plusieurs pages. Modifiez une copie, mettez le modèle à jour, et les autres copies suivent. FolioCraft indique d’abord combien d’emplacements vont changer.
 - **Des mises en page à partir d’une image.** Ajoutez l’image d’une page qui vous plaît : FolioCraft la découpe en cellules que vous pouvez ajuster, placer ou enregistrer comme préréglage.
-- **Un thème à vous.** Donnez à chaque panneau sa couleur, sa luminosité et son motif. Seul l’éditeur change, jamais vos pages ni vos PDF.
+- **Des habillages et un thème à vous.** Choisissez l’un des trois habillages fournis, ou donnez à chaque panneau sa couleur, son motif et son image, même animée. Un habillage est un fichier zip que vous pouvez modifier et partager. Seul l’éditeur change, jamais vos pages ni vos PDF.
 - **Des panneaux détachables.** Le panneau de droite et la barre d’outils de gauche peuvent s’ouvrir chacun dans leur propre fenêtre, par exemple sur un second écran. Leur position est mémorisée.
 - **Vos fichiers restent sur votre ordinateur.** L’éditeur s’ouvre dans le navigateur, mais il ne fonctionne que sur votre propre machine (127.0.0.1). Pas de compte, pas d’envoi de fichiers. La seule exception est la discussion avec l’IA présentée plus bas, qui est facultative et reste désactivée tant que vous ne l’avez pas configurée.
+
+![L’éditeur avec l’habillage fourni « Train du soir »](docs/skin-evening-train.png)
 
 ## Travailler avec l’IA
 
