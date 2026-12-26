@@ -1,6 +1,6 @@
 //! 「AI 연결」 창 — 이 PC의 AI 프로그램에 PAS 를 연결하고 풂.
 //! 설정 파일을 고치는 일은 모두 본체(src/aiapps.rs)가 함. 화면은 프로그램 이름표(id)만 보냄.
-//! 자리: 통합정보 「화면」 아래 (aiset.rs). window.__sianAi()는 거기로 데려감
+//! 자리: 설정 창 「앱과 플러그인」 (setwin.rs). window.__sianAi()는 거기로 데려감
 use super::*;
 
 thread_local! {
@@ -10,19 +10,8 @@ thread_local! {
     static BUSY: RefCell<bool> = const { RefCell::new(false) };
 }
 
-const HEAD: &str = "이 PC의 AI 앱에 PAS 잇기 (MCP · 플러그인)";
-const TITLE: &str = "AI 연결";
-const NOTE: &str = "이 PC에서 찾은 AI 프로그램에 PAS를 연결합니다. 다른 연결은 건드리지 않습니다.";
-/// 연결한 뒤에 쓰는 것들 (메뉴 「AI」에도 같은 줄이 있음)
-const MORE: &str = r#"<div class="mut" style="margin:6px 0;line-height:2"><button type="button" class="sm" data-go="aibar">AI에게 화면 맡기기</button> <button type="button" class="sm" data-go="chat">AI와 대화</button>
-<br>연결한 AI는 처음에는 화면을 보기만 합니다. 직접 움직이려 하면 그때 화면에서 허락을 묻습니다.</div>"#;
-const STYLE: &str = "<style>#aiDlg .bwin{width:min(720px,calc(94vw/var(--uiz,1)))}#aiDlg .air{display:flex;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line)}\
-#aiDlg .air .an{flex:1;min-width:0}#aiDlg .air .an b{font-size:13px}#aiDlg .air small{display:block;color:var(--ink3);font-size:11px;overflow-wrap:anywhere}\
-#aiDlg .ast{font-size:11.5px;border-radius:12px;padding:2px 9px;background:var(--sf2);color:var(--t2);white-space:nowrap}\
-#aiDlg .ast.connected{background:#DDF0E4;color:#17603A}#aiDlg .ast.old,#aiDlg .ast.partial,#aiDlg .ast.double,#aiDlg .ast.disabled{background:#FBF0D9;color:#7A5410}\
-#aiDlg .ast.broken,#aiDlg .ast.unreadable,#aiDlg .ast.foreign{background:#FBE3E1;color:#9B2C24}\
-#aiDlg .say{margin:6px 0;padding:6px 9px;background:var(--sf2);color:var(--t1);border-radius:6px;white-space:pre-line}#aiDlg textarea{width:100%;box-sizing:border-box;height:130px;font:12px monospace}\
-#aiDlg summary{cursor:pointer;margin:8px 0 2px;color:var(--ink3)}#aiDlg button:disabled{opacity:.5;cursor:default}</style>";
+const HEAD: &str = "AI 앱에 PAS 연결 (MCP)";
+const NOTE: &str = "이 PC에서 찾은 AI 앱에 PAS를 연결합니다. 다른 연결은 건드리지 않습니다. 연결한 AI는 처음에는 화면을 보기만 하고, 직접 움직이려 하면 그때 허락을 묻습니다.";
 
 /// 본체에 물음 (GET · POST). 화면 표를 함께 보냄
 async fn ask(method: &str, path: &str) -> Result<Value, String> {
@@ -102,30 +91,27 @@ fn row(a: &Value) -> String {
 }
 fn draw() {
     let Some(d) = q("#aiDlg") else { return };
-    let top = d.query_selector(".bwin").ok().flatten().map(|w| w.scroll_top()).unwrap_or(0);
     let open = d.query_selector("details[open]").ok().flatten().is_some();
     let (mut here, mut away) = (String::new(), String::new());
     APPS.with(|a| for x in a.borrow().iter() {
         let gone = x["state"] == "none" || (x["state"] == "manual" && sv(&x["label"]).contains("없음"));
         if gone { away += &row(x) } else { here += &row(x) }
     });
-    if here.is_empty() { here = format!(r#"<div class="mut">{}</div>"#, if busy() { "찾는 중…" } else { "이 PC에서 AI 프로그램을 찾지 못했습니다." }); }
+    if here.is_empty() { here = if busy() { format!(r#"{}<p class="nt" role="status">이 PC의 AI 앱을 찾는 중입니다.</p>"#, setwin::SKEL) } else { r#"<p class="mt">이 PC에서 AI 앱을 찾지 못했습니다. 앱을 깐 뒤 「다시 찾기」를 눌러 주세요.</p>"#.into() }; }
     let said = SAY.with(|s| s.borrow().clone());
     let snip = SNIP.with(|s| s.borrow().clone());
     let dis = if busy() || waiting().is_empty() { " disabled" } else { "" };
     let away = if away.is_empty() { away } else { format!(r#"<details{}><summary>이 PC에 없는 프로그램</summary>{}</details>"#, if open { " open" } else { "" }, away) };
     d.set_inner_html(&format!(
-        r#"{STYLE}<div class="bwin" role="group" aria-label="{TITLE}"><div class="bh"><b>{TITLE}</b><span class="sp"></span><button type="button" class="sm pri" data-ai="all"{dis}>모두 연결</button><button type="button" class="sm" data-ai="again">다시 찾기</button></div><div class="mut">{NOTE}</div>{MORE}{}{}{here}{away}</div>"#,
+        r#"<h4>{HEAD}</h4><p class="nt">{NOTE}</p>{}{}{here}{away}<div class="acts"><button type="button" class="sm pri" data-ai="all"{dis}>모두 연결</button><button type="button" class="sm" data-ai="again"{}>다시 찾기</button></div>"#,
         if said.is_empty() { String::new() } else { format!(r#"<div class="say" role="status">{}</div>"#, esc(&said)) },
-        if snip.is_empty() { String::new() } else { format!("<textarea readonly>{}</textarea>", esc(&snip)) },
+        if snip.is_empty() { String::new() } else { format!("<textarea readonly aria-label=\"설정에 넣을 글\">{}</textarea>", esc(&snip)) },
+        if busy() { " disabled" } else { "" },
     ));
-    if let Some(w) = d.query_selector(".bwin").ok().flatten() { w.set_scroll_top(top); }
 }
 
 fn click(e: MouseEvent) {
     let t = e.target();
-    
-    if let Some(b) = closest(&t, "[data-go]") { acts::ai_open(&data(&b, "go")); return; }
     let Some(b) = closest(&t, "[data-ai]") else { return };
     let what = data(&b, "ai");
     if busy() { return; }
@@ -155,18 +141,14 @@ fn click(e: MouseEvent) {
     spawn_local(act(what, id));
 }
 
-/// 통합정보의 AI 자리(aiset.rs) 안에 그림
+/// 설정 창의 「앱과 플러그인」 안에 그림
 pub fn open() {
     let Some(host) = q("#aiApps") else { return };
-    let d = q("#aiDlg").unwrap_or_else(|| {
-        let h = create("h3", ""); h.set_text_content(Some(HEAD)); let _ = host.append_child(&h);
-        let d = create("div", "bld ain"); d.set_id("aiDlg");
+    if q("#aiDlg").is_none() {
+        let d = create("div", ""); d.set_id("aiDlg");
         let _ = host.append_child(&d);
         listen::<MouseEvent>(&d, "click", None, click);
-        // 글을 쓰는 동안 화면의 단축키가 듣지 않게
-        listen::<KeyboardEvent>(&d, "keydown", None, |e| e.stop_propagation());
-        d
-    });
+    }
     say(String::new());
     SNIP.with(|s| s.borrow_mut().clear());
     set_busy(true);

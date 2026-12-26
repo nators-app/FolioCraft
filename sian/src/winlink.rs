@@ -7,7 +7,7 @@ fn why(e: &JsValue) -> String {
     if e.is_instance_of::<js_sys::TypeError>() { return "PAS 본체와 이어지지 않습니다".into(); }
     Reflect::get(e, &"message".into()).ok().and_then(|m| m.as_string()).filter(|m| !m.is_empty()).unwrap_or_else(|| "까닭을 알 수 없습니다".into())
 }
-async fn ask(path: &str, id: &str, body: Option<Value>) -> Result<Value, String> {
+pub(crate) async fn ask(path: &str, id: &str, body: Option<Value>) -> Result<Value, String> {
     let b = body.map(|b| JsValue::from_str(&b.to_string())).unwrap_or(JsValue::NULL);
     let t = call("win", &[path.into(), id.into(), b]).await.map_err(|e| why(&e))?.as_string().unwrap_or_default();
     serde_json::from_str(&t).map_err(|_| "답을 읽지 못했습니다".to_string())
@@ -76,21 +76,22 @@ pub fn reveal() {
 /// 탐색기에서 끌어다 놓은 문서 (그림이 아닌 것). true = 문서라서 여기서 맡음
 pub fn dropped(files: &[web_sys::File]) -> bool {
     let is = |f: &web_sys::File, l: &[&str]| { let n = f.name().to_lowercase(); l.iter().any(|e| n.ends_with(e)) };
-    let Some(f) = files.iter().find(|f| is(f, &[".json", ".html", ".htm"])).cloned() else { return false };
+    let Some(f) = files.iter().find(|f| is(f, &[".folc", ".json", ".html", ".htm"])).cloned() else { return false };
     if files.len() > 1 { toast("문서는 하나씩 끌어다 놓아 주세요"); return true; }
     spawn_local(async move {
-        if is(&f, &[".json"]) { match JsFuture::from(f.text()).await.ok().and_then(|t| t.as_string()) { Some(t) => save::load_text(t, f.name()).await, None => toast("파일을 읽지 못했습니다") } }
+        if is(&f, &[".folc", ".json"]) { match JsFuture::from(f.text()).await.ok().and_then(|t| t.as_string()) { Some(t) => save::open_text(t, f.name()).await, None => toast("파일을 읽지 못했습니다") } }
         else if pg::server() { pg::import_html(f.into()).await; } else { toast("HTML은 PAS 프로그램으로 열었을 때 들여올 수 있습니다"); }
     });
     true
 }
 
 // ───────────────────────── 설정 창 ─────────────────────────
-pub fn section() -> &'static str { r#"<h4 id="setWin">윈도우 연결</h4><div id="setWinBox"><div class="brow">살펴보는 중…</div></div>"# }
+/// 갈래를 열 때마다 새로 넣음 (누르기를 이 상자에 이으므로 겹치지 않게)
+pub const BOX: &str = r#"<div id="setWinBox"><div class="skel" aria-hidden="true"><i></i><i></i><i></i></div><p class="nt" role="status">윈도우 연결을 살펴보는 중입니다.</p></div>"#;
 /// 설정 창이 그려진 뒤: 지금 상태를 물어 채움
 pub fn fill() {
     let Some(b) = q("#setWinBox") else { return };
-    if !pg::server() { b.set_inner_html(r#"<div class="brow">PAS 프로그램으로 열었을 때 쓸 수 있습니다.</div>"#); return; }
+    if !pg::server() { b.set_inner_html(setwin::NEED); return; }
     // 체크도 click으로 받음: change는 프로그램이 누른 것도 사람이 누른 것처럼 옴
     listen::<MouseEvent>(&b, "click", None, |e| {
         if !e.is_trusted() { if closest(&e.target(), "#setWinBox input").is_some() { e.prevent_default(); } return; }
@@ -117,17 +118,17 @@ async fn all_on() {
 }
 fn draw(r: Result<Value, String>) {
     let Some(b) = q("#setWinBox") else { return };
-    let r = match r { Ok(r) => r, Err(e) => { b.set_inner_html(&format!(r#"<div class="brow">상태를 읽지 못했습니다: {}</div>"#, esc(&e))); return } };
-    if r["됨"] != true { b.set_inner_html(r#"<div class="brow">윈도우에서 켰을 때 쓸 수 있습니다.</div>"#); return; }
+    let r = match r { Ok(r) => r, Err(e) => { b.set_inner_html(&format!(r#"<p class="er" role="alert">상태를 읽지 못했습니다. {}</p>"#, esc(&e))); return } };
+    if r["됨"] != true { b.set_inner_html(r#"<p class="off">윈도우에서 켰을 때 쓸 수 있습니다.</p>"#); return; }
     let mut h = String::from("<p>파일 탐색기에서 바로 열고 PDF로 만듭니다. 켠 것만 이 계정에 적고, 끄면 지웁니다.</p>");
     let l = r["항목"].as_array().cloned().unwrap_or_default();
     for (kind, title) in [("메뉴", "파일 우클릭 메뉴"), ("바로가기", "바로가기"), ("창", "프로그램 창")] {
         let rows: String = l.iter().filter(|x| x["갈래"] == kind).map(|x| {
             let s = sv(&x["상태"]);
-            format!(r#"<label class="winr"><input type="checkbox" data-win="{}"{}{}> <span><b>{}</b><small>{}{}</small></span></label>"#, esc(&sv(&x["id"])), if s == "켬" { " checked" } else { "" }, if s == "남" { " disabled" } else { "" }, esc(&sv(&x["이름"])), esc(&sv(&x["설명"])), if sv(&x["까닭"]).is_empty() { String::new() } else { format!(" <i>{}</i>", esc(&sv(&x["까닭"]))) })
+            format!(r#"<label class="winr"><input type="checkbox" role="switch" data-win="{}"{}{}> <span><b>{}</b><small>{}{}</small></span></label>"#, esc(&sv(&x["id"])), if s == "켬" { " checked" } else { "" }, if s == "남" { " disabled" } else { "" }, esc(&sv(&x["이름"])), esc(&sv(&x["설명"])), if sv(&x["까닭"]).is_empty() { String::new() } else { format!(" <i>{}</i>", esc(&sv(&x["까닭"]))) })
         }).collect();
         if !rows.is_empty() { h += &format!(r#"<div class="winh">{}</div>{}"#, title, rows); }
     }
-    h += r#"<div class="brow"><button type="button" class="sm" data-winall="on">모두 켜기</button><button type="button" class="sm" data-winall="off">모두 되돌리기</button></div><p>윈도우 11에서는 우클릭한 뒤 「추가 옵션 표시」(Shift+F10)를 누르면 보입니다. 파일을 100개 넘게 고르면 메뉴가 나오지 않습니다.</p>"#;
+    h += r#"<div class="acts"><button type="button" class="sm" data-winall="on">모두 켜기</button><button type="button" class="sm" data-winall="off">모두 되돌리기</button></div><p>윈도우 11에서는 우클릭한 뒤 「추가 옵션 표시」(Shift+F10)를 누르면 보입니다. 파일을 100개 넘게 고르면 메뉴가 나오지 않습니다.</p>"#;
     b.set_inner_html(&h);
 }

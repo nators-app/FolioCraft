@@ -4,6 +4,8 @@
 use super::*;
 
 const DIR: &str = "제안";
+/// 웹 화면의 「AI와 대화」 · 「AI 조언」이 낸 제안의 이름 앞머리. 폴더가 아니라 이 브라우저 안(보관.js 의 box)에 있음
+pub const WEB: &str = "제안_웹_";
 thread_local! {
     static LIST: RefCell<Vec<(String, Value)>> = RefCell::new(vec![]);
     static TIMER: RefCell<Option<i32>> = RefCell::new(None);
@@ -20,24 +22,43 @@ thread_local! {
 /// 폴더의 제안 파일 읽기 (ask = 폴더 허락을 물어도 됨 — 누르기로 연 때만)
 async fn fetch(ask: bool) -> Option<Vec<(String, Value)>> {
     let r = call("listFiles", &[DIR.into(), ".json".into(), ask.into()]).await.ok()?;
-    if !Array::is_array(&r) { return None; }
-    let mut names: Vec<(String, f64)> = Array::from(&r).iter().map(|x| (Reflect::get(&x, &"name".into()).ok().and_then(|v| v.as_string()).unwrap_or_default(), Reflect::get(&x, &"t".into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.0))).collect();
+    let web = memweb::has_box();
+    if !Array::is_array(&r) && !web { return None; }
+    let l = if Array::is_array(&r) { Array::from(&r) } else { Array::new() };
+    let mut names: Vec<(String, f64)> = l.iter().map(|x| (Reflect::get(&x, &"name".into()).ok().and_then(|v| v.as_string()).unwrap_or_default(), Reflect::get(&x, &"t".into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.0))).collect();
+    if web {
+        names.retain(|n| !n.0.starts_with(WEB)); // 폴더에 같은 앞머리의 파일이 있어도 이 브라우저의 것과 섞이지 않게
+        let t = memweb::boxed("list", &[]).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
+        names.extend(serde_json::from_str::<Value>(&t).unwrap_or_default().as_array().into_iter().flatten().map(|x| (sv(&x["name"]), fv(&x["t"]))));
+    }
     names.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
     if SEEN.with(|s| *s.borrow() == names) && LIST.with(|l| l.borrow().len() == names.len()) { return Some(LIST.with(|l| l.borrow().clone())); }
     let keep = names.clone();
     let mut out = vec![];
     for (n, _) in names {
-        let t = call("readFile", &[format!("{}/{}", DIR, n).into(), true.into(), ask.into()]).await.ok().and_then(|v| v.as_string());
+        let t = if web && n.starts_with(WEB) { memweb::boxed("read", &[n.as_str().into()]).await } else { call("readFile", &[format!("{}/{}", DIR, n).into(), true.into(), ask.into()]).await };
+        let t = t.ok().and_then(|v| v.as_string());
         let v = t.and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok()).unwrap_or(json!({"설명": "읽을 수 없는 제안 파일입니다", "명령": []}));
         out.push((n, v));
     }
     SEEN.with(|s| *s.borrow_mut() = keep);
     Some(out)
 }
+/// 이 브라우저 안에 제안 한 장을 둠 (문서 폴더가 없어도 받을 수 있게)
+pub async fn keep(id: &str, prop: &Value) -> Result<(), String> {
+    let t = serde_json::to_string_pretty(prop).unwrap_or_default();
+    if !memweb::boxed("put", &[format!("{}{}.json", WEB, id).into(), t.into()]).await.map(|v| v.is_truthy()).unwrap_or(false) { return Err("제안을 저장하지 못했습니다. 브라우저의 저장 공간을 확인해 주세요".into()); }
+    poke(); Ok(())
+}
 /// 새 제안이 왔다고 본체가 알려 줄 때 바로 다시 읽음
 pub fn poke() { spawn_local(refresh(false)); }
 fn badge(n: usize) {
     if let Some(b) = q("#bProp .pbdg") { b.set_text_content(Some(&n.to_string())); cls(&b, "zero", n == 0); }
+}
+/// 받거나 버린 제안 치우기: 폴더의 것은 받음 · 버림 폴더로, 이 브라우저의 것은 지움
+async fn away(name: &str, to: &str) -> bool {
+    let r = if memweb::has_box() && name.starts_with(WEB) { memweb::boxed("del", &[name.into()]).await } else { call("moveFile", &[format!("{}/{}", DIR, name).into(), to.into()]).await };
+    r.map(|v| v.is_truthy()).unwrap_or(false)
 }
 async fn refresh(ask: bool) {
     if BUSY.with(|b| b.get()) { return; }
@@ -186,9 +207,9 @@ fn run(items: Vec<(String, Value)>, take: bool) {
         let to = format!("{}/{}", DIR, if take { "받음" } else { "버림" });
         let mut left = 0;
         for name in &done {
-            if !call("moveFile", &[format!("{}/{}", DIR, name).into(), to.clone().into()]).await.ok().map(|v| v.is_truthy()).unwrap_or(false) { left += 1; }
+            if !away(name, &to).await { left += 1; }
         }
-        let file = if done.is_empty() { String::new() } else if left == 0 { format!(" · 파일은 「{}」로 옮김", to.replace('/', "\\")) } else { format!(" · 파일{} 옮기지 못함 (폴더 허락을 확인해 주세요)", if one { "을".to_string() } else { format!(" {}개를", left) }) };
+        let file = if done.is_empty() || (left == 0 && memweb::has_box() && done.iter().all(|n| n.starts_with(WEB))) { String::new() } else if left == 0 { format!(" · 파일은 「{}」로 옮김", to.replace('/', "\\")) } else { format!(" · 파일{} 옮기지 못함 (폴더 허락을 확인해 주세요)", if one { "을".to_string() } else { format!(" {}개를", left) }) };
         toast(&format!("{}{}", msg, file));
         LIST.with(|l| l.borrow_mut().retain(|x| !done.contains(&x.0)));
         SEEN.with(|s| s.borrow_mut().clear());
@@ -203,7 +224,7 @@ async fn turn(l: Vec<(String, Value)>) {
     let plan = with(|a| pg::fit(a, &take::doc_now(a, &[&v]), &v, &take::cmds_of(&v))).unwrap_or(Err("화면이 준비되지 않았습니다".into()));
     match plan.and_then(|p| pg::reorder(p.list, p.go)) {
         Ok(m) => {
-            let moved = call("moveFile", &[format!("{}/{}", DIR, name).into(), format!("{}/받음", DIR).into()]).await.ok().map(|v| v.is_truthy()).unwrap_or(false);
+            let moved = away(&name, &format!("{}/받음", DIR)).await;
             let mut m = format!("{} — 페이지 차례 제안을 받았습니다 (바로 되돌리기(Ctrl+Z)로 돌아갈 수 있고, 저장하기를 해야 문서에 남음)", m.trim());
             if !moved { m += " · 제안 파일은 옮기지 못함 (폴더 허락을 확인해 주세요)"; }
             if l.len() > 1 { m += &format!(" · 다른 페이지 차례 제안 {}건은 받지 않음", l.len() - 1); }
@@ -220,8 +241,10 @@ async fn turn(l: Vec<(String, Value)>) {
     draw().await;
     BUSY.with(|b| b.set(false));
 }
+/// 그 페이지로 감
+pub fn see(p: usize) { if let Some(sh) = sheet_of(p) { if he(&sh).offset_parent().is_none() { info::show_tab("all"); } sh.scroll_into_view(); with(|a| a.set_cur(p)); } }
 pub fn close() { open(false); }
-fn open(on: bool) {
+pub fn open(on: bool) {
     let Some(p) = q("#propPop") else { return };
     cls(&p, "on", on);
     if let Some(b) = q("#bProp") { cls(&b, "on", on); b.set_attribute("aria-pressed", if on { "true" } else { "false" }).ok(); }
@@ -242,6 +265,10 @@ pub fn wire() {
     let pop = create("div", "pop");
     pop.set_id("propPop");
     pop.set_inner_html(r#"<div class="ph">AI 제안 <small>문서 폴더 「제안」 · 5초마다 다시 봄</small></div><div id="propList"></div><div class="mut">받기 = 화면에 바로 적용하고 파일은 「제안\받음」으로 · 버리기 = 「제안\버림」으로. 받은 것은 되돌리기(Ctrl+Z) 한 번으로 모두 취소됩니다.</div>"#);
+    if memweb::has_box() {
+        if let Some(e) = pop.query_selector(".ph small").ok().flatten() { e.set_text_content(Some(words::PROP_WEB_HEAD)); }
+        if let Some(e) = pop.query_selector(":scope > .mut").ok().flatten() { e.set_text_content(Some(words::PROP_WEB_FOOT)); }
+    }
     doc().body().unwrap().append_child(&pop).ok();
     listen::<MouseEvent>(&b, "click", None, |_| { let on = q("#propPop.on").is_none(); open(on); });
     listen::<MouseEvent>(&pop, "click", None, |e| {
@@ -249,7 +276,7 @@ pub fn wire() {
         if closest(&t, ".prAll").is_some() { take_all(); }
         else if let Some(x) = closest(&t, ".prOk") { act(data(&x, "i").parse().unwrap_or(0), true); }
         else if let Some(x) = closest(&t, ".prNo") { act(data(&x, "i").parse().unwrap_or(0), false); }
-        else if let Some(x) = closest(&t, ".prpg b[data-p]") { if let Ok(p) = data(&x, "p").parse::<usize>() { if let Some(sh) = sheet_of(p) { if he(&sh).offset_parent().is_none() { info::show_tab("all"); } sh.scroll_into_view(); with(|a| a.set_cur(p)); } } }
+        else if let Some(x) = closest(&t, ".prpg b[data-p]") { if let Ok(p) = data(&x, "p").parse::<usize>() { see(p); } }
     });
     // 닫혀 있어도 허락된 폴더면 가끔 수만 셈 (묻지 않음)
     spawn_local(refresh(false));

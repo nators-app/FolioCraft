@@ -81,7 +81,7 @@ pub async fn sweep() {
     if old.is_empty() { return; }
     let mut all = String::new();
     if let Some(s) = ls() { for i in 0..s.length().unwrap_or(0) { if let Some(k) = s.key(i).ok().flatten().filter(|k| k.starts_with("pas-sian-rs:")) { all += &s.get_item(&k).ok().flatten().unwrap_or_default(); } } }
-    for i in 1..=5 { let Ok(v) = call("autoGet", &[JsValue::from_f64(i as f64)]).await else { return }; all += &v.as_string().unwrap_or_default(); }
+    for i in 1..=crate::save::AUTO_N { let Ok(v) = call("autoGet", &[JsValue::from_f64(i as f64)]).await else { return }; all += &v.as_string().unwrap_or_default(); }
     for id in old { if all.contains(&id) { continue; } if call("idbDel", &[id.clone().into()]).await.is_ok() { m.remove(&id); } }
     put_bin(&m);
 }

@@ -115,7 +115,9 @@ fn make(a: &mut App, p: usize, t: [f64; 2], r: [f64; 4]) -> String {
     d["종류"] = json!(KIND); d["끝"] = json!([t]);
     a.s.dat.insert(k.clone(), d);
     let z = a.top_z(p, &k) + 1;
-    a.s.sty.insert(k.clone(), json!({"lb": "숨김", "bd": "없음", "nobg": true, "ov": true, "fs": 8.0, "pdl": [0.4, 0.8, 0.4, 0.8], "wb": true, "z": z}));
+    let mut st = json!({"lb": "숨김", "bd": "없음", "nobg": true, "ov": true, "fs": 8.0, "pdl": [0.4, 0.8, 0.4, 0.8], "wb": true, "z": z});
+    setfont::start(&mut st);
+    a.s.sty.insert(k.clone(), st);
     a.render_all(); a.save(); a.select(&k);
     k
 }

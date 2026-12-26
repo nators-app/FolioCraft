@@ -23,7 +23,7 @@ thread_local! {
 
 fn src_of(e: &Value) -> usize { e["쪽"].as_u64().or_else(|| e["빈"].as_u64()).unwrap_or(0) as usize }
 fn blank(e: &Value) -> bool { e["빈"].is_u64() }
-fn identity() -> Vec<PageRef> { let n = TPL.with(|t| t.borrow().len()); (0..n).map(|i| PageRef { id: i as u32, e: json!({"쪽": i}) }).collect() }
+pub fn identity() -> Vec<PageRef> { let n = TPL.with(|t| t.borrow().len()); (0..n).map(|i| PageRef { id: i as u32, e: json!({"쪽": i}) }).collect() }
 /// 편집 상태가 가리키는 차례
 pub fn layout(s: &St) -> Vec<PageRef> { if s.pp.is_empty() { identity() } else { s.pp.clone() } }
 pub fn current() -> Vec<PageRef> { CUR.with(|c| c.borrow().clone()) }
@@ -503,11 +503,17 @@ pub fn arrange(list: &[Value], go: usize) -> Result<String, String> {
         Ok((Some(a.cur), before, thin(&a.plan)))
     }).unwrap_or_else(|| Err("화면이 바쁩니다 — 잠시 뒤 다시 해 주세요".into()))?;
     let (Some(go), before, after) = out else { return Ok("바뀐 것이 없습니다".into()) };
+    let toc = finish(before_set, &before, &after, &had, go);
+    log::push(json!({"명령": "쪽.차례", "목록": list}));
+    Ok(if toc.is_empty() { format!("페이지 {}장", list.len()) } else { format!("페이지 {}장 · {}", list.len(), toc) })
+}
+/// 차례를 바꾼 뒤: 묶음 장수 · 다시 그리기 · 목차 · 보여 줄 페이지. 목차를 고쳤으면 그 말
+fn finish(before_set: Value, before: &Value, after: &Value, had: &HashSet<u32>, go: usize) -> String {
     multi::clear();
     hd::unselect_quiet();
     let set0 = before_set.clone();
     let mut set = before_set;
-    pas_core::pages::recount(&mut set, &before, &after);
+    pas_core::pages::recount(&mut set, before, after);
     if set != info::set_now() { info::upd_set(|s| *s = set); }
     with(|a| {
         let fresh: HashSet<usize> = current().iter().enumerate().filter(|(_, r)| !had.contains(&r.id)).map(|(n, _)| n).collect();
@@ -519,11 +525,43 @@ pub fn arrange(list: &[Value], go: usize) -> Result<String, String> {
         let c = Closure::once_into_js(info::redraw);
         let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), 0);
     }
-    log::push(json!({"명령": "쪽.차례", "목록": list}));
     // 탭 누르기는 지금 누르기가 끝난 뒤에 (누르기 안에서 또 누르면 오류)
     let c = Closure::once_into_js(move || show(go));
     let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), 0);
-    Ok(if toc.is_empty() { format!("페이지 {}장", list.len()) } else { format!("페이지 {}장 · {}", list.len(), toc) })
+    toc
+}
+/// 편집 상태를 차례 new의 번호로 (new에 없는 페이지는 빠짐). 맞출 수 없으면 None
+pub fn rebase(s: &St, new: &[PageRef]) -> Option<St> {
+    let old = layout(s);
+    if old == new { return Some(s.clone()); }
+    let m = Map1 { to: old.iter().map(|r| new.iter().position(|x| x.id == r.id)).collect(), src: old.iter().map(|r| src_of(&r.e)).collect(), new: new.to_vec() };
+    let mut t = moved(s, &m, &[]).ok()?;
+    t.pp = if new == identity().as_slice() { vec![] } else { new.to_vec() };
+    Some(t)
+}
+/// 문서를 연 때의 차례 · 이름 · 묶음으로 (base = 화면 안에서 바꿔 연 문서의 처음, 없으면 파일 그대로). 뺀 페이지는 처음 모습으로 살리고 새 페이지는 뺌. 되돌리기 한 번
+pub fn rewind(base: Option<St>) -> Result<(), String> {
+    if !ready() { return Err(words::BK_LOST.into()); }
+    let before_set = info::set_now();
+    let had: HashSet<u32> = current().iter().map(|r| r.id).collect();
+    let (before, after, go) = with(|a| {
+        sync(a);
+        let old = current();
+        let want = base.as_ref().map(layout).unwrap_or_else(identity);
+        let mut t = rebase(&a.s, &want).ok_or(words::BK_TIED)?;
+        let before = thin(&a.plan);
+        let go = old.get(a.cur).and_then(|r| want.iter().position(|x| x.id == r.id)).unwrap_or(0);
+        info::rec_snap(a);
+        if let Err(e) = apply(a, &want) { info::drop_snap_in(a); return Err(e); }
+        let first = base.unwrap_or_else(|| pgback::from_file(a));
+        for (p, r) in want.iter().enumerate() { if !had.contains(&r.id) { pgback::put_page(&mut t, &first, p); } }
+        a.s = t;
+        a.sel = None;
+        a.cur = go;
+        Ok((before, thin(&a.plan), go))
+    }).unwrap_or_else(|| Err("화면이 바쁩니다 — 잠시 뒤 다시 해 주세요".into()))?;
+    finish(before_set, &before, &after, &had, go);
+    Ok(())
 }
 /// 본체 없이 연 화면에서 다른 차례의 문서를 열 때: 문서의 페이지마다 처음 배치표의 어느 페이지에서 왔는지 찾아 화면을 그 차례로 펼침.
 /// 문서에는 차례가 없으므로(배치표가 이미 그 차례) 칸 종류 · 이름 · 자리와 페이지 이름으로 견줌. 온 곳을 못 찾으면 새 빈 페이지. 맞았는지는 부른 쪽이 지문으로 확인

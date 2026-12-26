@@ -41,7 +41,7 @@ thread_local! {
 /// 이어져 있지 않으면 빈 글 (「AI와 대화」가 자기 창만 움직이게 함께 보냄)
 pub fn win_name() -> String { NAME.with(|n| n.borrow().clone()) }
 fn perf() -> f64 { win().performance().map(|p| p.now()).unwrap_or(0.0) }
-fn send(v: Value) { WS.with(|w| { if let Some(w) = w.borrow().as_ref() { if w.ready_state() == WebSocket::OPEN { let _ = w.send_with_str(&v.to_string()); } } }); }
+fn send(v: Value) { if memweb::ai() { webhub::from_screen(v); return; } WS.with(|w| { if let Some(w) = w.borrow().as_ref() { if w.ready_state() == WebSocket::OPEN { let _ = w.send_with_str(&v.to_string()); } } }); }
 async fn sleep(ms: i32) { let p = Promise::new(&mut |ok, _| { let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(&ok, ms); }); let _ = JsFuture::from(p).await; }
 fn mark(a: &App) -> u64 { let mut h = std::collections::hash_map::DefaultHasher::new(); a.sig().hash(&mut h); info::set_now().to_string().hash(&mut h); h.finish() }
 /// 지금 화면이 딛고 있는 파일 (저장했으면 그 파일)
@@ -127,6 +127,7 @@ fn build() {
     let b = create("div", ""); b.set_id("aiBar"); b.set_attribute("role", "status").ok();
     b.set_inner_html(r#"<span class="d"></span><span class="t"></span><select aria-label="AI가 어디까지 할 수 있나" title="PAS에 연결된 모든 AI(PC의 AI 앱 · AI와 대화)에 걸립니다.&#10;보기만: 화면을 보고, 고칠 것은 제안으로 냄&#10;직접 움직이기: 30분 동안 화면에서 직접 고침&#10;화면 못 보게: 화면은 못 보고, 저장된 문서만 읽음&#10;명령 창의 CLI는 막지 않습니다."><option value="보기">보기만 (고칠 것은 제안으로)</option><option value="손">직접 움직이기 (30분)</option><option value="끔">화면 못 보게</option></select><button type="button" class="un" title="AI가 바로 고친 것을 한 번에 되돌립니다">AI가 고친 것 되돌리기</button><button type="button" class="st" title="멈추기: 화면을 보는 것도, 열린 문서를 읽거나 제안하는 것도 모두 거절합니다.&#10;다시 맡기거나 PAS를 새로 켜면 풀립니다."></button><button type="button" class="cx" title="이 띠를 닫습니다. AI 메뉴의 「AI에게 화면 맡기기」로 다시 엽니다" aria-label="띠 닫기">×</button>"#);
     if let Some(u) = b.query_selector(".un").ok().flatten() { css(&u, "display", "none"); }
+    if memweb::ai() { if let Some(s) = b.query_selector("select").ok().flatten() { s.set_attribute("title", words::AIBAR_WEB).ok(); } }
     if let Some(x) = doc().body() { x.append_child(&b).ok(); }
     listen::<MouseEvent>(&b, "click", None, |e| {
         if !e.is_trusted() { return; }
@@ -567,7 +568,7 @@ fn touched(e: &web_sys::Event) {
 }
 
 // ───────────────────────── 줄 잇기 ─────────────────────────
-fn on_msg(v: Value) {
+pub fn on_msg(v: Value) {
     match sv(&v["꼴"]).as_str() {
         "일" => { let (n, name, val, who, p) = (v["번호"].as_u64().unwrap_or(0), sv(&v["이름"]), v["값"].clone(), sv(&v["누가"]), v["양보"].as_f64().unwrap_or(8000.0)); spawn_local(run(n, name, val, who, p)); }
         "이름" => NAME.with(|n| *n.borrow_mut() = sv(&v["창"])),
@@ -619,7 +620,7 @@ fn connect() {
 const STOPPED: &str = "AI를 멈췄습니다 — 다시 맡기려면 AI 메뉴의 「AI에게 화면 맡기기」";
 const MINE_UI: &str = "#aiBar,#aiAsk,.aisay,#aiFile";
 pub fn wire() {
-    if !pg::server() || vq::print_win() { return; }
+    if !(pg::server() || memweb::ai()) || vq::print_win() { return; }
     build();
     let c = Closure::<dyn FnMut()>::new(|| bar(if STOP.with(|s| s.get()) { STOPPED } else { match LEVEL.with(|l| l.borrow().clone()).as_str() { "손" => "AI가 화면을 움직일 수 있습니다", "끔" => "AI가 화면을 보지 못합니다", _ => "AI가 화면을 보기만 합니다" } }, false));
     let _ = Reflect::set(&win(), &"__sianAiBar".into(), c.as_ref()); c.forget(); // 「AI」 메뉴가 부름
@@ -639,5 +640,5 @@ pub fn wire() {
     listen::<MouseEvent>(&doc().into(), "click", None, |e| { if let Some(s) = closest(&e.target(), ".aisay .x") { if let Some(b) = s.closest(".aisay").ok().flatten() { b.remove(); } for x in qa(".aibox") { x.remove(); } } });
     let c = Closure::<dyn FnMut()>::new(beat);
     let _ = win().set_interval_with_callback_and_timeout_and_arguments_0(c.as_ref().unchecked_ref(), 700); c.forget();
-    connect();
+    if memweb::ai() { webhub::wire(); } else { connect(); }
 }

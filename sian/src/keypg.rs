@@ -204,7 +204,7 @@ fn wire_calc() {
     hub::cap::<web_sys::Event>("change", |e| if let Some(t) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) { if t.has_attribute("data-calc") { calc_end(&t); fire(&t, "input"); } });
     hub::cap::<web_sys::FocusEvent>("focusout", |e| if let Some(t) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) { calc_end(&t); });
 }
-fn fire(t: &Element, ev: &str) { let o = web_sys::EventInit::new(); o.set_bubbles(true); if let Ok(x) = web_sys::Event::new_with_event_init_dict(ev, &o) { let _ = t.dispatch_event(&x); } }
+pub fn fire(t: &Element, ev: &str) { let o = web_sys::EventInit::new(); o.set_bubbles(true); if let Ok(x) = web_sys::Event::new_with_event_init_dict(ev, &o) { let _ = t.dispatch_event(&x); } }
 
 // ───────────────────────── 우클릭 메뉴 글쇠 ─────────────────────────
 fn context() -> bool {

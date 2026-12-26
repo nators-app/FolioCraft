@@ -45,21 +45,23 @@ fn soon(ms: i32, f: impl FnOnce() + 'static) {
 fn build(items: &[Item], label: &str, lv: usize) -> (Element, Vec<Row>) {
     let t = acts::table();
     let (mut rows, mut h) = (vec![], String::new());
+    let lt = |r: &str| t.letter(r).map(|c| format!(r#" data-lt="{0}" aria-keyshortcuts="{0}""#, c)).unwrap_or_default();
     let mi = |rows: &mut Vec<Row>, r: Row, role: &str, more: &str, mark: &str, name: &str, end: &str, off: bool| {
+        let l = match &r { Row::Act(id) => t.letter(id), Row::Sub(n, _) => t.letter(n), _ => None }.map(|c| format!(r#" data-l="{}""#, c)).unwrap_or_default();
         let n = rows.len(); rows.push(r);
-        format!(r#"<div class="mi{}" id="mi{}_{}" data-n="{}" role="{}"{}{}><span class="mk">{}</span><span class="nm">{}</span>{}</div>"#, if off { " off" } else { "" }, lv, n, n, role, more, if off { r#" aria-disabled="true""# } else { "" }, mark, esc(name), end)
+        format!(r#"<div class="mi{}" id="mi{}_{}" data-n="{}" role="{}"{}{}><span class="mk">{}</span><span class="nm"{}>{}</span>{}</div>"#, if off { " off" } else { "" }, lv, n, n, role, more, if off { r#" aria-disabled="true""# } else { "" }, mark, l, esc(name), end)
     };
     for i in items {
         match i {
             Item::Line => h += r#"<div class="ms" role="separator"></div>"#,
-            Item::Sub(n, v) => h += &mi(&mut rows, Row::Sub(n, v.clone()), "menuitem", r#" aria-haspopup="menu" aria-expanded="false""#, "", n, &format!(r#"<span class="ar">{}</span>"#, look::svg("chevr")), false),
+            Item::Sub(n, v) => h += &mi(&mut rows, Row::Sub(n, v.clone()), "menuitem", &format!(r#" aria-haspopup="menu" aria-expanded="false"{}"#, lt(n)), "", n, &format!(r#"<span class="ar">{}</span>"#, look::svg("chevr")), false),
             Item::Act(id) => {
                 let Some(a) = t.act(id) else { continue };
                 let (w, on) = (acts::why(a), acts::marked(a));
                 let one = a.mark.map(|m| m.0).unwrap_or(false);
                 let mark = match on { Some(true) => if one { r#"<i class="dot"></i>"#.to_string() } else { look::svg("tick") }, _ => if a.icon.is_empty() { String::new() } else { look::svg(a.icon) } };
                 let tip = if w.is_empty() { acts::desc(a) } else { w.to_string() };
-                let more = format!(r#"{}{} data-act-id="{}""#, on.map(|o| format!(r#" aria-checked="{}""#, o)).unwrap_or_default(), if tip.is_empty() { String::new() } else { format!(r#" data-tip="{} — {}""#, esc(a.label()), esc(&tip)) }, a.id);
+                let more = format!(r#"{}{}{} data-act-id="{}""#, lt(id), on.map(|o| format!(r#" aria-checked="{}""#, o)).unwrap_or_default(), if tip.is_empty() { String::new() } else { format!(r#" data-tip="{} — {}""#, esc(a.label()), esc(&tip)) }, a.id);
                 let key = a.keys.first().map(|k| format!("<kbd>{}</kbd>", esc(k.k))).unwrap_or_default();
                 h += &mi(&mut rows, Row::Act(id), if on.is_none() { "menuitem" } else if one { "menuitemradio" } else { "menuitemcheckbox" }, &more, &if on == Some(true) { format!(r#"<b class="ck">{}</b>"#, mark) } else { mark }, a.name, &key, !w.is_empty());
             }
@@ -212,7 +214,7 @@ fn fire(lv: usize, n: usize) {
     match row_at(lv, n) {
         Some(Row::Sub(..)) => { open_sub(lv, n, true); }
         Some(Row::Tab(t)) => { close(); info::show_tab(&t); }
-        Some(Row::Do(k)) => { let c = cx::now(); close(); if k.starts_with("ly:") { edit::act(&k); } else if let Some(c) = c { cx::pick(&c, &k); } }
+        Some(Row::Do(k)) => { let c = cx::now(); close(); if opens::pick(&k) {} else if k.starts_with("ly:") { edit::act(&k); } else if let Some(c) = c { cx::pick(&c, &k); } }
         Some(Row::Mine(n)) => { close(); edit::act(&format!("dock:mine:{}", n)); }
         Some(Row::Act(id)) => {
             let t = acts::table();
@@ -225,6 +227,13 @@ fn fire(lv: usize, n: usize) {
         }
         None => {}
     }
+}
+/// 편 메뉴에서 그 글자가 적힌 줄을 함
+fn lettered(lv: usize, c: char) -> bool {
+    let Some(n) = (0..len_at(lv)).find(|n| row_el(lv, *n).map(|e| data(&e, "lt") == c.to_string()).unwrap_or(false)) else { return false };
+    set_cur(lv, n, true);
+    fire(lv, n);
+    true
 }
 fn on_bar(i: usize) {
     bar::close_more(); KEYS.with(|k| k.set(true));
@@ -319,6 +328,8 @@ fn key(e: &KeyboardEvent) -> bool {
         "Enter" | " " => if let Some(c) = cur { fire(lv, c); },
         "Escape" => if lv > 0 { pop_to(lv); if let Some(c) = cur_at(lv - 1) { set_cur(lv - 1, c, true); } } else { let i = top; close(); if let Some(i) = i { on_bar(i); } },
         "Tab" => close(),
+        // 줄에 적힌 글자 (새로 만들기(N))
+        _ if !ctrl && letter.map(|c| lettered(lv, c)).unwrap_or(false) => {}
         _ if !ctrl && !e.is_composing() => { let v: Vec<String> = (0..len_at(lv)).map(|i| row_el(lv, i).and_then(|r| r.query_selector(".nm").ok().flatten()).and_then(|n| n.text_content()).unwrap_or_default()).collect(); if let Some(i) = keys::jump(&v, cur, e) { set_cur(lv, i, true); } }
         _ => {}
     }

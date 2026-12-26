@@ -2,20 +2,34 @@
 //! 윈도우: C:\Windows\Fonts · %LOCALAPPDATA%\Microsoft\Windows\Fonts. 다른 PC(시험): /usr/share/fonts 등, 없으면 fc-list.
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+
+fn env_dir(k: &str) -> Option<PathBuf> { std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from) }
+fn home() -> PathBuf { env_dir("USERPROFILE").or_else(|| env_dir("HOME")).unwrap_or_else(|| PathBuf::from(".")) }
 
 fn u16be(b: &[u8], i: usize) -> Option<u16> { Some(u16::from_be_bytes([*b.get(i)?, *b.get(i + 1)?])) }
 fn u32be(b: &[u8], i: usize) -> Option<u32> { Some(u32::from_be_bytes([*b.get(i)?, *b.get(i + 1)?, *b.get(i + 2)?, *b.get(i + 3)?])) }
 
-/// 글꼴 하나(오프셋 off)의 (한국어 이름, 영어 이름)
-fn names_at(b: &[u8], off: usize) -> Option<(Option<String>, Option<String>)> {
-    let n = u16be(b, off + 4)? as usize;
-    let mut name_tab = None;
-    for i in 0..n {
-        let r = off + 12 + i * 16;
-        if b.get(r..r + 4)? == b"name" { name_tab = Some(u32be(b, r + 8)? as usize); break; }
-    }
-    let t = name_tab?;
+/// 파일의 한 도막 (글꼴은 수십 MB라 통째로 읽지 않음)
+fn part(f: &mut File, at: u64, len: usize) -> Option<Vec<u8>> {
+    if len > 4 << 20 { return None; }
+    f.seek(SeekFrom::Start(at)).ok()?;
+    let mut b = vec![0; len];
+    f.read_exact(&mut b).ok()?;
+    Some(b)
+}
+/// 글꼴 하나(오프셋 off)의 이름표(name 표)
+fn name_tab(f: &mut File, off: u64) -> Option<Vec<u8>> {
+    let n = u16be(&part(f, off, 12)?, 4)? as usize;
+    let d = part(f, off + 12, n * 16)?;
+    let r = (0..n).map(|i| i * 16).find(|r| d.get(*r..*r + 4) == Some(b"name"))?;
+    part(f, u32be(&d, r + 8)? as u64, u32be(&d, r + 12)? as usize)
+}
+/// 이름표 → (한국어 이름, 영어 이름)
+fn names_at(b: &[u8]) -> Option<(Option<String>, Option<String>)> {
+    let t = 0;
     let count = u16be(b, t + 2)? as usize;
     let so = t + u16be(b, t + 4)? as usize;
     // (점수, 글) — 16(묶음 이름)이 1보다 우선
@@ -41,26 +55,28 @@ fn names_at(b: &[u8], off: usize) -> Option<(Option<String>, Option<String>)> {
 
 /// 글꼴 파일 → 그 안의 글꼴들 (한국어 이름, 영어 이름)
 pub fn read_names(path: &Path) -> Vec<(Option<String>, Option<String>)> {
-    let Ok(b) = std::fs::read(path) else { return vec![] };
+    let Ok(mut f) = File::open(path) else { return vec![] };
     let mut out = vec![];
-    if b.get(0..4) == Some(b"ttcf") {
-        let n = u32be(&b, 8).unwrap_or(0).min(64) as usize;
-        for i in 0..n { if let Some(o) = u32be(&b, 12 + i * 4) { if let Some(x) = names_at(&b, o as usize) { out.push(x); } } }
-    } else if let Some(x) = names_at(&b, 0) { out.push(x); }
+    let Some(h) = part(&mut f, 0, 12) else { return out };
+    let at: Vec<u64> = if h.starts_with(b"ttcf") {
+        let n = u32be(&h, 8).unwrap_or(0).min(64) as usize;
+        part(&mut f, 12, n * 4).map(|t| (0..n).filter_map(|i| u32be(&t, i * 4)).map(u64::from).collect()).unwrap_or_default()
+    } else { vec![0] };
+    for o in at { if let Some(x) = name_tab(&mut f, o).and_then(|b| names_at(&b)) { out.push(x); } }
     out
 }
 
 fn font_dirs() -> Vec<PathBuf> {
     let mut v = vec![];
     if cfg!(windows) {
-        let win = crate::env_dir("WINDIR").or_else(|| crate::env_dir("SystemRoot")).unwrap_or(PathBuf::from("C:\\Windows"));
+        let win = env_dir("WINDIR").or_else(|| env_dir("SystemRoot")).unwrap_or(PathBuf::from("C:\\Windows"));
         v.push(win.join("Fonts"));
-        v.push(crate::local_appdata().join("Microsoft").join("Windows").join("Fonts"));
+        v.push(env_dir("LOCALAPPDATA").unwrap_or_else(|| home().join(".local").join("share")).join("Microsoft").join("Windows").join("Fonts"));
     } else {
         for d in ["/usr/share/fonts", "/usr/local/share/fonts", "/Library/Fonts", "/System/Library/Fonts"] { v.push(PathBuf::from(d)); }
-        v.push(crate::home().join(".local/share/fonts"));
-        v.push(crate::home().join(".fonts"));
-        v.push(crate::home().join("Library/Fonts"));
+        v.push(home().join(".local/share/fonts"));
+        v.push(home().join(".fonts"));
+        v.push(home().join("Library/Fonts"));
     }
     v
 }

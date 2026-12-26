@@ -142,9 +142,12 @@ mod win {
     const SHELL_LINK: Guid = Guid(0x0002_1401, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
     const I_LINK: Guid = Guid(0x0002_14F9, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
     const I_FILE: Guid = Guid(0x0000_010B, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+    const DOCUMENTS: Guid = Guid(0xFDD39AD0, 0x238F, 0x46AF, [0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7]);
     /// 바탕화면 · 시작 메뉴의 진짜 자리 (OneDrive로 옮겨져 있어도)
-    pub fn folder(s: Spot) -> Option<PathBuf> {
-        let id = if s == Spot::Desktop { DESKTOP } else { PROGRAMS };
+    pub fn folder(s: Spot) -> Option<PathBuf> { known(if s == Spot::Desktop { DESKTOP } else { PROGRAMS }) }
+    /// 「문서」 폴더의 진짜 자리
+    pub fn documents() -> Option<PathBuf> { known(DOCUMENTS) }
+    fn known(id: Guid) -> Option<PathBuf> {
         unsafe {
             let mut p = std::ptr::null_mut();
             let r = SHGetKnownFolderPath(&id, 0, std::ptr::null_mut(), &mut p);
@@ -270,10 +273,11 @@ mod win {
     /// 시험: PAS_PICK_DIR 에 적힌 폴더를 고른 것으로 (없으면 취소)
     pub fn pick_dir(title: &str, at: &Path) -> Result<Option<PathBuf>, String> { super::note(&format!("[폴더 창] {} ({})", title, at.display())); Ok(std::env::var_os("PAS_PICK_DIR").and_then(|f| std::fs::read_to_string(f).ok()).map(|t| PathBuf::from(t.trim())).filter(|p| !p.as_os_str().is_empty())) }
     pub fn folder(s: Spot) -> Option<PathBuf> { std::env::var_os("PAS_FAKE_LINKS").map(|p| PathBuf::from(p).join(if s == Spot::Desktop { "바탕화면" } else { "시작" })) }
+    pub fn documents() -> Option<PathBuf> { std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Documents")) }
     pub fn write_link(at: &Path, exe: &Path) -> bool { std::fs::write(at, exe.to_string_lossy().as_bytes()).is_ok() }
     pub fn read_link(at: &Path) -> Option<PathBuf> { std::fs::read_to_string(at).ok().map(PathBuf::from) }
 }
-pub use win::{bring_front, drop_console, hide_console, open_dir, pick_dir, reveal, say, Tray};
+pub use win::{bring_front, documents, drop_console, hide_console, open_dir, pick_dir, reveal, say, Tray};
 
 /// 한 줄 알림. println! 은 적을 곳이 가득 차면 프로그램을 멈춤
 pub fn note(s: &str) { use std::io::Write; let _ = writeln!(std::io::stdout(), "{}", s); }

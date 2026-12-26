@@ -387,11 +387,11 @@ pub fn make(id: &str, p: usize, u: [f64; 2], v: [f64; 2], rc: (usize, usize)) ->
             "IMAGE" => { m[2] = m[2].max(5.0); m[3] = m[3].max(5.0); add(a, p, "img", c::IMG_NAME, m, json!({"lb": "숨김", "bd": "없음"})) }
             "TABLE" => {
                 m[2] = m[2].max(20.0); m[3] = m[3].max(rc.0 as f64 * 4.0);
-                let k = add(a, p, "txt", c::TBL_NAME, m, json!({"lb": "숨김", "bd": "없음", "fs": 8.0}));
+                let k = add(a, p, "txt", c::TBL_NAME, m, { let mut st = json!({"lb": "숨김", "bd": "없음", "fs": 8.0}); setfont::start(&mut st); st });
                 a.s.dat.insert(k.clone(), json!({"종류": "표", "표": vec![vec![""; rc.1]; rc.0]}));
                 k
             }
-            _ => { m[2] = m[2].max(8.0); m[3] = m[3].max(5.0); let mut st = plain(); st["fs"] = json!(9.0); st["fg"] = json!("#1B272B"); add(a, p, "txt", c::TEXT_NAME, m, st) }
+            _ => { m[2] = m[2].max(8.0); m[3] = m[3].max(5.0); let mut st = plain(); st["fs"] = json!(9.0); st["fg"] = json!("#1B272B"); setfont::start(&mut st); add(a, p, "txt", c::TEXT_NAME, m, st) }
         };
         finish(a); a.select(&k);
         k

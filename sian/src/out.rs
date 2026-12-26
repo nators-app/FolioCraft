@@ -39,6 +39,15 @@ pub fn wire_out() {
         });
     }
 }
+/// 메뉴 「내보내기」의 한 줄: 형식을 고른 채 내보내기 창을 엶 (창 안은 모름 — 여는 단추와 형식 칸에 값만)
+pub fn open_with(fmt: &str) {
+    let Some(b) = q("#bOut") else { return };
+    if q("#outPop.on").is_none() { he(&b).click(); }
+    let Some(s) = q("#oFmt").and_then(|e| e.dyn_into::<web_sys::HtmlSelectElement>().ok()) else { return };
+    s.set_value(fmt);
+    keypg::fire(&s, "change"); // 창이 위에서 듣고 형식에 맞는 줄만 다시 보임
+    let _ = s.focus();
+}
 pub(crate) fn px_note() {
     let dpi: f64 = selv("#oDpi").parse().unwrap_or(300.0);
     let (w, h) = with(|a| { let p = a.pan_eff(); (fv(&p["w"]), fv(&p["h"])) }).unwrap_or((297.0, 210.0));

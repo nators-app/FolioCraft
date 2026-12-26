@@ -77,6 +77,8 @@ fn query(q: &str) -> Vec<(String, String)> {
 }
 fn qget<'a>(q: &'a [(String, String)], k: &str) -> &'a str { q.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str()).unwrap_or("") }
 
+/// 파일을 고친 때 (밀리초)
+fn millis(p: &Path) -> u64 { fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0) }
 /// 10 폴더 안의 상대 길만 받음 (.. · 드라이브 · 절대 길 거부)
 pub fn safe_join(base: &Path, rel: &str) -> Option<PathBuf> {
     let rel = rel.replace('\\', "/");
@@ -325,7 +327,7 @@ impl Server {
         fs::write(&tmp, doc.to_string()).and_then(|_| fs::rename(&tmp, &out)).map_err(|e| e.to_string())?;
         Ok((out, msg))
     }
-    fn dir_now(&self) -> Value { let p = self.exp(); json!({"이름": self.dir_name(), "길": p.to_string_lossy(), "처음": p == self.root.join(EXP)}) }
+    fn dir_now(&self) -> Value { let p = self.exp(); json!({"이름": self.dir_name(), "길": p.to_string_lossy(), "처음": p == self.root.join(EXP), "있음": p.is_dir()}) }
     /// 문서 폴더를 바꿈: 쓸 수 있는지 보고 → 지금부터 저장 · 불러오기 · 제안 · 자동 저장이 모두 그 폴더. 다음에 켤 때도
     fn move_to(&self, to: &Path) -> Result<(), String> {
         let to = PathBuf::from(to.to_string_lossy().trim_start_matches(r"\\?\").to_string());
@@ -386,8 +388,7 @@ impl Server {
                         if !m.is_file() { continue; }
                         let n = e.file_name().to_string_lossy().to_string();
                         if !ext.is_empty() && { let l = n.to_lowercase(); !ext.split(',').any(|x| l.ends_with(x)) } { continue; }
-                        let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
-                        out.push(json!({"name": n, "t": t, "size": m.len()}));
+                        out.push(json!({"name": n, "t": millis(&e.path()), "size": m.len()}));
                     }
                 }
                 Ok(Reply::Json(Value::Array(out)))
@@ -407,6 +408,9 @@ impl Server {
                 let rel = qget(&r.q, "path");
                 if rel.is_empty() { return Err(bad("길")); }
                 let p = safe_join(&self.exp(), rel).ok_or_else(|| bad("길"))?;
+                // new=1: 새 이름으로 저장. 다른 창이 같은 이름으로 먼저 썼으면 덮지 않음 (보고 쓰는 사이에 끼어들지 못하게 하나씩)
+                static NEW: std::sync::Mutex<()> = std::sync::Mutex::new(());
+                let _one = if qget(&r.q, "new") == "1" { let g = NEW.lock().unwrap_or_else(|e| e.into_inner()); if p.exists() { return Err((412, "같은 이름의 문서가 이미 있습니다".into())); } Some(g) } else { None };
                 if let Some(d) = p.parent() { fs::create_dir_all(d).map_err(|e| (500u16, crate::fsname::why(&e, d)))?; }
                 if pas_core::docname::is_json(rel) {
                     // 화면이 이름만 보낸 큰 도형의 알맹이를 넣어 씀 (문서 형식은 예전 그대로). 하나라도 모르면 쓰지 않음
@@ -415,7 +419,7 @@ impl Server {
                     if pas_core::docname::is_doc(rel) { self.carry(&o, &p); }
                     inst::write_atomic(&p, &o).map_err(|e| (500u16, crate::fsname::why(&e, &p)))?;
                 } else { inst::write_atomic(&p, &r.body).map_err(|e| (500u16, crate::fsname::why(&e, &p)))?; }
-                Ok(Reply::Json(json!({"ok": true})))
+                Ok(Reply::Json(json!({"ok": true, "t": millis(&p)})))
             }
             ("GET", "/api/blob") => crate::lite::svg(qget(&r.q, "h")).map(|s| Reply::Bytes("text/plain; charset=utf-8", s.as_bytes().to_vec())).ok_or((404u16, "없음".to_string())),
             ("POST", "/api/base-sig") => {
@@ -456,11 +460,13 @@ impl Server {
                 println!("[{}] 문서를 바꿔 엽니다: {} {}", self.ver, name, msg);
                 Ok(Reply::Json(json!({"ok": true, "name": name, "msg": msg})))
             }
+            // 시작 화면의 최근 문서
+            ("GET", "/api/recent") => Ok(Reply::Json(crate::recent::list(&self.exp()))),
             // 문서가 없는 폴더의 첫 화면: 이름이 없으면 새 문서, 있으면 화면에서 고른 문서(몸)를 가져와 그것으로 화면을 만듦
             ("POST", "/api/first") => {
                 let had: Vec<PathBuf> = fs::read_dir(&self.exp()).into_iter().flatten().flatten().map(|e| e.path()).collect();
                 let given = qget(&r.q, "name");
-                let (name, notes) = if given.is_empty() { (crate::firstpage::make(&self.exp()).map_err(|e| (500u16, format!("새 문서를 만들지 못했습니다. {}", e)))?, vec![]) } else { crate::firstpage::bring(&self.exp(), given, &r.body).map_err(|e| (400u16, format!("문서를 열지 못했습니다. {}", e)))? };
+                let (name, notes) = if given.is_empty() { let spec: Value = if r.body.is_empty() { Value::Null } else { serde_json::from_slice(&r.body).map_err(|_| bad("새 문서 값"))? }; (crate::firstpage::make(&self.exp(), &spec).map_err(|e| (400u16, format!("새 문서를 만들지 못했습니다. {}", e)))?, vec![]) } else { crate::firstpage::bring(&self.exp(), given, &r.body).map_err(|e| (400u16, format!("문서를 열지 못했습니다. {}", e)))? };
                 let p = self.exp().join(&name);
                 // 열지 못하는 문서면 방금 가져온 것만 도로 치움 (다음에 켤 때 막히지 않게)
                 let html = build_safe(&self.dirs, &p).map_err(|e| { if !had.contains(&p) { let _ = fs::remove_file(&p); } (500u16, format!("문서를 열지 못했습니다. {}", e)) })?;
@@ -496,6 +502,8 @@ impl Server {
                 match Some(qget(&r.q, "id")).filter(|n| !n.is_empty()).and_then(|n| safe_join(&self.exp(), n)).filter(|p| p.is_file()) { Some(p) => crate::winsys::reveal(&p), None => crate::winsys::open_dir(&self.exp()) }.map_err(|e| (500u16, e.to_string()))?;
                 Ok(Reply::Json(json!({"ok": true})))
             }
+            // 파일 메뉴 「패키지 만들기」 (고른 폴더 안의 새 폴더에만 씀)
+            (m, p) if p.starts_with("/api/pack/") => crate::package::api(m, p, &|k| qget(&r.q, k).to_string(), &self.exp(), &self.dirs.src, &|x| self.old_pic(x), &r.body).map(Reply::Json),
             // v2.6.28 데이터 지도(읽기만) · 프로젝트 기억(문서 폴더 「기억」에만 씀)
             ("POST", "/api/map") | ("POST", "/api/mem") => crate::mapfs::api(&r.path, &self.exp(), &self.dirs.src, &r.body).map(Reply::Json).map_err(|e| (400u16, e)),
             // v2.6.24 그림에서 나눈 칸을 프리셋 폴더에
@@ -504,8 +512,21 @@ impl Server {
                 let dir = crate::preset_io::find_dir(&self.dirs.work).ok_or((404u16, "칸 프리셋 폴더를 찾지 못했습니다".to_string()))?;
                 crate::imgcut::save(&dir, &v["cells"], v["name"].as_str().unwrap_or("")).map(|p| Reply::Json(json!({"ok": true, "preset": p}))).map_err(|e| (500u16, e))
             }
+            // 이 PC에 깔린 글꼴 이름 (설정 · 글꼴 더 보기)
+            ("GET", "/api/fonts") => Ok(Reply::Json(crate::fonts::list())),
             // v2.6.21 화면 설정 (패널 모양 · 밝기 …) — 이 PC에만
-            ("POST", "/api/ui") => { crate::uiset::store(&ui_file(), &r.body).map_err(|e| (400u16, e))?; Ok(Reply::Json(json!({"ok": true}))) }
+            // 설정 창 「저장」: 설정과 기억의 자리
+            ("GET", "/api/home") => { let p = crate::natdir::place(); let bad: Vec<String> = [crate::natdir::SET, crate::natdir::AI].iter().filter_map(|n| crate::natdir::read(&crate::natdir::file(n)?).err()).collect(); Ok(Reply::Json(json!({"됨": p.at.is_some(), "길": p.at.as_ref().or(p.want.as_ref()).map(|d| d.display().to_string()), "까닭": p.why, "바꿈": p.moved, "옛길": pas_home().display().to_string(), "깨짐": bad.join("\n")}))) }
+            ("POST", "/api/home/dir") => {
+                let to = if qget(&r.q, "id") == "처음" { None } else { match crate::winsys::pick_dir("Nators-app 폴더를 둘 곳", crate::natdir::place().at.as_deref().unwrap_or(&self.root)).map_err(|e| (409u16, e))? { Some(d) => Some(d), None => return Ok(Reply::Json(json!({"취소": true}))) } };
+                let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+                if to.as_ref().map(|d| real(d).starts_with(real(&self.dirs.src))).unwrap_or(false) { return Err((400, "「자료소스」는 원본 폴더라 고를 수 없습니다. 다른 폴더를 골라 주세요.".into())); }
+                let (at, kept) = crate::natdir::change(to.as_deref(), &pas_home()).map_err(|e| (400u16, e))?;
+                println!("[{}] 설정과 기억의 자리를 바꿨습니다: {}", self.ver, at.display());
+                Ok(Reply::Json(json!({"길": at.display().to_string(), "그대로": kept})))
+            }
+            ("POST", "/api/home/open") => { crate::winsys::open_dir(crate::natdir::place().at.as_deref().unwrap_or(&pas_home())).map_err(|e| (500u16, e.to_string()))?; Ok(Reply::Json(json!({"ok": true}))) }
+            ("POST", "/api/ui") => { ui_store(&r.body).map_err(|e| (400u16, e))?; Ok(Reply::Json(json!({"ok": true}))) }
             // 설정 창의 「지금 확인」: 바로 한 번 _Update 를 봄
             ("GET", "/api/update") => {
                 let found = me().and_then(|m| upd::find(&self.root, m));
@@ -576,7 +597,7 @@ fn nonce_of(html: &str) -> String {
 pub fn inject(html: &str, token: &str, dir: &str, resume: &Value) -> String {
     // 화면을 만들 때 머리에 적어 둔 표 (없는 화면이면 빈 값 → 보안 머리를 붙이지 않음)
     let n = nonce_of(html);
-    let tag = format!("<script nonce=\"{n}\">window.__pasToken={};window.__pasDir={};window.__pasResume={};</script><script nonce=\"{n}\">{}</script><script nonce=\"{n}\">{}</script>", Value::from(token), Value::from(dir), resume, crate::uiset::page_js(&ui_file()), upd::PAGE_JS);
+    let tag = format!("<script nonce=\"{n}\">window.__pasToken={};window.__pasDir={};window.__pasResume={};</script><script nonce=\"{n}\">{}</script><script nonce=\"{n}\">{}</script>", Value::from(token), Value::from(dir), resume, crate::uiset::page_js(crate::natdir::file(crate::natdir::SET).as_deref(), &ui_file()), upd::PAGE_JS);
     let tag = format!("{tag}<script nonce=\"{n}\">{}</script>", include_str!("report_page.js"));
     // 표를 적은 줄은 머리 맨 앞에 (보안 머리를 붙일 때 읽음)
     let meta = if n.is_empty() { String::new() } else { format!("<meta name=\"pas-nonce\" content=\"{}\">", n) };
@@ -699,6 +720,8 @@ pub(crate) fn pas_home() -> PathBuf {
 /// v2.6.13 기억 파일: 05\_System\설정.json 이 있으면 거기(폴더째 다른 PC로 옮겨도 따라감), 없으면 이 PC의 AppData\PAS\경로.json
 fn mem_file() -> PathBuf { crate::sysdir::of_exe().map(|s| s.join("설정.json")).unwrap_or_else(|| pas_home().join("경로.json")) }
 fn ui_file() -> PathBuf { mem_file().with_file_name(crate::uiset::FILE) }
+/// v2.6.28 화면 설정은 내 문서\Nators-app\FolioCraft\설정.json 에. 그 자리를 쓸 수 없으면 옛 파일에
+fn ui_store(b: &[u8]) -> Result<(), String> { match crate::natdir::file(crate::natdir::SET) { Some(p) => crate::uiset::store_near(&p, &ui_file(), b), None => crate::uiset::store(&ui_file(), b) } }
 pub fn remembered_root() -> Option<PathBuf> {
     let t = fs::read_to_string(mem_file()).or_else(|_| fs::read_to_string(pas_home().join("경로.json"))).ok()?;
     let v: Value = serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()?;
@@ -786,6 +809,9 @@ fn with_notice(html: String, note: &str) -> String {
     match html.rfind("</body>") { Some(i) => format!("{}{}{}", &html[..i], js, &html[i..]), None => html + &js }
 }
 
+/// 프로그램을 그냥 켰을 때는 시작 화면부터 (문서를 눌러 켰거나 업데이트로 이어받을 때는 바로 문서)
+fn at_home(url: &str, yes: bool) -> String { if yes { format!("{}#home", url) } else { url.to_string() } }
+
 /// 실행 파일 하나로: 폴더 찾기 → 시안 만들기 → 뒤쪽 처리 켜기 → 화면 띄우기 (창을 닫을 때까지 돎)
 pub fn run(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str) -> Result<(), String> { run_at(given, sian, ver, None) }
 /// take = 업데이터가 넘겨준 자리(옛 버전이 쓰던 포트) — 그 자리가 비기를 기다려 같은 자리에 켜고 화면은 새로 띄우지 않음(화면이 스스로 다시 불러옴)
@@ -816,7 +842,7 @@ pub fn run_with(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: 
                     if crate::shellopen::send(&home, &fp, *p, w)? { println!("[{}] 켜진 화면에서 엽니다: {}", ver, w.display()); if crate::winsys::bring_front(TITLE) || !cfg!(windows) { return Ok(()); } }
                 }
                 println!("[{}] 이미 켜져 있어 화면만 다시 띄웁니다: {}", ver, url);
-                open_browser(&url);
+                open_browser(&at_home(&url, want.is_none()));
                 return Ok(());
             }
             if let Some((p, v, _)) = here.first() {
@@ -828,6 +854,7 @@ pub fn run_with(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: 
             std::thread::sleep(Duration::from_millis(500));
         }
     }
+    { let p = crate::natdir::place(); match (&p.at, &p.want) { (Some(d), _) => println!("[{}] 설정과 기억의 자리: {}", ver, d.display()), (None, w) => println!("[{}] 설정과 기억은 전처럼 {} 에 둡니다. {} {}", ver, home.display(), w.as_ref().map(|w| w.display().to_string()).unwrap_or_default(), p.why) } }
     inst::moved(&home, &fp, &r.root, remembered_root());
     remember_root(&r.root);
     crate::openmark::touch(&r.exp); // 이제 문서를 골라 화면을 만듦 — 그 사이 AI가 바로 저장하지 않게
@@ -874,7 +901,7 @@ pub fn run_with(given: Option<PathBuf>, sian: Option<PathBuf>, ver: &str, take: 
     println!("  저장 · 열기 · AI 제안 받기는 이 창이 맡습니다 (폴더: {}).", r.exp.display());
     println!("  PAS 화면을 닫으면 이 검은 창도 저절로 꺼집니다. 쓰는 동안에는 이 창을 닫지 마세요.");
     println!("  새 버전이 「05_프로그램 제작(GUI_EXE)\\_Update」에 들어오면 화면 왼쪽 아래에 알림이 뜹니다 — 끄지 않고 바꿀 수 있습니다.");
-    if take.is_none() || port != take.unwrap_or(0) { open_browser(&url); }
+    if take.is_none() || port != take.unwrap_or(0) { open_browser(&at_home(&url, take.is_none() && want.is_none())); }
     serve_upd(l, srv, take.is_some());
     Ok(())
 }

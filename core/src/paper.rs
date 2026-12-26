@@ -30,6 +30,20 @@ pub fn check(p: &Value) -> Result<(), String> {
     if g.rh < 1.0 { return Err("위 · 아래 여백이나 칸 간격이 커서 칸이 들어갈 높이가 없습니다".into()); }
     Ok(())
 }
+/// 새 문서 창에서 「화면」 갈래에 보일 크기 (나머지는 「인쇄」)
+pub const SCREEN: [&str; 2] = ["화면 16:9", "정사각"];
+/// 편집용지에서 고치는 여백 · 간격 이름
+pub const EDGES: [&str; 6] = ["hdrTop", "mb", "ml", "mr", "gut", "rgut"];
+/// 새 문서 창의 규격 목록: 크기마다 여백 · 간격을 새 문서 기본값(A3)에서 용지 넓이 비율로
+pub fn starts() -> Value {
+    let b = crate::doc::blank("")["배치표"]["판"].clone();
+    let from = (fv(&b["w"]), fv(&b["h"]));
+    SIZES.iter().map(|s| {
+        let mut o = json!({"n": s.0, "k": if SCREEN.contains(&s.0) { "screen" } else { "print" }, "a": s.1, "b": s.2});
+        for k in EDGES { o[k] = json!(scaled(fv(&b[k]), from, (s.1, s.2))); }
+        o
+    }).collect()
+}
 fn lines(p: &Value) -> ([f64; 4], [f64; 5]) {
     let (w, h) = (fv(&p["w"]), fv(&p["h"]));
     ([0.0, fv(&p["ml"]), w - fv(&p["mr"]), w], [0.0, fv(&p["hdrTop"]), fv(&p["mt"]), h - fv(&p["mb"]), h])
@@ -74,6 +88,18 @@ mod tests {
         for i in 0..4 { assert!((m[i] - back[i]).abs() < 0.02, "{:?} {:?}", m, back); }
         assert_eq!(fit(m, &a4(), &a4()), m);
         assert_eq!(fit([-5.0, 0.0, 10.0, 34.0], &a4(), &a3())[0], -5.0);
+    }
+    #[test]
+    fn every_start_size_makes_a_doc_both_ways() {
+        let l = starts(); let l = l.as_array().unwrap(); assert_eq!(l.len(), SIZES.len());
+        let a3 = l.iter().find(|s| s["n"] == "A3").unwrap(); assert_eq!((fv(&a3["ml"]), fv(&a3["hdrTop"]), fv(&a3["mb"]), fv(&a3["gut"])), (20.0, 13.0, 19.0, 4.0));
+        for s in l { for (w, h) in [("a", "b"), ("b", "a")] {
+            let mut p = s.clone(); p["w"] = s[w].clone(); p["h"] = s[h].clone();
+            let d = crate::doc::blank_with("t", &p).unwrap_or_else(|e| panic!("{} {}", s["n"], e));
+            let q = &d["배치표"]["판"];
+            assert_eq!(name_of(fv(&q["w"]), fv(&q["h"])), s["n"].as_str());
+            assert!(fv(&q["footY"]) < fv(&q["h"]) && fv(&q["footY"]) > fv(&q["h"]) - fv(&q["mb"]));
+        } }
     }
     #[test]
     fn names_checks_patch() {

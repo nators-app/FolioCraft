@@ -22,7 +22,7 @@ fn save_set() {
     let k = set_key();
     if k.is_empty() { return; }
     SET.with(|s| { if let Some(ls) = win().local_storage().ok().flatten() { let _ = ls.set_item(&k, &s.borrow().to_string()); } });
-    super::safe::recount();
+    super::safe::recount(); pgback::soon();
 }
 fn get(f: impl FnOnce(&Value) -> Value) -> Value { SET.with(|s| f(&s.borrow())) }
 /// 지금 설정(통합정보) 통째로 · 프로젝트 하나의 정보 (그림 설명이 씀)
@@ -63,7 +63,7 @@ pub fn drop_snap_in(a: &mut App) {
     if let Some((redo, sredo)) = STASH.with(|x| x.borrow_mut().take()) { rec::redo_put(redo); SREDO.with(|r| *r.borrow_mut() = sredo); }
 }
 /// 되돌리기 · 다시 하기 목록이 꽉 차 앞이 잘렸을 때 자리 번호를 하나씩 당김
-pub fn on_trim() { SUNDO.with(|u| { let mut u = u.borrow_mut(); u.retain(|r| r.0 > 0); for r in u.iter_mut() { r.0 -= 1; } }); }
+pub fn on_trim() { libback::on_trim(); SUNDO.with(|u| { let mut u = u.borrow_mut(); u.retain(|r| r.0 > 0); for r in u.iter_mut() { r.0 -= 1; } }); }
 pub fn on_redo_trim() { SREDO.with(|u| { let mut u = u.borrow_mut(); u.retain(|r| r.0 > 0); for r in u.iter_mut() { r.0 -= 1; } }); }
 /// 통합정보를 v로 (화면 표 · 묶음은 잠시 뒤 다시 그림)
 fn put_back(v: Value) {
@@ -125,6 +125,8 @@ pub fn wire_tabs() {
         listen::<MouseEvent>(&b, "click", None, move |_| show_tab(&t));
     }
     let last = win().local_storage().ok().flatten().and_then(|ls| ls.get_item("pas-tab").ok().flatten()).unwrap_or("info".into());
+    // 방금 만든 새 문서는 앞 문서에서 보던 탭이 아니라 빈 페이지부터 보임
+    let last = if win().session_storage().ok().flatten().and_then(|s| s.get_item("pas-say").ok().flatten()).as_deref() == Some(words::NEW_DONE) { "all".into() } else { last };
     let ok = qa("#tabs .tab").iter().any(|b| data(b, "tab") == last && !has(b, "bdel") && !(last == "out" && has(b, "empty")));
     show_tab(if ok { &last } else { "info" });
 }
@@ -139,7 +141,6 @@ pub fn show_tab(t: &str) {
     if let Some(ls) = win().local_storage().ok().flatten() { let _ = ls.set_item("pas-tab", t); }
     win().scroll_to_with_x_and_y(0.0, 0.0);
     view::home();
-    if t == "info" { aiset::shown(); }
     pal::apply(); pal::draw_editor(); // 묶음 목록이 준비된 뒤 다시 그림
 }
 /// 지금 탭을 다시 적용 (묶음 상태가 바뀐 뒤) — 지운 묶음 탭에 있었으면 전체로
@@ -186,6 +187,8 @@ fn ensure_items() {
     save_set();
 }
 
+/// 이 시안을 만든 설정 (연 때의 것을 적어 두지 못한 옛 자리에서만 씀)
+pub fn made_set() -> Value { let p = plan_now(); p.get("쪽배분설정").cloned().filter(|v| v.is_object()).unwrap_or_else(|| default_from_plan(&p)) }
 /// P-004 이전 배치표(쪽배분설정이 없음)에서도 설정표를 쓸 수 있게: 구역 차례로 묶음을 만듦
 fn default_from_plan(plan: &Value) -> Value {
     let mut bundles: Vec<Value> = vec![];
@@ -257,18 +260,17 @@ fn draw_set(plan: &Rc<Value>) {
     // 총쪽수를 적지 않았으면 화면에 실제로 있는 페이지 합
     let actual: i64 = bundle::order().iter().filter(|x| x.1 == bundle::S::On).map(|x| x.0.pages.len() as i64).sum();
     let total = s["총쪽수"].as_i64().unwrap_or(actual);
-    host.set_inner_html(&format!(r#"<div class="setbar">
+    host.set_inner_html(&format!(r#"<div class="setbar"><span class="seg"><button id="sExp" title="묶음 · 장수 · 인적사항 · 프로젝트 정보를 설정 파일 하나로 (지금 화면의 페이지는 그대로)">페이지 배분 · 인적사항 · 프로젝트 정보 내보내기</button></span></div>
+<div class="setbar">
 <label>전체 페이지 수 <input id="sTot" type="number" min="5" max="60" value="{total}"></label>
 <label>나누는 법 <select id="sMode"><option{m1}>점수순</option><option{m2}>돌아가며</option></select></label>
 <label>최소점수 <input id="sMin" type="number" min="0" max="200" value="{min}"></label>
 <span class="mut">{now}장수를 적은 묶음 {fixed}장 · {spare}</span></div>
 <table class="setT"><tr><th></th><th>묶음</th><th>무엇 / 이름</th><th>장수</th><th>선정이유 (비우면 폴더 이름)</th><th>화면</th><th>이번 출력</th><th></th></tr>{rows}</table>
 <div class="setnote">⠿를 끌거나 ↑↓로 묶음 순서를 바꾸면 <b>화면의 페이지 차례 · 둘째 탭줄 · 페이지 번호가 바로</b> 바뀝니다. 페이지를 넣고 빼면 그 묶음의 장수가 따라 바뀝니다(적어 둔 장수가 화면과 같던 묶음). <b>여기 장수 · 전체 페이지 수만 고치면 화면의 페이지는 늘거나 줄지 않습니다</b> — 페이지는 「페이지 구성」에서 넣고 뺍니다.</div>
-<div class="setbar"><button id="sAdd">묶음 추가</button><button id="sProj" title="마지막 프로젝트 뒤에 새 프로젝트와 새 페이지 한 장 (되돌리기 가능)">새 프로젝트 추가</button><button id="sPages" title="묶음 안 페이지의 차례 · 새 페이지 · 복제 · 빼기">페이지 차례 바꾸기…</button>
-<span class="seg"><button id="sExp" class="pri">페이지 배분 · 인적사항 설정 내보내기</button></span>
-<button id="sReset" title="묶음 차례 · 장수 · 프로젝트 정보 · 인적사항 값을 처음으로 (색 · 스타일 · 글꼴은 그대로)">설정 처음으로</button></div>
+<div class="setbar"><button id="sAdd">묶음 추가</button><button id="sProj" title="마지막 프로젝트 뒤에 새 프로젝트와 새 페이지 한 장 (되돌리기 가능)">새 프로젝트 추가</button><button id="sPages" title="묶음 안 페이지의 차례 · 새 페이지 · 복제 · 빼기">페이지 차례 바꾸기…</button></div>
 <div class="tabprev"><b>둘째 탭줄 미리보기</b> {tabs}</div>
-<div class="mut" style="margin-top:6px">「설정 내보내기」는 지금 페이지 배분 · 인적사항을 <code>설정_쪽배분_….json</code> 파일로 남깁니다. 지금 화면의 페이지는 바뀌지 않습니다.</div>"#,
+<div class="mut" style="margin-top:6px">맨 위 「내보내기」는 지금 페이지 배분 · 인적사항 · 프로젝트 정보를 <code>설정_쪽배분_….json</code> 파일로 남깁니다. 지금 화면의 페이지는 바뀌지 않습니다.</div>"#,
         total = total, m1 = if sv(&s["배분"]) != "돌아가며" { " selected" } else { "" }, m2 = if sv(&s["배분"]) == "돌아가며" { " selected" } else { "" },
         min = s["최소점수"].as_i64().unwrap_or(50), fixed = fixed, rows = rows,
         spare = if fixed > total { format!("전체 페이지 수보다 {}장 많음", fixed - total) } else { format!("남는 {}장은 장수를 비운 프로젝트에 점수대로", total - fixed) },
@@ -346,20 +348,6 @@ fn draw_set(plan: &Rc<Value>) {
         let r = redraw_set.clone();
         listen::<MouseEvent>(&b, "click", None, move |_| { snap_all(); upd(|s| { if let Some(a) = s["묶음"].as_array_mut() { let at = a.len().saturating_sub(1); a.insert(at, json!({"종류": "개념정리", "장수": 1, "상태": "쓰기"})); } }); log::push(json!({"명령": "묶음.추가", "종류": "개념정리"})); r(); toast("묶음을 더했습니다 — 지금 화면에는 페이지가 없습니다"); });
     }
-    if let Some(b) = q("#sReset") {
-        let p = plan.clone();
-        listen::<MouseEvent>(&b, "click", None, move |_| {
-            let p = p.clone();
-            ui::confirm("설정을 처음으로 돌릴까요?", "묶음 차례 · 장수 · 프로젝트 정보 · 인적사항 값을 이 시안을 만든 때로 돌립니다.\n색 · 칸 스타일 · 글자 스타일 · 글꼴 · 인적사항 항목 · 지운 묶음은 그대로 둡니다. 되돌리기(Ctrl+Z)로 다시 살릴 수 있습니다.", "설정 처음으로", true, move || {
-                let base = p.get("쪽배분설정").cloned().filter(|v| v.is_object()).unwrap_or_else(|| default_from_plan(&p));
-                snap_all();
-                reset_to(&base); ensure_items(); save_set();
-                log::push(json!({"명령": "통합정보.처음으로"}));
-                redraw();
-                toast("묶음 · 프로젝트 정보 · 인적사항 값을 처음으로 돌렸습니다");
-            });
-        });
-    }
     if let Some(b) = q("#sExp") {
         listen::<MouseEvent>(&b, "click", None, move |_| {
             let d = js_sys::Date::new_0();
@@ -382,23 +370,6 @@ fn draw_set(plan: &Rc<Value>) {
             });
         });
     }
-}
-
-/// 「설정 처음으로」: 이 시안이 만든 값(묶음 · 배분 · 프로젝트 정보 · 인적사항 값)만 돌림. 작가님이 더한 색 · 스타일 · 글꼴 · 항목 · 지운 묶음은 그대로
-fn reset_to(base: &Value) {
-    let mut base = base.clone();
-    // 지운 묶음은 되살리지 않음 (지운 것마다 한 줄씩 뺌)
-    let gone: Vec<String> = set_now()["지운묶음"].as_array().map(|a| a.iter().map(sv).collect()).unwrap_or_default();
-    if let Some(a) = base["묶음"].as_array_mut() { for g in &gone { let k = g.split('#').next().unwrap_or(g); if let Some(i) = a.iter().position(|b| bundle::skey(b) == k) { a.remove(i); } } }
-    SET.with(|s| {
-        let mut s = s.borrow_mut();
-        bundle::unrename(&mut s);
-        if !s.is_object() { *s = json!({}); }
-        let Some(o) = s.as_object_mut() else { return };
-        for k in ["묶음", "총쪽수", "배분", "최소점수", "프로젝트정보", "인적사항"] {
-            match base.get(k) { Some(v) => { o.insert(k.into(), v.clone()); } None => { o.remove(k); } }
-        }
-    });
 }
 
 /// 프로젝트 정보 표 (D7: 통합정보에서 쪽배분 · 인적사항 다음) — 비운 칸은 배치표(폴더 이름에서 읽은) 값을 회색 안내 글로

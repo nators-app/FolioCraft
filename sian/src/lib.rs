@@ -18,8 +18,10 @@ mod info;
 mod kan;
 mod out;
 mod save;
+mod opens; mod pgback; mod libback;
 // v2.6.3 (B) 화면 편집: 머리 칸 · 표 편집 · 서식 있는 글 · 글꼴/글자 스타일 · 여러 칸 · 다시 하기 · 잠금 · 인쇄 모드 · 검사 · 기록
-mod hub;
+mod hub; mod webhub; mod tip;
+#[path = "../../ai/src/guard.rs"] mod guard; // AI가 낸 명령을 거르는 문은 ai 와 한 벌
 mod conv; // 기본 편의: 표 셀 · 자동 목록 · 넘침 표시
 mod mouse; // 마우스 기본 편의
 mod hd;
@@ -89,8 +91,10 @@ mod resume; // v2.6.18 업데이트 · 꺼짐 뒤 하던 작업 이어서
 mod tools; // v2.6.17 왼쪽 도구 모음
 mod acts; mod keys; mod keyset; mod keypg; mod menu; mod bar; mod howto; // v2.6.21 메뉴바 · 아이콘줄 · 단축키 한 곳 · 도움말
 mod setwin; // 설정 창
+mod setfont; // 설정 창의 글꼴과 색 (대표 글꼴 · 새 문서 색)
 mod winlink; // 윈도우 연결 · 탐색기에서 연 문서
-mod dmapw; mod memow; // v2.6.28 데이터 지도 · 프로젝트 기억
+mod packw; mod htmlout; mod wpack; // 파일 메뉴: 패키지 만들기 · HTML로 내보내기
+mod dmapw; mod memow; mod memweb; // v2.6.28 데이터 지도 · 프로젝트 기억
 mod webm; // 웹 모드 (HTML 원본 그대로 열기)
 mod theme; // 나만의 테마 (패널마다 색 · 밝기 · 무늬)
 mod view; // v2.6.16 넓은 대지 · 마우스 자리 확대 · 어두운 화면
@@ -178,6 +182,8 @@ fn is_zero(n: &i64) -> bool { *n == 0 }
 struct Add { p: usize, kind: String, label: String,
     /// 배치표 칸을 옮기거나 복사해 만든 칸이면 그 원래 칸 (특수 칸 모양 · 배치표 내용을 이어받음)
     #[serde(default, skip_serializing_if = "Option::is_none")] from: Option<String> }
+/// 브라우저에 보관한 상태. 칸이 하나도 없는 문서도 제목 · 여백 · 페이지를 고쳤을 수 있으므로, 못 읽는 것(칸 자리 줄이 아예 없음)만 버림
+fn read_st(t: &str) -> Option<St> { let v: Value = serde_json::from_str(t).ok()?; if !v["geo"].is_object() { return None; } serde_json::from_value(v).ok() }
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 struct St {
@@ -384,7 +390,6 @@ struct App {
     mode: Mode,
     cur: usize,
     drag: Option<Drag>,
-    reset_arm: f64,
     save_timer: Option<i32>,
     /// 마지막으로 내보낸 때의 손본 상태 (같으면 「내보냄」)
     exp_sig: String,
@@ -472,6 +477,7 @@ impl App {
         self.count_of(ch); keep::mark(&self.key, ok);
         NOW_SIG.with(|n| *n.borrow_mut() = None);
         if !fitted.is_empty() { self.render_some(fitted); }
+        pgback::soon();
     }
     fn refit_shapes(&mut self) -> HashSet<String> {
         let mine = [cwords::LINE_NAME, cwords::SHAPE_NAME];
@@ -718,9 +724,12 @@ impl App {
             if let Some(lt) = el.query_selector(":scope > .lab .lt").ok().flatten() {
                 if lt.text_content().unwrap_or_default() != lab && active.as_ref() != Some(&lt) { lt.set_text_content(Some(&lab)); }
             }
-            if let (Some(tx), Some(t)) = (el.query_selector(":scope > .tx").ok().flatten(), self.s.txt.get(&k)) {
-                if active.as_ref() != Some(&tx) { tx.set_text_content(Some(t)); }
-            }
+            if let Some(tx) = el.query_selector(":scope > .tx").ok().flatten() { match self.s.txt.get(&k) {
+                Some(t) => { if active.as_ref() != Some(&tx) { tx.set_text_content(Some(t)); } tx.set_attribute("data-own", "").ok(); }
+                // 되돌려서 고친 글이 없어졌으면 배치표의 글로 (안 그러면 되돌려도 화면에는 고친 글이 남음)
+                None if tx.has_attribute("data-own") => { tx.remove_attribute("data-own").ok(); tx.set_text_content(Some(&kan::text_of(self, &k))); }
+                None => {}
+            } }
         }
     }
     fn render_all(&self) {
@@ -890,7 +899,9 @@ impl App {
             let label = pat.inner["lab"][j].as_str().map(|t| t.to_string()).unwrap_or_else(|| if one { pat.name.clone() } else { kn(&s.0).to_string() });
             let k = self.new_block(p, &s.0, &label, [c + s.1, s.2, r + s.3, s.4]);
             if !pat.dat[j].is_null() { self.s.dat.insert(k.clone(), pat.dat[j].clone()); }
-            if !pat.sty[j].is_null() { self.s.sty.insert(k.clone(), pat.sty[j].clone()); }
+            let mut st = pat.sty[j].clone();
+            if s.0 != "img" { setfont::start(&mut st); }
+            if !st.is_null() { self.s.sty.insert(k.clone(), st); }
             if let Some(o) = self.s.sty.get_mut(&k).and_then(|s| s.as_object_mut()) { o.remove("z"); }
             if front > 0 { kan::sty_set(self, &k, "z", json!(front + 1)); }
             if let Some(t) = pat.inner["txt"][j].as_str() { self.s.txt.insert(k.clone(), t.to_string()); }
@@ -1235,6 +1246,7 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     // 화면이 멈추면 까닭을 개발자 도구에 남김
     crash::wire(); // v2.6.20 화면에도 알림
     detach::early(); // v2.6.28 문서 전체의 듣기를 붙이기 전에
+    if !vq::print_win() { opens::first(&plan_name); }
     let mut plan: Value = serde_json::from_str(&q("#planjson").unwrap().text_content().unwrap_or_default()).map_err(|e| JsValue::from_str(&e.to_string()))?;
     pgl::keep_plan(&plan);
     if let Some(e) = q("#planjson") { e.set_text_content(None); } // 큰 글을 두 벌 들고 있지 않게
@@ -1242,7 +1254,9 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     let gg = G::new(&plan["판"]);
     let key = format!("pas-sian-rs:{}:{}:{}", plan_name, sv(&plan["버전"]), built);
     let base = q("#basesig").and_then(|e| e.text_content()).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| save::base_sig(&plan)); // 본체가 셈해 둔 바탕 지문
-    let key = keep::pick(&key, &base, &plan_name).await; // v2.6.20 저장하지 않은 작업이 있던 자리면 그대로 이어 씀
+    // 칸이 없는 문서끼리는 바탕 지문이 같으므로 문서 이름까지 보아, 다른 빈 문서에 하던 작업을 가져오지 않음
+    let who = if save::no_cells(&plan) { format!("{}·{}", base, plan_name) } else { base.clone() };
+    let key = keep::pick(&key, &who, &plan_name).await; // v2.6.20 저장하지 않은 작업이 있던 자리면 그대로 이어 씀
 
     // 원래 그림 (배치표) — 다리가 dataURL을 blob URL로 바꿔 둠
     let mut imgs = BTreeMap::new();
@@ -1301,13 +1315,12 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     safe::find_lost(&plan, &imgs);
     hub::init(&plan);
     v269::init(&plan);
-    let mut app = App { plan, plan_name, key: key.clone(), g: gg, imgs, orig_geo, orig_img, s: St::default(), undo: vec![], mode: Mode::View, cur: 0, drag: None, reset_arm: 0.0, save_timer: None, exp_sig: String::new(), cat: vec![],
+    let mut app = App { plan, plan_name, key: key.clone(), g: gg, imgs, orig_geo, orig_img, s: St::default(), undo: vec![], mode: Mode::View, cur: 0, drag: None, save_timer: None, exp_sig: String::new(), cat: vec![],
         orig_sty, orig_dat, sel: None, lib: json!({"칸": [], "레이아웃": []}), base: String::new(), clip: None, placing: None, place_at: None };
     app.base = base;
     resume::note(&key);
     app.lib = kan::load_lib(&app.plan);
-    app.s = win().local_storage().ok().flatten().and_then(|ls| ls.get_item(&key).ok().flatten()).and_then(|t| serde_json::from_str::<St>(&t).ok())
-        .map(|mut s| { if s.geo.is_empty() { s = app.fresh(); } s }).unwrap_or_else(|| app.fresh());
+    app.s = win().local_storage().ok().flatten().and_then(|ls| ls.get_item(&key).ok().flatten()).and_then(|t| read_st(&t)).unwrap_or_else(|| app.fresh());
     pool::pack_all(&mut app.s.dat);
     app.cat = catalog(&app.plan);
     kan::add_lib_pats(&mut app);
@@ -1340,6 +1353,7 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
 
     let pname = app.plan_name.clone();
     APP.with(|a| *a.borrow_mut() = Some(app));
+    setwin::wire(); // 설정 창의 Esc: 위에 뜬 창보다 나중에 닫히는지 먼저 봐야 함
     away::wire(); // 바깥을 누르면 작은 창을 닫음: 누구보다 먼저 받아야 함
     mover::wire(); // 끄는 동안의 글쇠를 먼저 받게 맨 앞
     conv::wire(); // 고른 셀 글쇠를 먼저 받음
@@ -1386,14 +1400,15 @@ pub async fn start(plan_name: String, built: String) -> Result<(), JsValue> {
     stamp::wire(); // v2.6.13 검수 도장
     chat::wire();
     hed::wire(); foot::wire(); // v2.6.23 편집 상태의 누르기를 먼저 받음
-    grp::wire(); pan::wire(); view::wire(); theme::wire(); snapto::wire(); tools::wire(); cline::wire(); copyx::wire(); note::wire(); pg::wire(); pics::wire(); find::wire(); lay::wire(); shp::wire(); art::wire(); num::wire(); dock::wire(); lyr::wire(); fbar::wire(); peek::wire(); valfind::wire(); colw::wire(); oscroll::wire(); aiconn::wire(); aiset::wire(); // v2.6.14 꺾쇠 주기 · 도형 고치기
+    grp::wire(); pan::wire(); view::wire(); theme::wire(); snapto::wire(); tools::wire(); cline::wire(); copyx::wire(); note::wire(); pg::wire(); pics::wire(); find::wire(); lay::wire(); shp::wire(); art::wire(); num::wire(); dock::wire(); lyr::wire(); fbar::wire(); peek::wire(); valfind::wire(); colw::wire(); oscroll::wire(); aiconn::wire(); // v2.6.14 꺾쇠 주기 · 도형 고치기
     keys::wire(); // 창의 초점 · 이름표
-    safe::wire(); safe::mark_start(); safe::old_notice();
+    safe::wire(); safe::mark_start(); pgback::start(); safe::old_notice();
     // 칸 스타일 · 프로젝트 정보는 통합정보를 읽은 뒤라야 칸에 보임 (v2.6.20)
     { let s = info::set_now(); if ["칸스타일", "프로젝트정보", "글자스타일"].iter().any(|k| s[*k].as_object().map(|o| !o.is_empty()).unwrap_or(false) || s[*k].as_array().map(|o| !o.is_empty()).unwrap_or(false)) { with(|a| a.render_all()); } }
     fit2::wire(); guide::wire(); // v2.6.27
     bar::wire(); // v2.6.21 단추가 모두 놓인 뒤 세 줄로
     detach::wire(); // v2.6.28 단추가 모두 놓인 뒤
+    tip::wire();
     pg::import_note(); ai::wire();
     Reflect::set(&win(), &"__sianReady".into(), &true.into()).ok();
     lazy::wire();
@@ -1780,7 +1795,7 @@ fn wire() {
     listen::<web_sys::Event>(win().as_ref(), "beforeunload", None, |e| {
         resume::keep_pos();
         if Reflect::get(&win(), &"__pasLeave".into()).map(|v| v.is_truthy()).unwrap_or(false) { return; } // 새 버전으로 바꾸는 중 (자동 저장을 마쳤음)
-        if with(|a| a.unexported() && !a.s.geo.is_empty()).unwrap_or(true) { e.prevent_default(); let _ = Reflect::set(&e, &"returnValue".into(), &"".into()); }
+        if with(|a| a.unexported()).unwrap_or(true) { e.prevent_default(); let _ = Reflect::set(&e, &"returnValue".into(), &"".into()); }
     });
     listen::<KeyboardEvent>(&d, "keydown", None, |e| {
         let t = e.target().and_then(|t| t.dyn_into::<HtmlElement>().ok());
@@ -1887,27 +1902,8 @@ fn wire() {
             });
         });
     });
-    // 되돌리기 · 처음으로 · 내보내기 · 저장 폴더
+    // 되돌리기 · 내보내기 · 저장 폴더
     if let Some(b) = q("#bUndo") { listen::<MouseEvent>(&b, "click", None, |_| undo()); }
-    if let Some(b) = q("#bReset") {
-        listen::<MouseEvent>(&b, "click", None, move |e| {
-            let btn: Element = e.target().unwrap().dyn_into().unwrap();
-            with(|a| {
-                if now_ms() - a.reset_arm > 3000.0 {
-                    a.reset_arm = now_ms();
-                    btn.set_text_content(Some("한 번 더 누르면 모두 처음으로"));
-                    cls(&btn, "warn", true);
-                    let b2 = btn.clone();
-                    let c = Closure::once_into_js(move || { b2.set_text_content(Some("처음으로")); cls(&b2, "warn", false); });
-                    let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), 3000);
-                    return;
-                }
-                a.snap(); a.s = a.fresh(); a.g = G::new(&a.pan_eff()); kan::apply_pan_dom(a); a.render_all(); a.save();
-                btn.set_text_content(Some("처음으로")); cls(&btn, "warn", false);
-                toast("처음 배치로 돌렸습니다 (서랍의 내 그림은 남음 · 되돌리기로 취소 가능)");
-            });
-        });
-    }
     if let Some(b) = q("#bExp") {
         listen::<MouseEvent>(&b, "click", None, |_| {
             let Some((out, n, files, name)) = with(|a| {
@@ -1954,6 +1950,7 @@ fn undo() {
         let Some(t) = a.undo.pop() else { if !pg::back_ask(&a.plan_name) { toast("되돌릴 것이 없습니다"); } return };
         let cur = serde_json::to_string(&a.s).unwrap_or_default();
         let set = info::on_undo(&t, a.undo.len(), &cur);
+        libback::undo(a, &t, a.undo.len(), &cur, rec::redo_len());
         if let Ok(s) = serde_json::from_str::<St>(&t) {
             rec::redo_push(cur);
             let old = std::mem::replace(&mut a.s, s);
@@ -2038,7 +2035,7 @@ pub fn debug_select(k: String) { with(|a| { if a.mode == Mode::View { a.set_mode
 #[wasm_bindgen]
 pub fn debug_render_all() { with(|a| { kan::apply_pan_dom(a); a.render_all(); kan::draw_prop(a); }); }
 #[wasm_bindgen]
-pub fn debug_act(x: String) { edit::act(&x); }
+pub fn debug_act(x: String) { match x.as_str() { "pack" => packw::open(), "html" => htmlout::open(), _ => edit::act(&x) } }
 #[wasm_bindgen]
 pub fn debug_added() -> String { with(|a| a.imgs.iter().filter(|(_, i)| i.added).map(|(k, _)| k.clone()).collect::<Vec<_>>().join(",")).unwrap_or_default() }
 #[allow(dead_code)]

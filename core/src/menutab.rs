@@ -31,10 +31,11 @@ pub struct Zone { pub key: &'static str, pub name: &'static str, pub color: &'st
 #[derive(Clone, Debug)]
 pub struct Group { pub name: &'static str, pub ord: i32, pub right: bool, pub els: Vec<(&'static str, &'static str)> }
 #[derive(Clone, Debug, Default)]
-pub struct Table { pub why: HashMap<&'static str, &'static str>, pub acts: Vec<Act>, pub menus: Vec<Menu>, pub bar: Vec<Group>, pub zones: Vec<Zone>, pub bad: Vec<String> }
+pub struct Table { pub why: HashMap<&'static str, &'static str>, pub acts: Vec<Act>, pub menus: Vec<Menu>, pub bar: Vec<Group>, pub zones: Vec<Zone>, pub bad: Vec<String>, /** 메뉴 줄의 글자 (동작 번호나 하위 메뉴 이름 → 글자) */ pub letters: HashMap<&'static str, char> }
 
 impl Table {
     pub fn zone(&self, key: &str) -> Option<&Zone> { self.zones.iter().find(|z| z.key == key) }
+    pub fn letter(&self, row: &str) -> Option<char> { self.letters.get(row).copied() }
     pub fn act(&self, id: &str) -> Option<&Act> { self.acts.iter().find(|a| a.id == id) }
     pub fn by_key(&self, k: &str) -> Option<(&Act, bool)> { self.acts.iter().filter(|a| !a.off).find_map(|a| a.keys.iter().find(|x| x.k == k).map(|x| (a, x.typing))) }
 }
@@ -86,6 +87,8 @@ pub fn parse(text: &'static str) -> Table {
                 if d == 0 {
                     match s.rsplit_once(' ').and_then(|(a, k)| k.chars().next().map(|k| (a, k))) { Some((name, key)) => { t.menus.push(Menu { name, key, items: vec![] }); true } None => false }
                 } else {
+                    // 줄 끝의 「=N」 = 메뉴를 편 동안 누르는 글자
+                    let s = match s.rsplit_once(" =") { Some((a, k)) if k.len() == 1 && k.as_bytes()[0].is_ascii_uppercase() => { t.letters.insert(a.trim_start_matches('>').trim(), k.as_bytes()[0] as char); a.trim_end() } _ => s };
                     t.menus.last_mut().map(|m| put(&mut m.items, d - 1, row_of(s))).unwrap_or(false)
                 }
             }
@@ -121,7 +124,10 @@ mod t {
         assert!(t.acts.len() > 200 && t.menus.len() == 9);
         let v = in_menu(&t);
         for id in &v { assert!(t.act(id).is_some(), "동작이 없음 {}", id); assert_eq!(v.iter().filter(|x| x == &id).count(), 1, "두 곳에 있음 {}", id); }
-        for a in &t.acts { if !a.off { assert!(v.contains(&a.id) || a.id.starts_with("b.") || a.id == "v.dark", "메뉴에 자리가 없음 {}", a.id); } for n in &a.need { assert!(t.why.contains_key(n), "까닭이 없음 {}", n); } }
+        for a in &t.acts { if !a.off { assert!(v.contains(&a.id) || a.id.starts_with("b.") || a.id.starts_with("info.") || a.id == "v.dark", "메뉴에 자리가 없음 {}", a.id); } for n in &a.need { assert!(t.why.contains_key(n), "까닭이 없음 {}", n); } }
+        assert_eq!(["file.new", "file.open", "file.openas", "최근 파일 열기"].map(|r| t.letter(r)), [Some('N'), Some('O'), Some('A'), Some('R')]); // 작가가 정한 글자
+        for id in ["file.reset", "info.reset"] { assert!(t.act(id).is_none(), "뺀 동작이 남음 {}", id); }
+        for m in &t.menus { let v: Vec<char> = m.items.iter().filter_map(|i| match i { Item::Act(a) => t.letter(a), Item::Sub(n, _) => t.letter(n), _ => None }).collect(); for c in &v { assert_eq!(v.iter().filter(|x| x == &c).count(), 1, "{} 메뉴의 글자가 겹침 {}", m.name, c); } }
         for g in &t.bar { for (_, a) in &g.els { assert!(a.is_empty() || t.act(a).is_some(), "{}", a); } }
         let keys: Vec<char> = t.menus.iter().map(|m| m.key).collect();
         for k in &keys { assert_eq!(keys.iter().filter(|x| x == &k).count(), 1); assert!(!['L', 'T'].contains(k)); } // Alt+L · Alt+T는 글자 · 문단 모양

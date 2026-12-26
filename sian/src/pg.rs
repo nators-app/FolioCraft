@@ -76,8 +76,11 @@ async fn reopen(list: Vec<Value>, go: usize) {
 pub fn reload() { let _ = win().location().reload(); }
 /// 다시 열린 뒤 보일 말
 pub fn say_after(m: &str) { if let Some(s) = ss() { let _ = s.set_item("pas-msg", m); } }
-pub async fn open_base(name: String, list: Option<String>) { match make_base(name, list).await { Ok(_) => reload(), Err(e) => toast(&e) } }
-async fn make_base(name: String, list: Option<String>) -> Result<String, String> {
+pub async fn open_base(name: String, list: Option<String>) { open_base_say(name, list, "").await }
+pub fn say_new(m: &str) { if let Some(s) = ss() { let _ = s.set_item("pas-say", m); } }
+/// 다시 열린 뒤의 말에 more를 덧붙임
+pub async fn open_base_say(name: String, list: Option<String>, more: &str) { match make_base(name, list).await { Ok(m) => { if !more.is_empty() { say_after(&format!("{} {}", m, more)); } reload() } Err(e) => toast(&e) } }
+pub(super) async fn make_base(name: String, list: Option<String>) -> Result<String, String> {
     match call("openBase", &[name.clone().into(), list.clone().unwrap_or_default().into()]).await {
         Ok(v) => {
             let r: Value = v.as_string().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
@@ -97,12 +100,13 @@ pub fn import_note() {
     if let Ok(Some(n)) = s.get_item("pas-in-note") { let _ = s.remove_item("pas-in-note"); let _ = win().alert_with_message(&format!("{}\n\n{}", w::HTML_MISS, n)); }
 }
 pub async fn import_html(f: JsValue) {
+    let Some(kept) = save::keep_first().await else { return };
     toast(w::HTML_BUSY);
     match call("importHtml", &[f.clone()]).await {
         Ok(v) => { let r: Value = v.as_string().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(); 
             let n: Vec<String> = r["notes"].as_array().map(|x| x.iter().map(sv).collect()).unwrap_or_default();
             if let Ok(Some(s)) = win().session_storage() { let _ = if n.is_empty() { s.remove_item("pas-in-note") } else { s.set_item("pas-in-note", &n.join("\n")) }; }
-            save::auto_save(true).await; open_base(sv(&r["name"]), None).await; }
+            open_base_say(sv(&r["name"]), None, &kept).await; }
         Err(e) => webm::offer(f, &e),
     }
 }
@@ -264,7 +268,7 @@ pub fn wire() {
     {
         for c in qa(".pwrap > .pcap") {
             let s = create("span", "pgops");
-            s.set_inner_html(&format!(r#"<span class="pggrip" title="{}">⠿</span>{}<button type="button" data-pg="list" title="{}">{}</button>"#, w::PG_GRIP, ops(), w::PG_LIST_TIP, w::PG_TITLE));
+            s.set_inner_html(&format!(r#"<span class="pggrip" title="{}">⠿</span>{}<button type="button" data-pg="list" title="{}">{}</button>{}"#, w::PG_GRIP, ops(), w::PG_LIST_TIP, w::PG_TITLE, pgback::button()));
             c.append_child(&s).ok();
         }
         hub::cap::<MouseEvent>("click", |e| {
@@ -272,6 +276,7 @@ pub fn wire() {
             let op = data(&b, "pg");
             if op == "list" { open(); return; }
             let Some(p) = wrap_page(&e.target()) else { return };
+            if op == "back" { pgback::ask_page(p); return; }
             page_op(p, &op);
         });
         wire_drag();
@@ -279,6 +284,7 @@ pub fn wire() {
     // 다시 만든 뒤: 알림과 보던 페이지
     if let Some(s) = ss() {
         if let Ok(Some(m)) = s.get_item("pas-msg") { let _ = s.remove_item("pas-msg"); toast(&format!("열었습니다: {}", m)); }
+        if let Ok(Some(m)) = s.get_item("pas-say") { let _ = s.remove_item("pas-say"); toast(&m); }
         // 옮긴 페이지가 든 묶음 탭을 엶 (「전체」를 보고 있었으면 그대로). 묶음 차례가 바뀌면 탭 번호도 바뀜
         if let Ok(Some(g)) = s.get_item("pas-go") {
             let _ = s.remove_item("pas-go");

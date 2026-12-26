@@ -64,6 +64,11 @@ pub fn list() -> Vec<(usize, String, String)> { let p = preset_for(&cur_bundle()
 /// 처음 여는 문서: 프리셋이 없으면 쓰인 색으로 첫 프리셋을 만들고 칸 색을 번호로 (작가 승인 12-20)
 pub fn ensure() {
     if !cp::list(&info()).is_empty() { return; }
+    // 칸이 하나도 없는 새 문서는 설정 창에서 정한 「새 문서 색」으로 시작
+    if let Some(p) = setfont::pal().filter(|_| with(|a| a.s.geo.is_empty()).unwrap_or(false)) {
+        info::upd_set(|s| { if !s.is_object() { *s = json!({}); } s["색프리셋"] = json!({"목록": [p], "묶음": {}}); });
+        return;
+    }
     let mut styles = info()["칸스타일"].clone();
     let res = with(|a| {
         let mut sty: Map<String, Value> = a.s.sty.clone().into_iter().collect();
@@ -108,6 +113,17 @@ pub fn add(copy_of: Option<usize>) {
     });
     SEL.with(|x| *x.borrow_mut() = presets().len() - 1);
     draw_editor();
+}
+/// 만들어진 프리셋 하나를 목록 끝에 더함 (칸 색은 그대로) → 이름. 같은 이름이 있으면 번호를 붙임
+pub fn add_one(mut p: Value) -> String {
+    let had: Vec<String> = presets().iter().map(|x| sv(&x["이름"])).collect();
+    let n = sv(&p["이름"]);
+    let n = std::iter::once(n.clone()).chain((2..).map(|i| format!("{} {}", n, i))).find(|x| !had.contains(x)).unwrap_or(n);
+    p["이름"] = json!(n);
+    upd(|s| { if let Some(a) = s["목록"].as_array_mut() { a.push(p); } });
+    SEL.with(|x| *x.borrow_mut() = presets().len() - 1);
+    draw_editor();
+    n
 }
 pub fn remove(pi: usize) {
     if presets().len() <= 1 { toast("프리셋은 하나 이상 있어야 합니다"); return; }
@@ -221,7 +237,7 @@ pub fn draw_editor() {
     }).collect();
     ed.set_inner_html(&format!(r#"<div class="palx">
 <p class="mut">칸 색은 「몇 번 색」으로 저장됩니다. 프로젝트 맨 위에서 프리셋을 바꾸면 같은 번호의 색으로 바로 바뀌어 테마를 견줘 볼 수 있습니다. 사진은 색 프리셋과 상관없습니다. 색 고르는 칸에서 직접 고른 색은 「직접 지정」이라 프리셋을 바꿔도 그대로입니다.</p>
-<div class="pl-list">{list}<button class="pl-add" data-pe="add">＋ 새 프리셋</button><button class="pl-add" data-pe="copy">이 프리셋 복사</button></div>
+<div class="pl-list">{list}<button class="pl-add" data-pe="add">＋ 새 프리셋</button><button class="pl-add" data-pe="copy">이 프리셋 복사</button><button class="pl-add" data-pe="bring" title="설정 창에 정해 둔 「새 문서 색」을 이 문서의 목록에 하나 더합니다">새 문서 색 가져오기</button><button class="pl-add" data-pe="keep" title="앞으로 새로 만드는 문서가 이 프리셋의 색으로 시작합니다">새 문서 기본으로</button></div>
 <div class="pl-ed">
  <div class="pl-row"><label>이름 <input type="text" data-pf="이름" value="{name}"></label><label>색 제한 수 <input type="number" min="0" max="10" data-pf="제한" value="{lim}" title="0 = 제한 없음 (10색). 공모전처럼 쓸 색 수가 정해지면 그 수를 적으세요 — 나머지 칸은 연하게 X로 표시되고 프로그램과 AI가 쓰지 않습니다"></label><button class="pl-del" data-pe="del">이 프리셋 지우기</button></div>
  <div class="pl-slots">{slots}</div>
@@ -245,6 +261,8 @@ pub fn wire() {
             match v.as_str() {
                 "add" => add(None),
                 "copy" => add(Some(pi)),
+                "bring" => setfont::bring(),
+                "keep" => if let Some(p) = presets().get(pi) { setfont::pal_keep(p); },
                 "del" => remove(pi),
                 s if s.starts_with("sel:") => { SEL.with(|x| *x.borrow_mut() = s[4..].parse().unwrap_or(0)); draw_editor(); }
                 _ => {}

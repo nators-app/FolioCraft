@@ -12,6 +12,8 @@ thread_local! {
     static SET: Cell<bool> = const { Cell::new(false) };
     /// 다 켜졌나 (켜면서 채우는 통합정보 기본값은 고친 것이 아님)
     static READY: Cell<bool> = const { Cell::new(false) };
+    /// 떠나며 방금 답한 문서가 있으면 그 때 (이번 한 번만 다시 묻지 않음)
+    static DONE: Cell<f64> = const { Cell::new(0.0) };
     static KEY: RefCell<String> = const { RefCell::new(String::new()) };
 }
 fn ls() -> Option<web_sys::Storage> { win().local_storage().ok().flatten() }
@@ -29,6 +31,7 @@ pub async fn pick(key: &str, base: &str, name: &str) -> String {
     let s = |o: &JsValue, k: &str| g(o, k).and_then(|v| v.as_string()).unwrap_or_default();
     let left = g(&r, "left").filter(|v| v.is_object()).map(|l| (s(&l, "key"), s(&l, "n"), g(&l, "t").and_then(|v| v.as_f64()).unwrap_or(0.0)));
     HOW.with(|h| *h.borrow_mut() = (s(&r, "how"), left));
+    DONE.with(|d| d.set(g(&r, "done").and_then(|v| v.as_f64()).unwrap_or(0.0)));
     let k = Some(s(&r, "key")).filter(|k| !k.is_empty()).unwrap_or(key.to_string());
     SET.with(|x| x.set(meta(&k)["s"] == 1));
     KEY.with(|x| *x.borrow_mut() = k.clone());
@@ -92,7 +95,11 @@ pub fn tell(auto: f64) -> bool {
         bar("keepGo", w::KEEP_ON, &[("ok", w::KEEP_OK), ("new", w::RESUME_NO)], |r| if r == "new" { spawn_local(start_saved()) });
     }
     if how.starts_with("둘째") { bar("keepTwo", if how == "둘째" { w::KEEP_TWO } else { w::KEEP_TWO0 }, &[("ok", w::KEEP_OK)], |_| {}); }
-    let Some((k, name, t)) = left.filter(|l| pg::server() && pas_core::docname::is_json(&l.1) && l.2 + 2000.0 >= auto) else { return false };
+    let Some((k, name, t)) = left.filter(|l| pg::server() && pas_core::docname::is_json(&l.1) && l.2 + 2000.0 >= auto) else {
+        // 방금 답하며 남긴 자동 저장이면 「이어서 하기」로도 다시 묻지 않음
+        let done = DONE.with(|d| d.get());
+        return done > 0.0 && auto <= done + 2000.0;
+    };
     let d = js_sys::Date::new(&JsValue::from_f64(t));
     let text = w::keep_left(pas_core::docname::stem(&name), d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes());
     bar("keepLeft", &text, &[("open", w::KEEP_OPEN), ("later", w::KEEP_LATER), ("drop", w::KEEP_DROP)], move |r| match r {
@@ -102,11 +109,20 @@ pub fn tell(auto: f64) -> bool {
     });
     true
 }
+/// 떠나는 문서를 어떻게 할지 답했고 자동 저장이 폴더에까지 남은 것을 확인한 때에만 부름: 다음 화면에서 한 번 묻지 않음
+pub fn answered() { if let Ok(Some(s)) = win().session_storage() { let _ = s.set_item("pas-asked", &json!({"k": key(), "t": now_ms()}).to_string()); } }
 /// 저장한 문서로 다시 시작 — 지금 작업은 먼저 자동 저장에 남김
 async fn start_saved() {
     if save::auto_save(true).await.is_none() { toast(w::KEEP_NOAUTO); return; }
+    let y = save::auto_why();
+    if !y.is_empty() { pg::say_new(&w::only_here_short(&y)); }
+    leave_saved();
+}
+/// 자동 저장에 남긴 뒤에만 부름: 이 작업의 보관은 버리고, 다시 켜질 때 저장한 문서 그대로 나오게
+pub fn leave_saved() {
     set_drop(&key());
     resume::skip_now();
+    if let Ok(Some(s)) = win().session_storage() { let _ = s.set_item("pas-fresh", "1"); }
     Reflect::set(&win(), &"__pasLeave".into(), &true.into()).ok();
     let _ = win().location().reload();
 }

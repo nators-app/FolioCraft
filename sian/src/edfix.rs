@@ -58,16 +58,7 @@ pub fn wire() {
         if closest(&t, KEEP).is_some() || closest(&t, "html") .is_none() { return; }
         let _ = ed.blur();
     });
-    // 03-07 · 09-01: 글 · 입력 칸을 고치는 중의 Ctrl+S = 먼저 확정하고 저장
-    hub::cap::<KeyboardEvent>("keydown", |e| {
-        if !(e.ctrl_key() || e.meta_key()) || e.alt_key() || e.shift_key() || e.code() != "KeyS" { return; }
-        let Some(t) = e.target().and_then(|t| t.dyn_into::<HtmlElement>().ok()) else { return };
-        if t.id() == "clIn" || !(t.is_content_editable() || matches!(t.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")) { return; }
-        e.prevent_default(); e.stop_propagation();
-        if e.repeat() { return; }
-        let _ = t.blur(); // focusout · change가 값을 넣은 뒤
-        save::quick_save(); // (저장은 그다음 차례에 돎)
-    });
+    // 글 · 입력 칸을 고치는 중의 Ctrl+S는 safe::wire 한 곳에서 (여기서도 저장해 한 번 누른 저장이 두 벌 남던 것)
     // 03-03: 새로고침 · 창 닫기 전에 치던 글을 확정 — 안 내보낸 것 묻기(거품 단계)보다 먼저 잡는 단계
     hub::cap::<web_sys::Event>("beforeunload", |_| finish());
 }

@@ -16,7 +16,7 @@ thread_local! {
 pub fn init(a: &App) { LAST.with(|l| *l.borrow_mut() = Some(a.s.clone())); }
 pub fn quiet(b: bool) { QUIET.with(|q| q.set(b)); }
 fn is_quiet() -> bool { QUIET.with(|q| q.get()) }
-pub fn redo_push(s: String) { REDO.with(|r| { let mut r = r.borrow_mut(); r.push(s); if r.len() > 200 { r.remove(0); info::on_redo_trim(); } }); }
+pub fn redo_push(s: String) { REDO.with(|r| { let mut r = r.borrow_mut(); r.push(s); if r.len() > 200 { r.remove(0); info::on_redo_trim(); libback::on_redo_trim(); } }); }
 pub fn redo_len() -> usize { REDO.with(|r| r.borrow().len()) }
 /// 다시 하기 목록을 비우며 꺼냄 · 도로 넣음
 pub fn redo_take() -> Vec<String> { REDO.with(|r| std::mem::take(&mut *r.borrow_mut())) }
@@ -35,10 +35,11 @@ pub fn redo() {
         let Ok(s) = serde_json::from_str::<St>(&t) else { return };
         let cur = serde_json::to_string(&a.s).unwrap_or_default();
         let set = info::on_redo(&t, redo_len(), a.undo.len(), &cur);
+        let gone = libback::redo(a, &t, redo_len(), a.undo.len(), &cur);
         a.undo.push(cur);
         let old = std::mem::replace(&mut a.s, s);
         super::restore_view(a, &old, set);
-        toast("다시 했습니다");
+        toast(&gone.map(|n| words::lib_deled(&n)).unwrap_or_else(|| "다시 했습니다".into()));
     });
 }
 

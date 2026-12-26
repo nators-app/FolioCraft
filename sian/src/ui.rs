@@ -40,7 +40,7 @@ fn set_btn(sel: &str, text: Option<&str>, title: &str) {
     }
     b.set_attribute("title", title).ok();
 }
-/// 위 줄: 버튼 이름 · 도움말 · 바탕 파일 · 「처음으로」 확인 · 「제안」 단추 자리
+/// 위 줄: 버튼 이름 · 도움말 · 바탕 파일 · 「제안」 단추 자리
 pub fn wire_top(plan_name: &str) {
     set_btn("#b2", Some("2페이지씩"), "페이지를 두 장씩 나란히 보기");
     set_btn("#bl", Some("이름표"), "칸 왼쪽 위 이름표를 화면에서 보이기 · 숨기기 (출력은 이 단추대로)");
@@ -70,22 +70,6 @@ pub fn wire_top(plan_name: &str) {
         d.set_id("docNm");
         if let Some(p) = v.parent_node() { p.insert_before(&s, v.next_sibling().as_ref()).ok(); p.insert_before(&d, s.next_sibling().as_ref()).ok(); }
     }
-    // 「처음으로」 — 화면 안에서 한 번 묻고 (예전 두 번 누르기 대신)
-    if let Some(old) = q("#bReset") {
-        if let Ok(n) = old.clone_node_with_deep(true) {
-            let b: Element = n.dyn_into().unwrap();
-            b.set_text_content(Some("처음으로"));
-            b.set_attribute("title", "손본 칸 · 그림 · 글을 모두 버리고 이 시안의 처음 배치로 (묻고 나서 함 · 되돌리기 가능)").ok();
-            if let Some(p) = old.parent_node() { p.replace_child(&b, &old).ok(); }
-            listen::<MouseEvent>(&b, "click", None, |_| {
-                confirm("처음 배치로 돌릴까요?", "이 시안에서 손본 칸 · 그림 · 글 · 페이지 설정을 모두 버리고 처음 배치로 돌립니다.\n서랍의 내 그림과 통합정보는 그대로 남고, 되돌리기(Ctrl+Z)로 다시 살릴 수 있습니다.", "처음으로 돌리기", true, || {
-                    with(|a| { a.snap(); a.s = a.fresh(); a.g = G::new(&a.pan_eff()); kan::apply_pan_dom(a); a.render_all(); a.save(); kan::draw_prop(a); kan::draw_pan(a); });
-                    log::push(json!({"명령": "처음으로"}));
-                    toast("처음 배치로 돌렸습니다 (서랍의 내 그림 · 통합정보는 남음 · 되돌리기로 취소 가능)");
-                });
-            });
-        }
-    }
 }
 /// 문서 이름 표시 (저장 · 불러오기 뒤)
 pub fn set_doc_name(t: &str) { if let Some(d) = q("#docNm") { d.set_text_content(Some(t)); d.set_attribute("title", "지금 문서 (마지막으로 저장하거나 연 PAS 문서)").ok(); } }
@@ -108,6 +92,7 @@ pub fn arrange_info() {
     }
     let take = |id: &str, secs: &mut Vec<(String, Vec<web_sys::Node>)>| secs.iter().position(|s| s.0 == id).map(|i| secs.remove(i).1).unwrap_or_default();
     let set = take("i-set", &mut secs);
+    let rule = take("i-rule", &mut secs);
     let person = take("i-person", &mut secs);
     let arch = take("i-arch", &mut secs);
     let read = take("i-read", &mut secs);
@@ -129,8 +114,8 @@ pub fn arrange_info() {
     let pal_c = create("div", "card0"); pal_c.set_inner_html(r#"<div id="palEd"></div>"#);
     let pal_n: Vec<web_sys::Node> = vec![pal_h.into(), pal_c.into()];
     let parts: Vec<(&str, &str, Vec<web_sys::Node>)> = vec![
-        ("i-set", "페이지 배분", rest_set), ("i-pages", "페이지 구성", super::pedit::info_nodes()), ("i-person", "인적사항", person), ("i-proj", "프로젝트 정보", proj),
-        ("i-edit", "페이지 시안 손보기", edit), ("i-why", "생성 근거 · 점검", why), ("i-arch", "아키텍처", arch), ("i-read", "칸 읽는 법", read), ("i-pal", "색상 프리셋", pal_n), ("i-view", super::words::VIEW_TITLE, view::info_nodes().into_iter().chain(aiset::nodes()).collect())];
+        ("i-set", "페이지 배분", rest_set), ("i-rule", "페이지 규칙", rule), ("i-pages", "페이지 구성", super::pedit::info_nodes()), ("i-person", "인적사항", person), ("i-proj", "프로젝트 정보", proj),
+        ("i-edit", "페이지 시안 손보기", edit), ("i-why", "생성 근거 · 점검", why), ("i-arch", "아키텍처", arch), ("i-read", "칸 읽는 법", read), ("i-pal", "색상 프리셋", pal_n)];
     let nav = nav.unwrap_or_else(|| create("div", "infonav"));
     nav.set_class_name("infonav itabs");
     let mut nh = String::new();
@@ -145,7 +130,7 @@ pub fn arrange_info() {
         if let Some(h) = q(&format!("#{}", id)) {
             if let Some(t) = h.first_child().filter(|n| n.node_type() == 3) {
                 let s = t.text_content().unwrap_or_default();
-                let body = match s.split_once(". ") { Some((a, b)) if a.chars().all(|c| c.is_ascii_digit()) => b.to_string(), _ => s.clone() };
+                let body = match s.split_once(". ") { Some((a, b)) if a.chars().all(|c| c.is_ascii_digit() || c == '-') => b.to_string(), _ => s.clone() };
                 t.set_text_content(Some(&format!("{}. {}", k, body)));
             }
         }
@@ -153,7 +138,7 @@ pub fn arrange_info() {
     }
     nav.set_inner_html(&nh);
     intro.insert_before(&nav, intro.first_child().as_ref()).ok();
-    let first = web_sys::window().and_then(|w| w.session_storage().ok().flatten()).and_then(|s| s.get_item("pas.infoSec").ok().flatten())
+    let first = Some(view::get("pas-info", ""))
         .filter(|id| q(&format!(r#".ipane[data-sec='{}']"#, id)).is_some()).unwrap_or_else(|| "i-set".into());
     show_sec(&first, false);
     listen::<MouseEvent>(&nav, "click", None, |e| {
@@ -167,6 +152,7 @@ pub fn arrange_info() {
         show_sec(a.get_attribute("href").unwrap_or_default().trim_start_matches('#'), true);
     });
     pal::draw_editor();
+    pgback::wire_info();
     sticky_h();
     listen::<web_sys::Event>(&web_sys::window().unwrap(), "resize", None, |_| sticky_h());
     listen::<web_sys::Event>(&web_sys::window().unwrap(), "scroll", Some(true), |_| sticky_h());
@@ -193,8 +179,7 @@ pub fn show_sec(id: &str, scroll: bool) {
             else { e.class_list().remove_1("on").ok(); e.set_attribute("aria-selected", "false").ok(); }
         }
     }
-    if let Some(s) = web_sys::window().and_then(|w| w.session_storage().ok().flatten()) { s.set_item("pas.infoSec", id).ok(); }
-    if id == "i-view" { aiset::shown(); }
+    if view::get("pas-info", "") != id { view::put("pas-info", id); } // 껐다 켜도 보던 자리로
     sticky_h();
     if scroll {
         if let Some(n) = q(".intro .itabs") {

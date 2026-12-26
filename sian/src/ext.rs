@@ -1,6 +1,6 @@
 //! 「바깥 프로그램」 창 — AI가 빌려 쓸 다른 프로그램(ArtCraft 등)을 넣고 · 켜고 · 기능을 고름.
 //! 하는 일은 모두 본체(src/ext). 켜고 끄는 것은 이 창에서만 됨 (AI 연결에는 그 길이 없음).
-//! 자리: 통합정보 「화면」 아래 (aiset.rs). window.__sianExt()는 거기로 데려감
+//! 자리: 설정 창 「앱과 플러그인」 (setwin.rs). window.__sianExt()는 거기로 데려감
 use super::*;
 
 #[derive(Default)]
@@ -9,15 +9,7 @@ thread_local! { static ST: RefCell<St> = RefCell::new(St::default()); }
 fn st<R>(f: impl FnOnce(&mut St) -> R) -> R { ST.with(|s| f(&mut s.borrow_mut())) }
 
 const HEAD: &str = "바깥 프로그램 이어 쓰기 (MCP)";
-const TITLE: &str = "바깥 프로그램";
 const NOTE: &str = "이 PC에 깔린 다른 프로그램의 기능을 AI가 빌려 쓰게 합니다. 처음에는 모두 꺼져 있습니다. 프로그램에는 파일의 사본만 건네고, 만든 것은 「AI 제안」으로만 문서에 들어옵니다.";
-const STYLE: &str = "<style>#extDlg .bwin{width:min(760px,calc(94vw/var(--uiz,1)))}#extDlg .xr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 2px;border-bottom:1px solid #F0F2F2}\
-#extDlg .xn{flex:1;min-width:180px}#extDlg small{display:block;color:var(--ink3);font-size:11px;overflow-wrap:anywhere}\
-#extDlg .xs{font-size:11.5px;border-radius:12px;padding:2px 9px;background:#EEF1F1;white-space:nowrap}#extDlg .xs.on{background:#DDF0E4;color:#17603A}#extDlg .xs.no{background:#FBE3E1;color:#9B2C24}\
-#extDlg .say{margin:6px 0;padding:6px 9px;background:#F3F6F6;border-radius:6px;white-space:pre-line;overflow-wrap:anywhere}\
-#extDlg .xt{margin:0 0 8px 12px;padding:6px 10px;border-left:3px solid #DDE5E5}#extDlg .xt label{display:flex;gap:8px;align-items:flex-start;padding:4px 0}#extDlg .xt label.off{opacity:.55}\
-#extDlg .xd{background:#F5F6F6;border-radius:4px;padding:2px 6px;margin-top:2px;max-height:52px;overflow:auto}#extDlg .xh{margin:8px 0 2px;font-weight:600}\
-#extDlg .xf input,#extDlg .xf textarea{width:100%;box-sizing:border-box;margin:2px 0 8px}#extDlg .xf textarea{height:84px;font:12px monospace}#extDlg button:disabled{opacity:.5;cursor:default}</style>";
 
 async fn ask(what: &str, body: Value) -> Result<Value, String> {
     let lost = || "PAS 프로그램이 대답하지 않습니다. 검은 창이 켜져 있는지 보고 화면을 새로고침해 주세요".to_string();
@@ -63,7 +55,7 @@ fn app_row(s: &St, a: &Value) -> String {
         esc(&id), esc(&sv(&a["name"])), esc(&sv(&a["exe"])), if n == 0 { "켠 기능 없음".to_string() } else { format!("켠 기능 {}개{}", n, if on { "" } else { " (프로그램이 꺼져 있어 쓰지 않음)" }) },
         if on { "" } else { " pri" }, if on { "off" } else { "on" }, if on { "끄기" } else { "켜기" });
     if s.open == id && on && !s.tools.is_empty() {
-        h += &format!(r#"<div class="xt" data-id="{}"><div class="mut">AI가 쓸 기능만 켜세요. 회색 글은 그 프로그램이 보낸 설명입니다.</div>"#, esc(&id));
+        h += &format!(r#"<div class="xt" data-id="{}"><div class="nt">AI가 쓸 기능만 켜세요. 회색 글은 그 프로그램이 보낸 설명입니다.</div>"#, esc(&id));
         let mut part = "";
         for (i, t) in s.tools.iter().enumerate() {
             let now = if t["never"] == true { "켤 수 없음 (안전을 위해 막아 둔 기능)" } else if t["care"].is_string() { "조심" } else { "기능" };
@@ -79,10 +71,9 @@ fn app_row(s: &St, a: &Value) -> String {
 }
 fn draw() {
     let Some(d) = q("#extDlg") else { return };
-    let top = d.query_selector(".bwin").ok().flatten().map(|w| w.scroll_top()).unwrap_or(0);
     let h = st(|s| {
         let dis = if s.busy { " disabled" } else { "" };
-        let mut h = format!(r#"{STYLE}<div class="bwin" role="group" aria-label="{TITLE}"><div class="bh"><b>{TITLE}</b><span class="sp"></span><button type="button" class="sm pri" data-x="find"{dis}>ArtCraft 찾기</button><button type="button" class="sm" data-x="form"{dis}>직접 넣기</button></div><div class="mut">{NOTE}</div>"#);
+        let mut h = format!(r#"<h4>{HEAD}</h4><p class="nt">{NOTE}</p>"#);
         if !s.say.is_empty() { h += &format!(r#"<div class="say" role="status">{}</div>"#, esc(&s.say)); }
         if s.form {
             h += &format!(r#"<div class="xf xt"><label for="xExe">실행 파일의 전체 경로</label><input id="xExe" type="text" value="{}" placeholder="C:\…\이름.exe"><label for="xArgs">함께 줄 글 (한 줄에 하나, 없으면 비움). {{읽는폴더}} · {{쓰는폴더}}는 PAS가 만든 폴더로 바뀝니다</label><textarea id="xArgs">{}</textarea><button type="button" class="sm pri" data-x="add"{dis}>목록에 넣기</button></div>"#, esc(&s.exe), esc(&s.args));
@@ -91,11 +82,10 @@ fn draw() {
             h += &format!(r#"<div class="xr"><div class="xn"><b>{}</b><small>{}</small></div><span class="xs">찾음</span><button type="button" class="sm pri" data-x="take" data-i="{i}"{dis}>목록에 넣기</button></div>"#, esc(&sv(&f["name"])), esc(&sv(&f["exe"])));
         }
         for a in &s.apps { h += &app_row(s, a); }
-        if s.apps.is_empty() && s.found.as_ref().map(|f| f.is_empty()).unwrap_or(true) && !s.busy { h += r#"<div class="mut">아직 넣은 프로그램이 없습니다.</div>"#; }
-        h + "</div>"
+        if s.apps.is_empty() && s.found.as_ref().map(|f| f.is_empty()).unwrap_or(true) { h += &if s.busy { setwin::SKEL.to_string() } else { r#"<p class="mt">아직 넣은 프로그램이 없습니다.</p>"#.into() }; }
+        h + &format!(r#"<div class="acts"><button type="button" class="sm pri" data-x="find"{dis}>ArtCraft 찾기</button><button type="button" class="sm" data-x="form"{dis}>직접 넣기</button></div>"#)
     });
     d.set_inner_html(&h);
-    if let Some(w) = d.query_selector(".bwin").ok().flatten() { w.set_scroll_top(top); }
 }
 fn sure(m: &str) -> bool { win().confirm_with_message(m).unwrap_or(false) }
 fn val(id: &str) -> String { q(id).and_then(|e| Reflect::get(&e, &"value".into()).ok()).and_then(|v| v.as_string()).unwrap_or_default() }
@@ -157,18 +147,16 @@ fn click(e: MouseEvent) {
     }
 }
 
-/// 통합정보의 AI 자리(aiset.rs) 안에 그림
+/// 설정 창의 「앱과 플러그인」 안에 그림
 pub fn open() {
     let Some(host) = q("#aiExts") else { return };
-    let d = q("#extDlg").unwrap_or_else(|| {
-        let h = create("h3", ""); h.set_text_content(Some(HEAD)); let _ = host.append_child(&h);
-        let d = create("div", "bld ain"); d.set_id("extDlg");
+    if q("#extDlg").is_none() {
+        let d = create("div", ""); d.set_id("extDlg");
         let _ = host.append_child(&d);
         listen::<MouseEvent>(&d, "click", None, click);
-        // 글을 쓰는 동안 화면의 단축키가 듣지 않게
-        listen::<KeyboardEvent>(&d, "keydown", None, |e| e.stop_propagation());
-        d
-    });
+        // 글을 쓰는 동안 화면의 단축키가 듣지 않게 (Esc는 창을 닫음)
+        listen::<KeyboardEvent>(&d, "keydown", None, |e| if e.key() != "Escape" { e.stop_propagation() });
+    }
     st(|s| *s = St::default());
     go("list", Value::Null, "여는 중…", |s, v| s.say = sv(&v["note"]));
 }

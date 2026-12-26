@@ -58,6 +58,7 @@ fn under(a: &App, p: usize, x: f64, y: f64) -> Vec<(String, f64)> {
 // ───────────────────────── 줄 ─────────────────────────
 /// 저절로 채우는 자리의 줄들: (할 일, 이름, 지금 것인지)
 pub fn rows(slot: &str) -> Vec<(String, String, bool)> {
+    if slot == "자동저장" { return opens::rows(); }
     if let Some(v) = lyr::rows(slot) { return v; } // 레이어 창의 메뉴
     let Some(c) = now() else { return vec![] };
     let cell = |line: bool| c.cell.iter().flat_map(|h| h.ops.iter()).filter(|o| o.2 == line).map(|o| (format!("tb:{}", o.0), o.1.to_string(), false)).collect();

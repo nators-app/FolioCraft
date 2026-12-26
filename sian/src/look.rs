@@ -127,6 +127,8 @@ fn find_row(b: &Element) -> Option<&'static (&'static str, &'static str, &'stati
 
 /// 단추 하나에 그림표 · 설명 붙이기 (여러 번 불러도 같음)
 pub fn deco(b: &Element) {
+    // 설정 창은 글로만 (갈래 이름 「저장」 · 목록의 「빼기」가 그림표로 바뀌지 않게)
+    if b.closest("#setDlg").ok().flatten().is_some() { return; }
     let Some(row) = find_row(b) else { return };
     let (key, icon, show0, tip) = *row;
     // 같은 일(data-act)이라도 떠 있는 도구줄에서는 그림표만, 패널 · 메뉴에서는 그림표 + 글
@@ -209,12 +211,11 @@ fn top() {
     let g_view = grp("tg-view", &["#b2", "#bl", "#bs"]);
     let g_chk = grp("tg-chk", &["#bChk", "#bProp"]);
     g_chk.append_child(&help).ok();
-    let g_end = grp("tg-end", &["#bReset"]);
     // 남은 것 비우고 차례대로
     let sp = q("header.top .sp").unwrap_or_else(|| create("span", "sp"));
     for g in [&g_file, &g_hist, &g_mode] { row.append_child(g).ok(); }
     row.append_child(&sp).ok();
-    for g in [&g_view, &zoom, &g_chk, &g_end] { row.append_child(g).ok(); }
+    for g in [&g_view, &zoom, &g_chk] { row.append_child(g).ok(); }
     // 펼침 단추 표시 (▾ 글 → 작은 꺾쇠)
     for id in ["#bSave", "#bLoad", "#bOut"] {
         if let Some(b) = q(id) {
@@ -224,13 +225,13 @@ fn top() {
             if b.query_selector(".chev").ok().flatten().is_none() { let _ = b.insert_adjacent_html("beforeend", &svg("chev").replace(r#"class="ic""#, r#"class="ic chev""#)); }
         }
     }
-    for id in ["#bUndo", "#bRedo", "#bPrint", "#bChk", "#b2", "#bl", "#bs", "#bReset"] { if let Some(b) = q(id) { b.set_text_content(Some("")); } }
+    for id in ["#bUndo", "#bRedo", "#bPrint", "#bChk", "#b2", "#bl", "#bs"] { if let Some(b) = q(id) { b.set_text_content(Some("")); } }
     if let Some(b) = q("#bProp") {
         // 「제안 <b>0</b>」 → 그림표 + 숫자 점
         if let Some(t) = b.first_child().filter(|n| n.node_type() == 3) { t.set_text_content(Some("")); }
     }
     // 그림표 · 설명 붙이기 (빈 단추는 data-lbl 로 이름을 남겨 둠)
-    for (id, l) in [("#bLoad", "열기"), ("#bSave", "저장"), ("#bOut", "내보내기"), ("#bPrint", "인쇄"), ("#bUndo", "되돌리기"), ("#bRedo", "다시 하기"), ("#bReset", "처음으로"), ("#b2", "2페이지씩"), ("#bl", "이름표"), ("#bs", "빈칸 상태"), ("#bChk", "검사"), ("#bProp", "제안"), ("#bHelp", "도움말"), ("#zOut", "작게"), ("#zIn", "크게")] {
+    for (id, l) in [("#bLoad", "열기"), ("#bSave", "저장"), ("#bOut", "내보내기"), ("#bPrint", "인쇄"), ("#bUndo", "되돌리기"), ("#bRedo", "다시 하기"), ("#b2", "2페이지씩"), ("#bl", "이름표"), ("#bs", "빈칸 상태"), ("#bChk", "검사"), ("#bProp", "제안"), ("#bHelp", "도움말"), ("#zOut", "작게"), ("#zIn", "크게")] {
         if let Some(b) = q(id) { b.set_attribute("data-lbl", l).ok(); deco(&b); }
     }
     // 저장 단추: 고른 폴더 이름은 설명에 함께

@@ -306,13 +306,7 @@ fn insert(uid: &str, at: &str) {
         a.insert_group(i, p, cc, rr);
     });
 }
-fn comp_del(uid: &str) {
-    with(|a| {
-        for kind in ["칸", "레이아웃"] { if let Some(v) = a.lib[kind].as_array_mut() { v.retain(|x| sv(&x["id"]) != uid); } }
-        kan::refresh_lib(a);
-        toast(&c::done(name_of("COMPDEL"), 1).replace(": 칸", ": 견본"));
-    });
-}
+fn comp_del(uid: &str) { libback::ask(uid); }
 fn go_page(t: &str) {
     let all = qa("#pages .sheet[data-p]");
     let cur = with(|a| { a.cur_visible(); a.cur }).unwrap_or(0);
@@ -594,7 +588,7 @@ pub fn toggle_dock() {
 }
 
 // ───────────────────────── 늘 받을 준비 ─────────────────────────
-fn busy() -> bool { opened(&["dlg", "gdlg", "cfm", "bdlg", "outPop", "savePop", "loadPop", "stampPop", "morePop"], &["bld"]) || !on_body("mn").is_empty() || q("#mbar").map(|b| has(&b, "keys")).unwrap_or(false) }
+fn busy() -> bool { opened(&["dlg", "gdlg", "cfm", "bdlg", "outPop", "savePop", "loadPop", "stampPop", "morePop", "stHome", "ndDlg"], &["bld"]) || q("#leaveAsk").is_some() || !on_body("mn").is_empty() || q("#mbar").map(|b| has(&b, "keys")).unwrap_or(false) }
 fn shown() -> bool { q("#cl").map(|e| he(&e).offset_parent().is_some() || has(&e, "fl") && e.get_bounding_client_rect().width() > 0.0).unwrap_or(false) }
 pub fn focus() {
     if !shown() || busy() || note::on() && q("#clIn").is_none() { return; }

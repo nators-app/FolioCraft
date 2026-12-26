@@ -77,6 +77,7 @@ fn met(n: &str) -> bool {
         "꼬리글" => with(|a| foot::has_text(a)).unwrap_or(false),
         "엑셀" => any(&|a, k| a.s.dat.get(k).map(|d| d["파일"].is_string()).unwrap_or(false)),
         "실행" => pg::server(),
+        "저장본" => save::saved_name().is_some(),
         _ => true,
     }
 }
@@ -85,7 +86,7 @@ fn here() -> usize { cx::page().unwrap_or_else(|| with(|a| { a.cur_visible(); a.
 /// 고른 것의 종류에 맞는 동작인지 (오른쪽 클릭 메뉴가 맞지 않는 묶음을 숨길 때)
 pub fn fits(id: &str) -> bool { table().act(id).map(|a| a.need.iter().filter(|n| ["칸1", "글", "그림", "사진", "도형", "표", "엑셀", "실행"].contains(*n)).all(|n| met(n))).unwrap_or(false) }
 /// 지금 못 하는 까닭 (할 수 있으면 빈 글)
-pub fn why(a: &Act) -> &'static str { a.need.iter().find(|n| !met(n)).and_then(|n| table().why.get(n).copied()).unwrap_or("") }
+pub fn why(a: &Act) -> &'static str { if (a.arg == "mem" && memweb::on()) || (["chat", "aibar"].contains(&a.arg) && a.verb == "do" && memweb::ai()) { return ""; } a.need.iter().find(|n| !met(n)).and_then(|n| table().why.get(n).copied()).unwrap_or("") }
 fn is_on(s: &str) -> bool {
     let pages = |c: &str| q("#pages").map(|p| has(&p, c)).unwrap_or(false);
     let look = |key: &str| sel().and_then(|k| with(|a| style::effective(a, &k)[key].clone())).map(|v| v.as_bool().unwrap_or(false) || v.as_f64().map(|n| n >= 600.0).unwrap_or(false)).unwrap_or(false);
@@ -188,9 +189,10 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
             (_, Some((k, r, c))) => tbl::do_op(x, &k, r, c),
             _ => {}
         },
+        "out" => out::open_with(x),
         "do" => match x {
             "undo" => undo(), "redo" => rec::redo(), "again" => cline::again(), "place" => draw::paste_in_place(), "find" => find::open(), "undos" => keypg::undos(),
-            "save" => save::quick_save(),
+            "save" => save::quick_save(), "newdoc" => opens::new_doc(), "home" => opens::home(), "openas" => opens::open_as(), "revert" => save::revert(), "reveal" => winlink::reveal(), "info" => info::show_tab("info"),
             "newimg" => { multi::none(); cline::start("IMAGE"); } // 고른 그림이 있으면 IMAGE는 그 그림을 바꾸므로
             "zin" => view::step(1), "zout" => view::step(-1), "zfit" => view::fit_page(),
             "ltb" => tools::toggle(), "side" => look::side_toggle(), "outside" => detach::toggle("side"), "outltb" => detach::toggle("ltb"), "dock" => cline::toggle_dock(), "cllog" => cline::big(),
@@ -202,11 +204,12 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
             "head" => { if let Some(p) = with(|a| hd::add_head(a)) { hd::select(p); } }
             "fontpick" => if in_text() { rt::act("more") } else { style::font_browser("kp") },
             "tsman" => style::style_manager(),
-            "setwin" => setwin::open(false), "paper" => paper::open(), "update" => setwin::open(true),
+            "setwin" | "setview" | "setsave" | "setfont" | "setcolor" | "setai" | "setapps" | "setlink" | "setkeys" | "setver" | "update" => { setwin::run(x); }
+            "paper" => paper::open(),
             "report" => { if let Some(f) = Reflect::get(&win(), &"__pasReport".into()).ok().and_then(|f| f.dyn_into::<Function>().ok()) { let _ = f.call0(&JsValue::NULL); } }
             "aiconn" | "chat" | "aibar" | "aiext" => ai_open(x),
             "how" => howto::open(), "keys" => howto::keys(), "about" => howto::about(),
-            "dmap" => dmapw::open(), "mem" => memow::open(),
+            "pack" => packw::open(), "html" => htmlout::open(), "dmap" => dmapw::open(), "mem" => memow::open(),
             _ => {}
         },
         _ => {}
@@ -250,7 +253,7 @@ pub fn key_name(e: &KeyboardEvent) -> String {
     format!("{}{}{}{}", if e.ctrl_key() || e.meta_key() { "Ctrl+" } else { "" }, if e.alt_key() { "Alt+" } else { "" }, if e.shift_key() && k != "+" { "Shift+" } else { "" }, k)
 }
 /// 창이 떠 있어 뒤의 화면을 건드리면 안 되는지
-pub fn covered() -> bool { opened(&["dlg", "gdlg", "cfm", "bdlg"], &["bld"]) }
+pub fn covered() -> bool { opened(&["dlg", "gdlg", "cfm", "bdlg", "stHome", "ndDlg"], &["bld"]) }
 /// 이 글쇠를 쓰는 동작이 표에 있는지
 pub fn has_key(name: &str) -> bool { table().by_key(name).is_some() }
 /// 단축키 하나. 여기서 받았으면 true (다른 듣기로 넘기지 않음)

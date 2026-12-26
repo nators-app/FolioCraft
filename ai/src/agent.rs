@@ -14,6 +14,18 @@ pub trait Host {
     /// 도구 없이 끝낸 답을 살핌. 까닭을 돌려주면 그 까닭을 보내 다시 시킴 (한 부탁에 두 번까지)
     fn review(&mut self, _parts: &[Part]) -> Option<String> { None }
 }
+/// 도구가 끝나기를 기다릴 수 있는 쪽 (웹). 설치판은 Host 를 감싼 Here 를 씀
+pub trait Tools {
+    fn tools(&self) -> Vec<Tool>;
+    fn run<'a>(&'a mut self, name: &'a str, args: &'a Value, cancel: &'a Cancel) -> Fut<'a, Result<Vec<Part>, String>>;
+    fn review(&mut self, _parts: &[Part]) -> Option<String> { None }
+}
+struct Here<'h>(&'h mut dyn Host);
+impl Tools for Here<'_> {
+    fn tools(&self) -> Vec<Tool> { self.0.tools() }
+    fn run<'a>(&'a mut self, name: &'a str, args: &'a Value, cancel: &'a Cancel) -> Fut<'a, Result<Vec<Part>, String>> { Box::pin(async move { self.0.run(name, args, cancel) }) }
+    fn review(&mut self, parts: &[Part]) -> Option<String> { self.0.review(parts) }
+}
 #[derive(Clone, Debug)]
 pub struct Limits { /** 이번 부탁 하나에 쓸 달러 */ pub job_usd: f64, /** 이번 달에 남은 달러 */ pub month_left_usd: f64, pub rounds: u32, pub calls: u32, pub result_chars: usize, /** 값을 모르는 모델의 토큰 상한 */ pub tokens: u64 }
 impl Default for Limits { fn default() -> Self { Limits { job_usd: 2.0, month_left_usd: 20.0, rounds: 24, calls: 60, result_chars: 40_000, tokens: 1_000_000 } } }
@@ -42,7 +54,9 @@ pub struct Agent<'a> { pub kind: Kind, pub base: String, pub net: &'a dyn Net, p
 
 impl Agent<'_> {
     /// msgs 는 뒤에 붙이기만 함 (앞을 고치면 Claude 생각 블록이 무효가 되고 캐시도 깨짐)
-    pub fn run(&self, msgs: &mut Vec<Msg>, host: &mut dyn Host, cancel: &Cancel, show: &mut dyn FnMut(Show)) -> Report {
+    pub fn run(&self, msgs: &mut Vec<Msg>, host: &mut dyn Host, cancel: &Cancel, show: &mut dyn FnMut(Show)) -> Report { now(self.run_on(&Wait(self.net), msgs, &mut Here(host), cancel, show)) }
+    /// 웹과 설치판이 함께 쓰는 고리 (net 대신 w 로 보냄)
+    pub async fn run_on(&self, w: &dyn Wire, msgs: &mut Vec<Msg>, host: &mut dyn Tools, cancel: &Cancel, show: &mut dyn FnMut(Show)) -> Report {
         let pr: Option<Price> = price::find(self.kind.id(), &self.model);
         let c = Client { kind: self.kind, base: self.base.clone(), net: self.net, key: self.key, tries: self.tries };
         let tools = host.tools();
@@ -65,7 +79,7 @@ impl Agent<'_> {
                 if p.worst(est, r.max_out) > left { break End::Budget; }
             } else if used.total() + est + r.max_out > self.limits.tokens { break End::Budget; }
             rounds += 1;
-            let res = c.call(&r, cancel, &mut |lost| match pr { Some(p) => spent + p.cost(lost) + p.worst(est, r.max_out) <= cap, None => true }, &mut |e| show(Show::Ai(e)));
+            let res = c.call_on(w, &r, cancel, &mut |lost| match pr { Some(p) => spent + p.cost(lost) + p.worst(est, r.max_out) <= cap, None => true }, &mut |e| show(Show::Ai(e))).await;
             let (lost, res) = match res { Ok(d) => (d.lost, Ok(d.turn)), Err(f) => (f.lost, Err(f.why)) };
             let mut pay = |u: &Usage| { used.add(u); if let Some(p) = pr { spent += p.cost(u); } };
             pay(&lost);
@@ -102,7 +116,7 @@ impl Agent<'_> {
                     else if same.1 > 3 { Err("같은 도구를 같은 값으로 거듭 불렀습니다. 다른 길을 찾거나 여기까지를 보고하세요".into()) }
                     else { match tools.iter().find(|t| t.name == name) {
                         None => Err(format!("없는 도구입니다: {}", name)),
-                        Some(t) => match check(&t.schema, &args) { Err(e) => Err(e), Ok(()) => { show(Show::Tool { name: name.clone() }); let x = host.run(&name, &args, cancel); show(Show::ToolEnd { name: name.clone(), ok: x.is_ok() }); x } },
+                        Some(t) => match check(&t.schema, &args) { Err(e) => Err(e), Ok(()) => { show(Show::Tool { name: name.clone() }); let x = host.run(&name, &args, cancel).await; show(Show::ToolEnd { name: name.clone(), ok: x.is_ok() }); x } },
                     } };
                 let (mut parts, bad) = match res { Ok(p) => (p, false), Err(e) => (vec![Part::Text(e)], true) };
                 for p in parts.iter_mut() { if let Part::Text(s) = p { *s = data(&self.cut(s), bad); if let Some(k) = self.key { *s = k.scrub(s); } } }

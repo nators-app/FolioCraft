@@ -1,0 +1,63 @@
+#setDlg{z-index:155;--ln:var(--line,rgba(23,29,31,.11));--ln2:var(--line2,rgba(23,29,31,.18));--er:#A8321F}
+body.dark #setDlg{--er:#F0A08F}
+#setDlg .bwin.setw{width:min(760px,calc(95vw/var(--uiz,1)));height:min(560px,calc(92vh/var(--uiz,1)));max-height:none;box-sizing:border-box;padding:0;overflow:hidden;display:flex;flex-direction:column;background:var(--sf,#fff);color:var(--t1,#171D1F);font-size:12.5px;line-height:1.5;word-break:keep-all;container-type:inline-size}
+#setDlg .setw *{box-sizing:border-box}
+#setDlg p{margin:0}
+#setDlg .bh{flex:none;margin:0;padding:12px 16px;border-bottom:1px solid var(--ln)}#setDlg .bh b{font-size:15px}
+#setDlg .setb{flex:1;min-height:0;display:grid;grid-template-columns:148px minmax(0,1fr)}
+#setDlg nav{min-height:0;overflow-y:auto;padding:10px 8px;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--ln);background:var(--sf2,#F4F5F5)}
+#setDlg nav button{flex:none;font:inherit;text-align:left;white-space:nowrap;border:0;background:none;border-radius:6px;padding:7px 10px;color:var(--t2,#4E585C);cursor:pointer}
+#setDlg nav button:hover{color:var(--t1)}#setDlg nav button.on{background:var(--acc-s,rgba(46,110,121,.1));color:var(--acc-t,#245A63);font-weight:700}
+#setDlg .setm{min-width:0;min-height:0;overflow:hidden auto;padding:16px 20px 20px;scrollbar-gutter:stable;overscroll-behavior:contain}
+#setDlg section[hidden]{display:none}
+#setDlg h3{font-size:14px;margin:0 0 6px}#setDlg h4{font-size:12.5px;margin:18px 0 4px}#setDlg h3+h4,#setDlg h3+div>h4:first-child{margin-top:8px}
+#setDlg .sr{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--ln)}
+#setDlg .sr:last-child,#setDlg .sr:has(+h4){border-bottom:0}
+#setDlg .nm{font-weight:600;line-height:20px;padding:5px 0;overflow-wrap:anywhere}
+#setDlg .line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:30px}
+#setDlg .line>span:first-child{flex:1 1 120px;min-width:0}#setDlg .line>span:empty{display:none}
+#setDlg .line>.path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#setDlg .nt,#setDlg .er{font-size:12px;margin-top:4px;color:var(--t2,#4E585C);max-width:60ch}#setDlg .er{color:var(--er)}#setDlg .ok{color:var(--acc-t,#245A63)}
+#setDlg .off{padding:9px 12px;margin:6px 0;border-radius:6px;background:var(--sf2,#F4F5F5);color:var(--t2);max-width:none}
+#setDlg .sm,#setDlg .bclose{flex:none;height:30px;padding:0 11px;border:1px solid var(--ln2);border-radius:6px;background:none;color:var(--t1);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+#setDlg .sm:hover:not(:disabled),#setDlg .bclose:hover{border-color:var(--acc)}#setDlg .sm.pri{background:#2E6E79;border-color:#2E6E79;color:#fff}
+#setDlg :disabled{opacity:.45;cursor:default}
+#setDlg :is(input:not([type=checkbox],[type=radio]),select){height:30px;min-width:0;font:inherit;font-size:12.5px;color:var(--t1);background:var(--sf,#fff);border:1px solid var(--ln2);border-radius:6px;padding:0 10px}
+#setDlg .line>select,#setDlg .line>input[type=password]{flex:1 1 140px}
+#setDlg input::placeholder{color:var(--t2);opacity:1}#setDlg input.num,#setDlg .amin input{width:66px;font-variant-numeric:tabular-nums}
+#setDlg textarea{width:100%;height:110px;font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--t1);background:var(--sf,#fff);border:1px solid var(--ln2);border-radius:6px;padding:8px 10px}
+/* 켜기 · 끄기: 체크 상자를 그대로 두고 모양만 */
+#setDlg input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:34px;height:20px;margin:0;border:0;border-radius:10px;background:var(--ln2);position:relative;cursor:pointer}
+#setDlg input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff}
+#setDlg input[type=checkbox]:checked{background:#2E6E79}#setDlg input[type=checkbox]:checked::after{left:16px}
+body.dark #setDlg input[type=checkbox]:not(:checked){background:hsl(195 6% 38%)}
+#setDlg .tgl{display:flex;align-items:center;gap:8px;cursor:pointer}
+/* 화면 */
+#setDlg .vset{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;margin:0;padding:12px 0;border-bottom:1px solid var(--ln)}#setDlg .vset:nth-last-child(2){border-bottom:0;padding-bottom:0}
+#setDlg .vset>span{font-size:12.5px;font-weight:600;color:var(--t1);line-height:30px}#setDlg .gdsw{height:30px;margin:0;border-color:var(--ln2)}#setDlg .gdsw button{background:none;padding:0 4px}#setDlg .gdsw button.on{background:#2E6E79;color:#fff}
+#setDlg .thset{grid-template-columns:112px minmax(0,1fr) auto}#setDlg .thset .thcs{margin:0}#setDlg .sd-note{margin:4px 0 0 128px;font-size:12px;line-height:1.5;color:var(--t2);max-width:60ch}
+/* 글꼴과 색 */
+#setDlg .fsm{font-size:20px;line-height:1.4;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#setDlg .fl{flex:1;list-style:none;margin:0;padding:0;border:1px solid var(--ln2);border-radius:6px;min-width:0}#setDlg .fl li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:1px 4px 1px 10px;min-height:30px}#setDlg .fl li+li{border-top:1px solid var(--ln)}#setDlg .fl li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#setDlg .fl button{font:12px Pretendard,sans-serif;height:28px;padding:0 8px;border:0;border-radius:5px;background:none;color:var(--t2);cursor:pointer}#setDlg .fl button:hover{color:var(--t1);background:var(--sf2)}
+#setDlg .pals{display:flex;align-items:center;flex-wrap:wrap;gap:3px}#setDlg .pals i{width:20px;height:20px;border-radius:4px;border:1px solid var(--ln2)}#setDlg .pals em{font-style:normal;margin-left:6px}
+#setDlg .mt{margin-top:6px}
+/* 불러오는 중 */
+#setDlg .skel i{display:block;height:14px;border-radius:4px;background:var(--ln);margin:12px 0}#setDlg .skel i:nth-child(2){width:82%}#setDlg .skel i:nth-child(3){width:64%}
+/* 앱 · 바깥 프로그램 · 윈도우 연결 */
+#setDlg :is(.air,.xr){display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid var(--ln)}#setDlg :is(.air,.xr):last-child{border-bottom:0}
+#setDlg :is(.an,.xn){flex:1 1 200px;min-width:0}#setDlg :is(.an,.xn) b{font-weight:600}#setDlg :is(.an,.xn,.xt) small{display:block;font-size:12px;color:var(--t2);overflow-wrap:anywhere}
+#setDlg :is(.ast,.xs){font-size:12px;color:var(--t2);white-space:nowrap}#setDlg :is(.ast.connected,.xs.on){color:var(--acc-t);font-weight:600}#setDlg :is(.ast.old,.ast.partial,.ast.double,.ast.disabled,.ast.broken,.ast.unreadable,.ast.foreign,.xs.no){color:var(--er);font-weight:600}
+#setDlg .say{margin:8px 0;padding:9px 12px;background:var(--sf2);border-radius:6px;white-space:pre-line;overflow-wrap:anywhere}
+#setDlg .acts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}#setDlg summary{cursor:pointer;color:var(--t2);margin:10px 0 0}
+#setDlg .xt{padding:0 0 12px 16px;border-bottom:1px solid var(--ln)}#setDlg .xt label{display:flex;gap:10px;align-items:flex-start;padding:7px 0}#setDlg .xt .xh{margin:10px 0 2px;font-weight:600}#setDlg .xt .xd{max-height:54px;overflow:auto}#setDlg .xt.xf{padding:10px 0}#setDlg .xt.xf label{padding:6px 0 2px}#setDlg .xt.xf input{width:100%}
+#setDlg #setWinBox .winh{margin:18px 0 0;font-size:12.5px;font-weight:600;color:var(--t1)}#setDlg #setWinBox .winr{flex-direction:row-reverse;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid var(--ln);cursor:pointer}#setDlg #setWinBox .winr>span{flex:1;min-width:0}#setDlg #setWinBox .winr input{margin:0}#setDlg #setWinBox .winr i{color:var(--er)}#setDlg #setWinBox p{max-width:60ch}
+/* 단축키 · 버전 */
+#setDlg .kl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}#setDlg .kl>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;border-bottom:1px solid var(--ln)}#setDlg kbd{font:11.5px ui-monospace,Consolas,monospace;color:var(--t2);background:none;border:0;box-shadow:none;padding:0}
+#setDlg details ol{margin:6px 0 6px 18px;padding:0}
+@container (max-width:560px){
+#setDlg .setb{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#setDlg nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--ln);padding:6px 8px}#setDlg nav button{padding:6px 8px}
+#setDlg .setm{padding:12px 14px 16px}#setDlg :is(.sr,.vset){grid-template-columns:minmax(0,1fr);gap:4px}#setDlg .thset .sm{justify-self:start}#setDlg .sd-note{margin-left:0}#setDlg .kl{grid-template-columns:minmax(0,1fr)}
+}
+@media print{#setDlg{display:none!important}}

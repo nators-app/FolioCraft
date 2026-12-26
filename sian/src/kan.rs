@@ -1520,12 +1520,7 @@ pub fn wire_tools() {
         }
         if let Some(rm) = closest(&t, ".lrm") {
             let u = data(&rm, "u");
-            // 되돌리기가 없는 일이라 한 번 묻기
-            super::ui::confirm("내 견본에서 지울까요?", "지운 견본은 되돌릴 수 없습니다. (문서의 칸은 그대로입니다)", "지우기", true, move || { with(|a| {
-                for kind in ["칸", "레이아웃"] { if let Some(arr) = a.lib[kind].as_array_mut() { arr.retain(|x| sv(&x["id"]) != u); } }
-                refresh_lib(a);
-                toast("내 견본에서 지웠습니다");
-            }); });
+            super::libback::ask(&u);
             return;
         }
         match tel.id().as_str() {

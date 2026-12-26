@@ -109,14 +109,13 @@ pub const KS_DEL_TOAST: &str = "칸 스타일을 지웠습니다 (쓰던 칸은 
 /// 설명이 빈 칸이면 원래 붙어 있던 설명을 그대로 둡니다. 그림표 모양은 look.rs 의 그림표 표에 있습니다.
 pub const BTN_LOOK: &[(&str, &str, &str, &str)] = &[
     // 위 도구줄 — 파일
-    ("#bLoad", "open", "i", "열기 — PAS 문서 · 예전 저장 파일 · 자동 저장 (5칸)"),
+    ("#bLoad", "open", "i", "열기 — PAS 문서 · 예전 저장 파일 · HTML · 자동 저장 (10칸)"),
     ("#bSave", "save", "i", "저장 (Ctrl+S) — 누르면 이름 · 폴더 · 배치표 내보내기"),
     ("#bOut", "export", "i", "내보내기 — PDF · PNG · JPG 등, 나올 모습을 미리 보고 형식 · 페이지 · 용지를 고름"),
     ("#bPrint", "print", "i", "인쇄 · PDF (Ctrl+P) — 나올 용지를 미리 보고 PDF로 저장하거나 종이로 인쇄"),
     // 위 도구줄 — 되돌리기
     ("#bUndo", "undo", "i", "되돌리기 (Ctrl+Z)"),
     ("#bRedo", "redo", "i", "다시 하기 (Ctrl+Y)"),
-    ("#bReset", "reset", "i", "처음 배치로 — 손본 칸 · 그림 · 글을 모두 버림 (한 번 묻고, 되돌리기로 살릴 수 있음)"),
     // 위 도구줄 — 일하는 방식
     ("#mView", "eye", "l", "보기 — 고치지 않고 넘겨 보기"),
     ("#mImg", "image", "l", "그림 손보기 — 그림을 끌어 보이는 범위 옮기기 · 휠로 확대 · 그림 서랍"),
@@ -173,7 +172,6 @@ pub const BTN_LOOK: &[(&str, &str, &str, &str)] = &[
     ("=항목 추가", "plus", "l", "인적사항에 항목 한 줄 더하기"),
     ("=내 그림 추가", "plus", "l", "내 그림 넣기 — 탐색기에서 칸 · 페이지 · 서랍에 바로 끌어 놓아도 되고, 복사한 그림은 Ctrl+V"),
     ("=페이지 배분 · 인적사항 설정 내보내기", "export", "l", ""),
-    ("=설정 처음으로", "reset", "l", ""),
     ("=페이지 설정 처음대로", "reset", "l", ""),
     ("=왼쪽", "alignl", "i", "왼쪽"),
     ("=가운데", "alignc", "i", "가운데"),
@@ -399,7 +397,6 @@ pub fn reg_done(name: &str, again: bool) -> String { format!("「{}」을(를) {
 
 // 화면 (어두운 화면 · 마우스 휠)
 pub const VIEW_TITLE: &str = "화면";
-pub const VIEW_SUB: &str = "편집 화면의 밝기와 마우스 휠 (문서와 출력에는 영향 없음)";
 pub const THEME: &str = "화면 밝기";
 pub const THEMES: [(&str, &str); 3] = [("light", "밝게"), ("dark", "다크모드"), ("auto", "컴퓨터 설정대로")];
 pub const WHEEL: &str = "마우스 휠";
@@ -543,6 +540,100 @@ pub const TH_TAKEN: &str = "처음부터 있는 테마 이름입니다. 다른 �
 pub const TH_DEL: &str = "이 테마 빼기";
 pub const TH_EDITED: &str = "저장하지 않은 테마";
 pub fn th_saved(n: &str) -> String { format!("테마 「{}」을(를) 저장했습니다", n) }
+// ───── 처음으로 되돌리기 (pgback.rs) ─────
+pub const BK_BTN: &str = "처음으로 되돌리기";
+pub const BK_OK: &str = "처음으로 되돌리기";
+pub const BK_SAME: &str = "이 문서를 연 뒤 바뀐 것이 없는 페이지입니다";
+pub const BK_SAME_I: &str = "이 문서를 연 뒤 이 자리에서 바뀐 것이 없습니다";
+pub const BK_NEW: &str = "문서를 연 뒤에 새로 만든 페이지라 돌아갈 처음 모습이 없습니다";
+pub const BK_LOCK: &str = "잠긴 페이지입니다. 잠금을 먼저 풀어 주세요";
+pub const BK_LOST: &str = "이 문서를 연 때의 모습을 보관하지 못해 되돌릴 수 없습니다. 문서를 다시 열면 됩니다";
+pub const BK_PAGE_T: &str = "이 페이지를 처음으로 되돌릴까요?";
+/// 「12-26 14:03에 문서를 연 때」
+fn bk_when(t: &str) -> String { if t.is_empty() { "문서를 연 때".into() } else { format!("{}에 문서를 연 때", t) } }
+pub fn bk_tip(t: &str) -> String { format!("이 페이지만 {}의 모습으로 (한 번 묻고, Ctrl+Z로 살릴 수 있음)", bk_when(t)) }
+pub fn bk_tip_i(t: &str) -> String { format!("이 자리만 {}의 값으로 (한 번 묻고, Ctrl+Z로 살릴 수 있음)", bk_when(t)) }
+pub fn bk_page(n: usize, name: &str, t: &str) -> String { format!("{}페이지 「{}」의 칸 · 글 · 그림 · 머리말을 {}의 모습으로 되돌립니다.\n다른 페이지와 찍은 도장 · 잠금은 그대로입니다. 되돌리기(Ctrl+Z) 한 번이면 지금 모습으로 돌아옵니다.", n, name, bk_when(t)) }
+pub fn bk_done(n: usize, away: usize, left: bool) -> String { format!("{}페이지를 처음으로 되돌렸습니다 (Ctrl+Z로 살림){}{}", n, if left { " · 잠긴 칸은 그대로 두었습니다" } else { "" }, if away > 0 { format!(" · 다른 페이지로 옮긴 칸 {}개는 그 페이지에 그대로 있습니다", away) } else { String::new() }) }
+/// (자리, 이름, 되돌리는 것)
+pub const BK_SECS: &[(&str, &str, &str)] = &[
+    ("i-set", "페이지 배분", "묶음의 차례 · 이름 · 장수 · 빼기와 전체 페이지 수 · 나누는 법 · 선정이유를"), ("i-rule", "페이지 규칙", "머리 줄 · 페이지 번호 규칙을"),
+    ("i-pages", "페이지 구성", "페이지의 차례 · 이름 · 묶음을 되돌리고, 뺀 페이지는 살리고 새로 넣은 페이지는 빼서"), ("i-person", "인적사항", "인적사항의 값과 항목을"),
+    ("i-proj", "프로젝트 정보", "프로젝트마다 적은 번호 · 제목 · 설명 · 결과를"), ("i-pal", "색상 프리셋", "색상 프리셋 목록과 프로젝트마다 고른 색을"),
+];
+pub fn bk_sec_t(n: &str) -> String { format!("「{}」을(를) 처음으로 되돌릴까요?", n) }
+pub fn bk_sec(what: &str, t: &str) -> String { format!("{} {}의 것으로 돌립니다.\n통합정보의 다른 자리는 그대로입니다. 되돌리기(Ctrl+Z) 한 번이면 지금 것으로 돌아옵니다.", what, bk_when(t)) }
+pub fn bk_sec_done(n: &str) -> String { format!("「{}」을(를) 처음으로 되돌렸습니다 (Ctrl+Z로 살림)", n) }
+pub const BK_TIED: &str = "뺀 페이지의 칸을 다른 페이지가 이어받아 쓰고 있어 되돌리지 못했습니다. 이어받은 칸을 먼저 지우고 다시 해 주세요";
+// ───── 등록한 칸 지우기 (libback.rs) ─────
+pub const LIB_DEL_T: &str = "등록한 칸을 지울까요?";
+pub const LIB_DEL_OK: &str = "지우기";
+pub fn lib_del(n: &str) -> String { format!("내 견본에서 「{}」을(를) 지웁니다. 문서에 이미 놓은 칸은 그대로입니다.\n지운 바로 뒤에는 되돌리기(Ctrl+Z)로 다시 살릴 수 있습니다.", n) }
+pub fn lib_deled(n: &str) -> String { format!("내 견본에서 「{}」을(를) 지웠습니다 (Ctrl+Z로 살림)", n) }
+pub fn lib_back(n: &str) -> String { format!("지운 견본 「{}」을(를) 살렸습니다", n) }
+// ───── 마지막 저장으로 되돌리기 (save.rs) ─────
+pub const RV_T: &str = "마지막 저장으로 되돌릴까요?";
+pub const RV_OK: &str = "되돌리기";
+pub const RV_SAME: &str = "저장한 뒤 바뀐 것이 없습니다";
+pub fn rv_ask(name: &str, t: &str) -> String { format!("{}에 저장한 「{}」을(를) 다시 엽니다. 그 뒤에 고친 것은 화면에서 사라집니다.\n지금 작업은 먼저 자동 저장에 남기며, 남기지 못하면 되돌리지 않습니다. 「파일 → 최근 파일 열기」에서 다시 열 수 있습니다.", t, name) }
+pub fn rv_gone(name: &str) -> String { format!("마지막으로 저장한 「{}」을(를) 저장 폴더에서 찾지 못했습니다. 지금 작업은 그대로 있습니다", name) }
+pub fn kept_in(slot: i64) -> String { format!("하던 작업은 자동 저장 {}번에 있습니다.", slot) }
+pub const CHAT_DEL_T: &str = "지난 대화를 지울까요?";
+pub const CHAT_DEL_B: &str = "이 PC에 있는 대화 파일을 지웁니다. 지운 대화는 되돌릴 수 없습니다. 문서와 찍은 도장은 그대로입니다.";
+/// 웹 화면 (본체 없이)
+pub const CHAT_DEL_B_WEB: &str = "이 브라우저에 둔 대화를 지웁니다. 지운 대화는 되돌릴 수 없습니다. 문서와 찍은 도장은 그대로입니다.";
+pub const AIBAR_WEB: &str = "「AI와 대화」의 AI에 걸립니다.\n보기만: 화면을 보고, 고칠 것은 제안으로 냄\n직접 움직이기: 30분 동안 화면에서 직접 고침\n화면 못 보게: AI에게 부탁할 수 없음";
+// 「AI 조언」 칸 (tip.rs, 웹 화면에서만)
+pub const TIP_T: &str = "AI 조언";
+pub const TIP_TIP: &str = "쓰는 AI에게 이 페이지를 보이고, 받은 조언을 「AI 제안」으로 바꿈 (API 키 없이)";
+pub const TIP_1: &str = "1. 페이지 내용과 적는 방법을 AI에게 보이기";
+pub const TIP_1_NOTE: &str = "ChatGPT, Claude, Gemini 같은 AI에 복사해 붙이세요. 붙인 글은 그 AI 회사로 갑니다. 화면을 읽는 AI는 아래 글을 바로 읽으면 됩니다.";
+pub const TIP_WANT: &str = "바라는 것 (안 적어도 됩니다)";
+pub const TIP_WANT_EX: &str = "예: 글을 짧고 또렷하게";
+pub const TIP_2: &str = "2. AI의 답을 붙이기";
+pub const TIP_IN_EX: &str = "AI가 준 답을 그대로 붙여 넣으세요";
+pub const TIP_GO: &str = "제안으로 보기";
+pub const TIP_3: &str = "쓰는 AI가 없다면";
+pub const TIP_3_NOTE: &str = "미리 적어 둔 예시입니다. AI가 지금 쓴 것이 아니며, 예시 문서에서만 됩니다.";
+pub const TIP_DONE: &str = "「AI 제안」에 올렸습니다. 문서는 아직 그대로입니다. 제안에서 받거나 버리세요.";
+pub const TIP_OLD: &str = "내용을 보여 준 뒤 페이지가 바뀌었습니다. 「다시 읽기」를 누르고 새 내용으로 조언을 받아 주세요.";
+pub const TIP_OTHER: &str = "이 예시는 처음의 예시 문서에서만 됩니다. 그 칸이 없거나 이름이 바뀌었습니다.";
+pub const PROP_WEB_HEAD: &str = "이 브라우저와 문서 폴더 「제안」";
+pub const PROP_WEB_FOOT: &str = "받으면 화면에 바로 적용됩니다. 이 브라우저에 둔 제안은 받거나 버리면 지워집니다. 받은 것은 되돌리기(Ctrl+Z) 한 번으로 모두 취소됩니다.";
+pub const CHAT_DEL_OK: &str = "대화 지우기";
+// ───── 새로 만들기 · 열기 (opens.rs) ─────
+pub const NEW_NAME: &str = "새 문서";
+pub const NEW_ASK: &str = "새 문서를 만들까요? 지금 작업에 저장하지 않은 것이 있습니다.";
+pub const NEW_DONE: &str = "새 문서를 만들었습니다. 크기와 여백은 「편집용지 설정」에서 다시 바꿀 수 있습니다";
+pub const NEW_BUSY: &str = "새 문서를 만드는 중입니다";
+pub const RECENT_ASK: &str = "다른 문서를 열까요? 지금 작업에 저장하지 않은 것이 있습니다.";
+pub const RECENT_BUSY: &str = "문서를 여는 중입니다";
+pub const NEW_FAIL: &str = "새 문서를 만들지 못했습니다. PAS 본체가 켜져 있는지 봐 주세요";
+pub fn docs_more(n: usize) -> String { format!("이보다 전에 저장한 문서가 {}개 더 있습니다. 「파일 열기…」로 고르세요.", n) }
+pub const AUTO_ASK: &str = "자동 저장을 열까요? 지금 작업에 저장하지 않은 것이 있습니다.";
+pub const LEAVE_SAVE: &str = "저장하고 계속";
+pub const LEAVE_AUTO: &str = "자동 저장만 하고 계속";
+pub const LEAVE_AUTO_TIP: &str = "파일로 저장하지 않고 자동 저장 칸에만 남깁니다. 「최근 파일」에서 되찾을 수 있습니다";
+pub const LEAVE_NO: &str = "취소";
+pub const LEAVE_FAIL: &str = "저장하지 못해 멈췄습니다. 지금 작업은 그대로 있습니다";
+pub const ONLY_HERE_T: &str = "이 브라우저에만 남았습니다";
+pub const ONLY_HERE_OK: &str = "그래도 계속";
+pub fn only_here(slot: i64, why: &str) -> String { format!("자동 저장 {}번은 이 브라우저 안에만 남고 문서 폴더에는 쓰지 못했습니다.\n{}\n\n브라우저 기록을 지우면 사라집니다. 취소하고 Ctrl+S로 저장하는 것이 안전합니다.", slot, why) }
+pub fn only_here_short(why: &str) -> String { format!("이 브라우저에만 남았고 폴더에는 쓰지 못했습니다: {}", why) }
+pub const LEAVE_FAIL_AUTO: &str = "자동 저장을 하지 못해 멈췄습니다. 먼저 Ctrl+S로 저장해 주세요";
+pub const OPEN_AS_T: &str = "형식을 지정하여 열기";
+/// (파일 고르는 자리, 이름, 설명)
+pub const OPEN_AS: &[(&str, &str, &str)] = &[
+    ("#ldFile", "PAS 문서 · 배치표", ".folc · .pas.json · 배치표 .json"),
+    ("#ldHtml", "HTML을 칸으로 바꿔서", "글 · 그림 · 표 · 도형을 칸으로 바꿔 새 문서로 엽니다. 「열기」로 HTML을 고를 때와 같습니다"),
+    ("#ldWeb", "HTML을 원본 모양 그대로 (웹 모드)", "칸으로 바꾸지 않고 원본 모양 그대로 열어 봅니다. PC · 태블릿 · 폰 너비로 볼 수 있습니다"),
+];
+pub const OPEN_AS_NOTE: &str = "PDF와 파워포인트 파일은 아직 열 수 없습니다.";
+pub fn open_pic_miss(n: usize) -> String { format!("새로 넣은 그림 {}장을 찾지 못했습니다. 문서와 함께 있던 「그림」 폴더를 지금 폴더에 복사한 뒤 다시 열어 주세요", n) }
+pub fn open_cannot(n: &str) -> String { format!("「{}」은 아직 열 수 없는 형식입니다. .folc · .pas.json · HTML 파일을 골라 주세요", n) }
+pub const AUTO_NONE: &str = "자동 저장이 아직 없습니다";
+pub const AUTO_EMPTY: &str = "그 칸은 비어 있습니다";
+pub fn auto_line(i: i64, t: &str, name: &str, n: i64) -> String { let s = pas_core::docname::stem(name); let s: String = if s.chars().count() > 24 { s.chars().take(23).chain(['…']).collect() } else { s.into() }; format!("자동저장 {} · {} · {} · 손본 칸 {}", i, t, s, n) }
 /// 오른쪽 세로 탭 줄: (번호, 이름, 여는 창, 단추 번호, 설명). 한 줄 더하면 탭이 늘어남. 창은 그 번호로 화면(body) 바로 아래에 만들어 두면 됨
 pub const RTABS: &[(&str, &str, &str, &str, &str)] = &[
     ("side", "도구", "#side", "sdTab", "도구 창: 그림 · 칸 넣기 · 고른 칸 · 레이어"),

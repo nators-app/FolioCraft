@@ -27,7 +27,8 @@ const STYLE: &str = "#chatPane{display:none;position:fixed;right:14px;top:calc(v
 pub async fn api(path: &str, body: Option<Value>) -> Result<Value, (u16, String)> {
     let gone = || (0, "PAS와 연결이 끊겼습니다. PAS 창이 켜져 있는지 확인해 주세요.".to_string());
     let b: JsValue = body.map(|b| b.to_string().into()).unwrap_or(JsValue::NULL);
-    let t = call("chat", &[path.into(), b]).await.ok().and_then(|v| v.as_string()).ok_or_else(gone)?;
+    let t = if memweb::ai() { memweb::ask("chat", &[path.into(), b]).await } else { call("chat", &[path.into(), b]).await };
+    let t = t.ok().and_then(|v| v.as_string()).ok_or_else(gone)?;
     let v: Value = serde_json::from_str(&t).map_err(|_| gone())?;
     let s = sv(&v["글"]);
     if v["됨"] == true { serde_json::from_str(&s).map_err(|_| gone()) } else { Err((v["번호"].as_u64().unwrap_or(0) as u16, if s.is_empty() { gone().1 } else { s })) }
@@ -64,7 +65,7 @@ fn build() {
     body.append_child(&node("style", "", STYLE)).ok();
     let p = create("section", ""); p.set_id("chatPane"); p.set_attribute("aria-label", "AI와 대화").ok();
     let h = create("div", "chh");
-    for e in [node("b", "", "AI와 대화"), btn("chNew", "새 대화", "지금 대화를 닫고 새로 시작"), btn("chOld", "지난 대화", "이 문서의 지난 대화"), btn("chCfg", "AI 설정", "통합정보의 「화면」 아래에서 AI · API 키 · 한도를 정함"), btn("chX", "닫기", "")] { put(&h, &e); }
+    for e in [node("b", "", "AI와 대화"), btn("chNew", "새 대화", "지금 대화를 닫고 새로 시작"), btn("chOld", "지난 대화", "이 문서의 지난 대화"), btn("chCfg", "AI 설정", "설정 창에서 쓸 AI · API 키 · 한도를 정함"), btn("chX", "닫기", "")] { put(&h, &e); }
     put(&p, &h);
     { let e = create("div", ""); e.set_id("chPast"); e.set_attribute("hidden", "").ok(); put(&p, &e); }
     let l = create("div", ""); l.set_id("chLog"); l.set_attribute("aria-live", "polite").ok(); put(&p, &l);
@@ -97,7 +98,7 @@ fn build() {
             _ => {
                 let (t, d) = (data(&b, "talk"), data(&b, "del"));
                 if !t.is_empty() { read(t); }
-                if !d.is_empty() { spawn_local(async move { if let Err(e) = api("del", Some(json!({"대화": d}))).await { toast(&e.1); } if ui(|u| u.talk == d) { ui(|u| u.talk.clear()); hello(); } past(true); }); }
+                if !d.is_empty() { ui::confirm(words::CHAT_DEL_T, if memweb::ai() { words::CHAT_DEL_B_WEB } else { words::CHAT_DEL_B }, words::CHAT_DEL_OK, true, move || spawn_local(async move { if let Err(e) = api("del", Some(json!({"대화": d}))).await { toast(&e.1); } if ui(|u| u.talk == d) { ui(|u| u.talk.clear()); hello(); } past(true); })); }
             }
         }
     });
@@ -115,7 +116,7 @@ fn open(on: bool) {
     let Some(p) = q("#chatPane") else { return };
     cls(&p, "on", on);
     if !on { return; }
-    if !pg::server() { say("no", "AI와 대화는 PAS 실행 파일로 연 화면에서만 됩니다."); return; }
+    if !(pg::server() || memweb::ai()) { say("no", "AI와 대화는 PAS 실행 파일로 연 화면에서만 됩니다."); return; }
     spawn_local(async { aiset::load().await; if let Some(i) = q("#chIn") { he(&i).focus().ok(); } });
 }
 
@@ -151,7 +152,7 @@ fn past(on: bool) {
             Ok(v) => {
                 let l = v.as_array().cloned().unwrap_or_default();
                 if l.is_empty() { put(&h, &node("div", "mut2", "이 문서의 지난 대화가 없습니다.")); }
-                for t in l { let r = create("div", "row"); let d = js_sys::Date::new(&fv(&t["때"]).into()); let b = btn("", &format!("{}월 {}일 {:02}:{:02} · {}", d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes(), sv(&t["제목"])), "이어서 대화하기"); b.set_attribute("data-talk", &sv(&t["대화"])).ok(); put(&r, &b); let x = btn("", "지우기", "이 대화를 이 PC에서 지움"); x.set_attribute("data-del", &sv(&t["대화"])).ok(); put(&r, &x); put(&h, &r); }
+                for t in l { let r = create("div", "row"); let d = js_sys::Date::new(&fv(&t["때"]).into()); let b = btn("", &format!("{}월 {}일 {:02}:{:02} · {}", d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes(), sv(&t["제목"])), "이어서 대화하기"); b.set_attribute("data-talk", &sv(&t["대화"])).ok(); put(&r, &b); let x = btn("", "지우기", if memweb::ai() { "이 대화를 이 브라우저에서 지움" } else { "이 대화를 이 PC에서 지움" }); x.set_attribute("data-del", &sv(&t["대화"])).ok(); put(&r, &x); put(&h, &r); }
             }
             Err(e) => put(&h, &node("div", "mut2", &e.1)),
         }
@@ -359,29 +360,36 @@ async fn small(path: &str) -> Option<String> {
 }
 /// 명령 묶음 → 「AI 제안」 파일. 지금 문서의 사본에 모두 해 보고, 하나라도 틀리면 내지 않음
 async fn propose(d: pas_core::PasDoc, a: &Value, job: u64, id: u64) -> Result<Value, String> {
+    let (who, seen) = ui(|u| (rules::outside(&u.who), u.seen.clone()));
+    let (prop, said, new) = make(&d, a, &who, &seen)?;
+    let b = out::blob(serde_json::to_string_pretty(&prop).unwrap_or_default().as_bytes(), "application/json").map_err(|_| "제안을 만들지 못했습니다")?;
+    let kept = || Ok(json!({"글": {"알림": "제안을 냈습니다. 문서는 아직 그대로이고 작가가 받거나 버립니다.", "결과": said, "새로생긴검사거리": new}}));
+    if memweb::ai() { propose::keep(&format!("{}_{:02}", job, id), &prop).await?; return kept(); }
+    let name = format!("제안/제안_대화_{}_{:02}.json", job, id);
+    if !call("quietPut", &[name.into(), b.into()]).await.map(|v| v.is_truthy()).unwrap_or(false) { return Err("제안 파일을 저장하지 못했습니다. 작가에게 알리세요".into()); }
+    kept()
+}
+/// 명령 묶음 → 제안 한 장 (제안, 명령마다 결과, 새로 생긴 검사거리). 「AI 조언」 칸(tip.rs)도 씀. seen = 이번에 읽은 페이지
+pub fn make(d: &pas_core::PasDoc, a: &Value, who: &str, seen: &BTreeSet<usize>) -> Result<(Value, Vec<Value>, Vec<Value>), String> {
     let mut cmds = a["commands"].as_array().cloned().unwrap_or_default();
-    pas_core::stamp::fill(&mut cmds, &pas_core::stamp::seen(&d));
-    let who = rules::outside(&ui(|u| u.who.clone()));
+    pas_core::stamp::fill(&mut cmds, &pas_core::stamp::seen(d));
     let mut prop = json!({"제안": 1, "문서": doc_file(), "만든때": log::stamp(), "누가": who, "설명": sv(&a["title"]).chars().take(200).collect::<String>(), "명령": cmds});
     // 읽지 않은 페이지의 칸은 받지 않음 — 지난 대화에서 본 칸 번호는 문서를 다시 열면 다른 칸일 수 있음
-    let blind: BTreeSet<usize> = cmds.iter().filter_map(|c| c["칸"].as_str()).filter_map(|k| d.resolve(k).ok()).filter_map(|k| d.page_of(&k)).filter(|p| !ui(|u| u.seen.contains(p))).map(|p| p + 1).collect();
+    let blind: BTreeSet<usize> = cmds.iter().filter_map(|c| c["칸"].as_str()).filter_map(|k| d.resolve(k).ok()).filter_map(|k| d.page_of(&k)).filter(|p| !seen.contains(p)).map(|p| p + 1).collect();
     if !blind.is_empty() { return Err(format!("{:?}페이지(1부터)를 이번에 아직 읽지 않았습니다. get_page로 먼저 읽고 칸을 확인한 뒤 다시 내세요", blind.iter().collect::<Vec<_>>())); }
-    let marks = cfind::marks(&d, &cmds)?;
+    let marks = cfind::marks(d, &cmds)?;
     for (k, v) in marks.as_object().into_iter().flatten() { prop[k] = v.clone(); }
     // 받을 때와 같은 문: 칸 다시 찾기 → 모두 해 보기 (여기서는 사본에만)
-    let (fit, _) = with(|x| take::fit(x, &d, &prop, &cmds)).ok_or("화면이 준비되지 않았습니다")??;
+    let (fit, _) = with(|x| take::fit(x, d, &prop, &cmds)).ok_or("화면이 준비되지 않았습니다")??;
     let mut try_ = fit;
     for c in try_.iter_mut() { if c["명령"] == "칸.프리셋" && !c["정의"].is_object() { if let Some(p) = c["id"].as_str().and_then(preset::find) { c["정의"] = p; } } }
     let mut work = d.clone();
-    let done = cmd::apply_all(&mut work, &Value::Array(try_), &who, &log::stamp())?;
+    let done = cmd::apply_all(&mut work, &Value::Array(try_), who, &log::stamp())?;
     let said: Vec<Value> = done.iter().map(|x| json!({"말": x.said, "값": x.result})).collect();
-    let was: Vec<String> = check::check(&d, None).iter().map(|v| v.to_string()).collect();
+    let was: Vec<String> = check::check(d, None).iter().map(|v| v.to_string()).collect();
     let new: Vec<Value> = check::check(&work, None).into_iter().filter(|v| !was.contains(&v.to_string())).take(30).collect();
     prop["결과"] = json!(said); prop["검사"] = json!(new);
-    let b = out::blob(serde_json::to_string_pretty(&prop).unwrap_or_default().as_bytes(), "application/json").map_err(|_| "제안을 만들지 못했습니다")?;
-    let name = format!("제안/제안_대화_{}_{:02}.json", job, id);
-    if !call("quietPut", &[name.into(), b.into()]).await.map(|v| v.is_truthy()).unwrap_or(false) { return Err("제안 파일을 저장하지 못했습니다. 작가에게 알리세요".into()); }
-    Ok(json!({"글": {"알림": "제안을 냈습니다. 문서는 아직 그대로이고 작가가 받거나 버립니다.", "결과": said, "새로생긴검사거리": new}}))
+    Ok((prop, said, new))
 }
 
 pub fn wire() {
@@ -391,7 +399,7 @@ pub fn wire() {
     // 새로고침 앞에 하던 일을 이어 들음. 다른 문서를 열었으면 멈춤
     let Some(v) = ss().and_then(|s| s.get_item("pas-chat").ok().flatten()).and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return };
     let job = v["일"].as_u64().unwrap_or(0);
-    if !pg::server() || job == 0 { return; }
+    if !(pg::server() || memweb::ai()) || job == 0 { return; }
     if sv(&v["문서"]) != base_key() { if let Some(s) = ss() { let _ = s.remove_item("pas-chat"); } spawn_local(async move { let _ = api("stop", Some(json!({"일": job}))).await; }); return; }
     ui(|u| { u.job = job; u.talk = sv(&v["대화"]); u.doc = sv(&v["문서"]); });
     open(true);

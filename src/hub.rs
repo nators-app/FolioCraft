@@ -17,17 +17,8 @@ use std::sync::{mpsc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 // ───────────────────────── 허용 단계와 할 수 있는 일 ─────────────────────────
-/// 끔 = 화면을 못 봄 · 보기 = 보고 말함(고칠 것은 제안 파일로) · 손 = 화면을 직접 움직이고 고침 (작가가 화면에서 허락해야만, 30분)
-pub const LEVELS: [&str; 3] = ["끔", "보기", "손"];
-const HAND: usize = 2;
-pub fn level_no(s: &str) -> usize { LEVELS.iter().position(|x| *x == s).unwrap_or(0) }
-/// (일 이름, 필요한 단계, 화면이나 문서를 움직이는가 — 작가가 만지는 동안 양보하는 일)
-pub const JOBS: [(&str, usize, bool); 16] = [
-    ("화면.보기", 1, false), ("페이지.읽기", 1, false), ("페이지.찍기", 1, false), ("문제.찾기", 1, false), ("글.찾기", 1, false), ("단추.찾기", 1, false), ("문서.꺼내기", 1, false),
-    ("말.하기", 1, false), ("말.지우기", 1, false),
-    ("페이지.가기", 2, true), ("칸.고르기", 2, true), ("누르기", 2, true), ("끌기", 2, true), ("입력", 2, true), ("명령.바로", 2, true), ("내것.되돌리기", 2, true),
-];
-pub fn job(n: &str) -> Option<(usize, bool)> { JOBS.iter().find(|j| j.0 == n).map(|j| (j.1, j.2)) }
+pub use pas_core::hands::{job, level_no, JOBS, LEVELS};
+use pas_core::hands::{self, HAND};
 
 // ───────────────────────── 열쇠 (운영체제 난수) ─────────────────────────
 /// 표준 라이브러리의 해시 씨앗은 운영체제 난수 → 128비트
@@ -91,10 +82,10 @@ pub struct Hub {
     /// 지켜보는 문서 파일 → 마지막으로 본 (고친 때, 크기) · 화면이 스스로 쓴 것은 여기서 미리 고침
     files: Mutex<HashMap<PathBuf, (u64, u64)>>,
 }
-const HAND_FOR: Duration = Duration::from_secs(30 * 60);
+const HAND_FOR: Duration = Duration::from_millis(hands::HAND_MS);
 /// 「안 함」을 누른 뒤 다시 묻지 않는 동안 · 물어보고 기다리는 동안
-const REFUSE_FOR: Duration = Duration::from_secs(5 * 60);
-const ASK_WAIT: Duration = Duration::from_secs(25);
+const REFUSE_FOR: Duration = Duration::from_millis(hands::REFUSE_MS);
+const ASK_WAIT: Duration = Duration::from_millis(hands::ASK_MS);
 fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
 
 impl Default for Hub { fn default() -> Self { Hub { key: secret(), wins: Default::default(), wait: Default::default(), next: Default::default(), ctl: Mutex::new(Ctl { level: 1, stopped: false, hand_until: None, refused: None }), heard: Default::default(), bell: Default::default(), links: Default::default(), held: Default::default(), exp: Default::default(), link: Default::default(), files: Default::default() } } }
@@ -173,8 +164,8 @@ impl Hub {
     }
     /// 작가가 AI를 멈췄거나 화면을 못 보게 해 두었으면 까닭 (「AI와 대화」가 시작 앞 · 하는 중에 봄)
     pub fn paused(&self) -> Option<&'static str> {
-        if lk(&self.ctl).stopped { return Some("작가님이 「멈추기」를 눌러 두셨습니다. AI 메뉴의 「AI에게 화면 맡기기」를 열어 「다시 맡기기」를 누르면 이어서 할 수 있습니다."); }
-        if self.level() == 0 { return Some("AI가 화면을 보지 못하게 해 두셨습니다. 화면 아래 띠에서 「보기만」으로 바꾸면 이어서 할 수 있습니다."); }
+        if lk(&self.ctl).stopped { return Some(hands::P_STOP); }
+        if self.level() == 0 { return Some(hands::P_OFF); }
         None
     }
     /// 그 창에 열린 문서 파일 (저장해 둔 것만)
@@ -188,9 +179,9 @@ impl Hub {
         let no = |why: &str, code: &str| json!({"됨": false, "까닭": why, "꼴": code, "허용": LEVELS[self.level()]});
         let name = b["이름"].as_str().unwrap_or("");
         let Some((need, _)) = job(name) else { return no(&format!("모르는 일: {}", name), "모름") };
-        if lk(&self.ctl).stopped { return no("작가님이 「멈추기」를 눌렀습니다. 작가님이 화면에서 「다시 맡기기」를 누르기 전에는 화면을 다루지 말고, 무엇을 하던 중이었는지만 짧게 알려 주세요.", "멈춤"); }
+        if lk(&self.ctl).stopped { return no(hands::STOP, "멈춤"); }
         let lv = self.level();
-        if lv == 0 { return no("작가님이 AI가 화면을 보지 못하게 해 두셨습니다.", "허용안됨"); }
+        if lv == 0 { return no(hands::OFF, "허용안됨"); }
         // 바깥 프로그램의 글을 받은 대화는 화면을 직접 움직이거나 고치지 못함 (글 속의 시킴이 문서에 닿지 않게). AI가 한 것을 되돌리는 일은 됨
         if need == HAND && b["바깥"] == true && name != "내것.되돌리기" { return no("바깥 프로그램의 자료를 받은 뒤에는 화면을 직접 움직이거나 고치지 않습니다. 고칠 것은 apply_commands로 제안하세요. 작가님이 화면에서 보고 받습니다.", "바깥자료"); }
         let id = match self.pick(b["창"].as_str().unwrap_or("")) { Ok(i) => i, Err(e) => return no(&e, "창없음") };
@@ -205,12 +196,12 @@ impl Hub {
         lk(&self.wait).remove(&n);
         match r {
             Some(mut v) => { if let Some(o) = v.as_object_mut() { o.remove("번호"); o.insert("창".into(), json!(id)); } v }
-            None => { self.tell(&w, &json!({"꼴": "취소", "번호": n})); no("화면이 답하지 않습니다 (창이 닫혔거나 멈춰 있음). 한 일이 반영됐는지 「화면.보기」로 먼저 확인하세요.", "끊김") }
+            None => { self.tell(&w, &json!({"꼴": "취소", "번호": n})); no(hands::LOST, "끊김") }
         }
     }
     /// 손을 써도 되는지 그 창에 물어보고 잠깐 기다림. 기다리다 안 되면 물음은 화면에 남겨 둠
     fn ask_hand(&self, w: &Win, b: &Value, n: u64) -> Result<(), (&'static str, &'static str)> {
-        const NO: (&str, &str) = ("작가님이 화면을 직접 움직이는 것을 허락하지 않으셨습니다. 다시 조르지 말고, 고칠 것은 apply_commands로 제안하세요.", "거절");
+        const NO: (&str, &str) = (hands::NO, "거절");
         if lk(&self.ctl).refused.map(|t| t.elapsed() < REFUSE_FOR).unwrap_or(false) { return Err(NO); }
         self.tell(w, &json!({"꼴": "물음", "번호": n, "누가": b["누가"].as_str().unwrap_or("AI"), "이름": b["이름"], "값": b["값"]}));
         let t0 = Instant::now();
@@ -218,10 +209,10 @@ impl Hub {
             std::thread::sleep(Duration::from_millis(120));
             if self.level() == HAND { return Ok(()); }
             let c = lk(&self.ctl).clone();
-            if c.stopped { return Err(("작가님이 「멈추기」를 눌렀습니다.", "멈춤")); }
+            if c.stopped { return Err((hands::STOP2, "멈춤")); }
             if c.level == 0 || c.refused.map(|t| t.elapsed() < REFUSE_FOR).unwrap_or(false) { return Err(NO); }
         }
-        Err(("화면을 직접 움직여도 되는지 작가님께 물어봤습니다. 아직 답이 없습니다 — screen_listen으로 「허용 바꿈」을 기다리거나, 고칠 것은 apply_commands로 제안하세요.", "허락기다림"))
+        Err((hands::WAIT, "허락기다림"))
     }
     /// 들은 것: since 뒤의 것. 없으면 최대 wait 만큼 기다림
     pub fn listen(&self, since: u64, wait: Duration) -> Value {
@@ -249,7 +240,7 @@ impl Hub {
             "멈추기" => {
                 lk(&self.ctl).stopped = true;
                 // 기다리던 부탁을 모두 바로 돌려보냄
-                for (_, (_, tx)) in lk(&self.wait).drain() { let _ = tx.send(json!({"됨": false, "꼴": "멈춤", "까닭": "작가님이 「멈추기」를 눌렀습니다."})); }
+                for (_, (_, tx)) in lk(&self.wait).drain() { let _ = tx.send(json!({"됨": false, "꼴": "멈춤", "까닭": hands::STOP2})); }
                 self.hear(id, json!({"종류": "멈춤"})); self.tell_all(&self.state());
             }
             "다시맡기기" => { lk(&self.ctl).stopped = false; self.hear(id, json!({"종류": "다시 맡김"})); self.tell_all(&self.state()); }

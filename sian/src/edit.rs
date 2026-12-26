@@ -271,7 +271,10 @@ fn auto_name(n: &str) -> bool {
 }
 fn txt_clip(t: &str) -> Value {
     let lines = t.lines().count().max(1) as i64;
-    json!({"kind": "txt", "label": "글", "txt": t.trim_end(), "n": 4, "m": (lines / 4 + 1).clamp(1, 6)})
+    let mut c = json!({"kind": "txt", "label": "글", "txt": t.trim_end(), "n": 4, "m": (lines / 4 + 1).clamp(1, 6)});
+    let mut st = Value::Null; setfont::start(&mut st);
+    if st.is_object() { c["sty"] = st; }
+    c
 }
 const OTHER_WIN: &str = "복사한 칸이 이 화면에 없습니다 (다른 시안 창에서 복사한 칸은 그 창에서 붙여 넣어 주세요)";
 /// 메뉴 · PA의 「붙여넣기」: 화면 안 꾸러미. 복사한 뒤 다른 복사가 있었을 수 있으면 윈도우 클립보드를 읽어 견주고, 다른 것(그림 · 글)이면 그것을 (v2.6.28)

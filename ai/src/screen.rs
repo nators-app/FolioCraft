@@ -1,4 +1,4 @@
-//! 화면 도구(screen_*)의 한 곳: 이름 · 설명 · 인자를 허브(src/hub.rs)의 일로 옮기는 법.
+//! 화면 도구(screen_*)의 한 곳: 이름 · 설명 · 인자를 허브(src/hub.rs)의 일로 옮기는 법. 웹에서는 화면 안의 허브(sian/src/webhub.rs)가 같은 일을 받음.
 //! pas mcp(pas_cli/live.rs)는 127.0.0.1로, 채팅(chat.rs)은 같은 프로그램 안에서 바로 보냄 — 허락 · 멈춤 · 바깥 자료 규칙은 허브 한 곳이 봄.
 use serde_json::{json, Value};
 
@@ -31,33 +31,41 @@ fn spot(a: &Value) -> Value {
     for (k, n) in [("kan", "칸"), ("page", "페이지"), ("mm", "mm"), ("button", "단추")] { if !a[k].is_null() { o[n] = a[k].clone(); } }
     o
 }
-/// go = 허브에 일 하나를 부탁하는 길. 답은 도구 답(tools/call) 꼴
-pub fn run(name: &str, a: &Value, go: &dyn Fn(&str, Value) -> Result<Value, String>) -> Result<Value, String> {
-    let r = match name {
-        "screen_look" => go("화면.보기", json!({}))?,
-        "screen_read" => go("페이지.읽기", spot(a))?,
+/// 도구 하나 → 허브의 일 (이름, 값)
+pub fn plan(name: &str, a: &Value) -> Result<(&'static str, Value), String> {
+    Ok(match name {
+        "screen_look" => ("화면.보기", json!({})),
+        "screen_read" => ("페이지.읽기", spot(a)),
         "screen_find" => match a["what"].as_str().unwrap_or("") {
-            "문제" => go("문제.찾기", spot(a))?,
-            n @ ("글" | "단추") => { let mut v = spot(a); v["글"] = a["text"].clone(); go(if n == "글" { "글.찾기" } else { "단추.찾기" }, v)? }
+            "문제" => ("문제.찾기", spot(a)),
+            n @ ("글" | "단추") => { let mut v = spot(a); v["글"] = a["text"].clone(); (if n == "글" { "글.찾기" } else { "단추.찾기" }, v) }
             _ => return Err("what은 글 · 문제 · 단추 가운데 하나".into()),
         },
-        "screen_shot" => {
-            let mut v = spot(a); v["너비"] = a["width"].clone(); v["도장"] = a["stamps"].clone();
-            let mut r = go("페이지.찍기", v)?;
-            let (d, m) = (r["그림"].take(), r["꼴"].take());
-            if let Some(o) = r.as_object_mut() { o.remove("그림"); o.remove("꼴"); }
-            return Ok(json!({"content": [{"type": "image", "data": d, "mimeType": m}, text(&r)], "isError": false}));
-        }
-        "screen_go" => if a["kan"].is_null() { go("페이지.가기", spot(a))? } else { json!({"고른칸": go("칸.고르기", spot(a))?}) },
-        "screen_say" => if a["clear"] == true { go("말.지우기", json!({}))? } else { let mut v = spot(a); v["글"] = a["text"].clone(); v["남기기"] = a["keep"].clone(); go("말.하기", v)? },
-        "screen_click" => { let mut v = spot(a); v["두번"] = a["double"].clone(); v["오른쪽"] = a["right"].clone(); v["shift"] = a["shift"].clone(); go("누르기", v)? }
-        "screen_drag" => go("끌기", json!({"부터": spot(&a["from"]), "까지": spot(&a["to"]), "shift": a["shift"], "alt": a["alt"]}))?,
+        "screen_shot" => { let mut v = spot(a); v["너비"] = a["width"].clone(); v["도장"] = a["stamps"].clone(); ("페이지.찍기", v) }
+        "screen_go" => (if a["kan"].is_null() { "페이지.가기" } else { "칸.고르기" }, spot(a)),
+        "screen_say" => if a["clear"] == true { ("말.지우기", json!({})) } else { let mut v = spot(a); v["글"] = a["text"].clone(); v["남기기"] = a["keep"].clone(); ("말.하기", v) },
+        "screen_click" => { let mut v = spot(a); v["두번"] = a["double"].clone(); v["오른쪽"] = a["right"].clone(); v["shift"] = a["shift"].clone(); ("누르기", v) }
+        "screen_drag" => ("끌기", json!({"부터": spot(&a["from"]), "까지": spot(&a["to"]), "shift": a["shift"], "alt": a["alt"]})),
         "screen_type" => {
             if let Some(k) = a["key"].as_str() { if !KEYS.contains(&k) { return Err(format!("누를 수 있는 글쇠: {}", KEYS.join(" · "))); } }
-            let mut v = spot(a); v["글"] = a["text"].clone(); v["이어서"] = a["append"].clone(); v["글쇠"] = a["key"].clone(); go("입력", v)?
+            let mut v = spot(a); v["글"] = a["text"].clone(); v["이어서"] = a["append"].clone(); v["글쇠"] = a["key"].clone(); ("입력", v)
         }
-        "screen_apply" => if a["undo"] == true { go("내것.되돌리기", json!({}))? } else { go("명령.바로", json!({"명령": a["commands"], "설명": a["note"]}))? },
+        "screen_apply" => if a["undo"] == true { ("내것.되돌리기", json!({})) } else { ("명령.바로", json!({"명령": a["commands"], "설명": a["note"]})) },
         _ => return Err(format!("모르는 도구: {}", name)),
-    };
-    Ok(json!({"content": [text(&r)], "isError": false}))
+    })
+}
+/// 허브의 답 → 도구 답(tools/call) 꼴
+pub fn answer(name: &str, a: &Value, mut r: Value) -> Value {
+    if name == "screen_shot" {
+        let (d, m) = (r["그림"].take(), r["꼴"].take());
+        if let Some(o) = r.as_object_mut() { o.remove("그림"); o.remove("꼴"); }
+        return json!({"content": [{"type": "image", "data": d, "mimeType": m}, text(&r)], "isError": false});
+    }
+    if name == "screen_go" && !a["kan"].is_null() { r = json!({"고른칸": r}); }
+    json!({"content": [text(&r)], "isError": false})
+}
+/// go = 허브에 일 하나를 부탁하는 길
+pub fn run(name: &str, a: &Value, go: &dyn Fn(&str, Value) -> Result<Value, String>) -> Result<Value, String> {
+    let (job, v) = plan(name, a)?;
+    Ok(answer(name, a, go(job, v)?))
 }

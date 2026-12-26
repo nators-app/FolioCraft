@@ -223,9 +223,9 @@ function hold(){return fetch('/api/here',{headers:{'x-pas-token':window.__pasTok
 if(window.__pasToken){if(navigator.locks)navigator.locks.request('pas-here',hold);else hold()}
 })();
 if(location.hash.indexOf('#print')==0)return;
-var V=null,box=null,later=null,busy=false,born=Date.now(),seen=null;
-// 알림 방식 (설정 창): 끄기 · 켤 때만(켠 지 40초 안에 보인 것) · 저절로
-function told(u){var m=window.__pasUpdMode?window.__pasUpdMode():'auto';if(!u||m==='off')return null;if(m==='start'){if(Date.now()-born<40000)seen=u;return u===seen?u:null}return u}
+var V=null,box=null,later=null,busy=false,hold=0,cand=null;
+// 설정 창의 「자동 업데이트」를 끄면 알리지 않음
+function told(u){return u&&!(window.__pasUpdMode&&window.__pasUpdMode()==='off')?u:null}
 function el(){if(box)return box;box=document.createElement('div');box.id='updBar';
 box.style.cssText='position:fixed;left:16px;bottom:16px;z-index:99999;background:#1B272B;color:#fff;border-radius:10px;padding:10px 14px;font:13px/1.4 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);display:none;max-width:420px';
 document.body.appendChild(box);return box}
@@ -238,7 +238,7 @@ function ping(){return fetch('/api/ping',{cache:'no-store'}).then(function(r){re
 var miss=0,downShown=false,rel=false;
 var DOWN='PAS 본체(검은 창)가 꺼져 있습니다. 지금은 저장이 「다운로드」 폴더로만 되고 새 버전으로 바꿀 수도 없습니다. 05 폴더의 PAS_포트폴리오.exe 를 다시 켜 주세요. (검은 창은 닫지 마세요)';
 function down(){miss++;if(miss>=2&&!busy){downShown=true;show(DOWN)}}
-function tick(){if(busy)return;ping().then(function(j){if(downShown){downShown=false;miss=0;if(V!==null&&j.boot!==V){V=j.boot;rel=true;showReload();return}if(box)box.style.display='none'}miss=0;if(V===null)V=j.boot;var u=told(j.update);if(u&&u!==later){show('새 버전이 들어왔습니다: '+u+' — 끄지 않고 바꿀 수 있습니다. 고친 내용은 그대로 남습니다.',u)}else if(!u&&box&&!busy&&!rel){box.style.display='none'}}).catch(down)}
+function tick(){if(busy)return;ping().then(function(j){if(downShown){downShown=false;miss=0;if(V!==null&&j.boot!==V){V=j.boot;rel=true;showReload();return}if(box)box.style.display='none'}miss=0;if(V===null)V=j.boot;cand=j.update||null;var u=told(j.update);if(u&&Date.now()<hold)return;if(u&&u!==later){show('새 버전이 들어왔습니다: '+u+' — 끄지 않고 바꿀 수 있습니다. 고친 내용은 그대로 남습니다.',u)}else if(!u&&box&&!busy&&!rel){box.style.display='none'}}).catch(down)}
 function showReload(){var b=el();b.innerHTML='';var s=document.createElement('div');s.textContent='PAS 본체가 다시 켜졌습니다. 이 창을 다시 불러와야 저장 · 새 버전 바꾸기가 됩니다. (고친 내용은 브라우저에 남아 그대로)';b.appendChild(s);var a=document.createElement('button');a.textContent='다시 불러오기';a.style.cssText='margin-top:8px;font:inherit;padding:4px 10px;border-radius:6px;border:0;background:#E0A23A;color:#1B272B;font-weight:700;cursor:pointer';a.onclick=function(){location.reload()};b.appendChild(a);b.style.display='block'}
 function go(){busy=true;show('저장하는 중…');
 var S=window.__sian,sv;try{sv=(S&&S.autosave)?Promise.resolve(S.autosave()):Promise.resolve(0)}catch(e){sv=Promise.resolve(0)}
@@ -246,8 +246,8 @@ sv.catch(function(){return 0}).then(function(n){if(!n)throw '바꾸기 전 자�
 return fetch('/api/update',{method:'POST',headers:{'x-pas-token':window.__pasToken||''}})}).then(function(r){if(!r.ok)return r.text().then(function(t){throw t})}).then(wait).catch(function(e){
  // 대답이 끊겼을 때: 본체가 꺼졌는지, 이미 바꾸는 중인지 먼저 봄
  if(e&&e.name==='TypeError'){var k=0;(function again(){ping().then(function(j){if(j.boot!==V){wait()}else{busy=false;show('새 버전으로 바꾸지 못했습니다: 본체가 대답하지 않았습니다 — 잠시 뒤 다시 눌러 보세요.',j.update||null)}}).catch(function(){if(++k<8){setTimeout(again,1500);return}busy=false;downShown=true;miss=2;show('새 버전으로 바꾸지 못했습니다. '+DOWN+' 다시 켜면 거기서 새 버전 알림이 뜹니다.')})})();return}
- busy=false;show('새 버전으로 바꾸지 못했습니다: '+e+' — 클로드에게 이 글을 보내 주세요.')})}
-function wait(){var n=0;var t=setInterval(function(){n++;ping().then(function(j){if(j.boot===V&&j.updateError){clearInterval(t);busy=false;show(j.updateError);return}if(j.boot&&j.boot!==V){clearInterval(t);show('새 버전이 켜졌습니다. 다시 불러옵니다…');setTimeout(function(){window.__pasLeave=1;location.reload()},400)}}).catch(function(){});if(n>120){clearInterval(t);busy=false;show('새 버전이 아직 안 떴습니다. 05 폴더의 PAS_포트폴리오.exe 를 눌러 주세요.')}},1500)}
+ busy=false;hold=Date.now()+60000;show('새 버전으로 바꾸지 못했습니다: '+e+(/^바꾸기 전/.test(e)?'':' — 클로드에게 이 글을 보내 주세요.'),told(cand))})}
+function wait(){var n=0;var t=setInterval(function(){n++;ping().then(function(j){if(j.boot===V&&j.updateError){clearInterval(t);busy=false;hold=Date.now()+60000;show(j.updateError,told(cand));return}if(j.boot&&j.boot!==V){clearInterval(t);show('새 버전이 켜졌습니다. 다시 불러옵니다…');setTimeout(function(){window.__pasLeave=1;location.reload()},400)}}).catch(function(){});if(n>120){clearInterval(t);busy=false;show('새 버전이 아직 안 떴습니다. 05 폴더의 PAS_포트폴리오.exe 를 눌러 주세요.')}},1500)}
 window.__pasUpdGo=function(){if(V===null){ping().then(function(j){V=j.boot;go()});return}go()};
 setTimeout(tick,3000);setInterval(tick,5000);
 })();"#;

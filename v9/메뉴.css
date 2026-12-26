@@ -36,6 +36,7 @@ body.v2610 header.top #morePop>.tg+.tg{border-top:1px solid var(--line)}
 .mi{display:flex;align-items:center;min-height:27px;padding:0 12px 0 8px;font-size:12.5px;color:var(--t1);cursor:default;white-space:nowrap}
 .mi .mk{flex:none;width:22px;display:flex;align-items:center;color:var(--t3)}.mi .mk svg.ic{width:15px;height:15px}
 .mi .ck{color:var(--acc);display:flex}.mi .ck svg.ic{stroke-width:2.4}.mi .dot{display:block;min-width:0;width:6px;height:6px;margin:0 0 0 4px;padding:0;border-radius:50%;background:var(--acc)}
+.mi .nm[data-l]::after{content:"(" attr(data-l) ")"}
 .mi .nm{flex:1 1 auto;padding-right:28px;overflow:hidden;text-overflow:ellipsis}
 .mi kbd{flex:none;font:11px ui-monospace,Consolas,monospace;color:var(--t3);background:none;border:0;box-shadow:none;padding:0}
 .mi .ar{flex:none;margin-right:-4px;color:var(--t3)}.mi .ar svg.ic{width:13px;height:13px;stroke-width:2}

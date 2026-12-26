@@ -99,7 +99,9 @@ fn below(a: &mut App, k: &str, m: [f64; 4], kind: &str, name: &str, dat: Option<
     let nk = a.new_block(p, kind, name, g);
     a.s.mm.insert(nk.clone(), m.map(|v| (v * 100.0).round() / 100.0));
     let z = a.top_z(p, &nk) + 1;
-    a.s.sty.insert(nk.clone(), json!({"lb": "숨김", "bd": "없음", "z": z}));
+    let mut st = json!({"lb": "숨김", "bd": "없음", "z": z});
+    if kind != "img" { setfont::start(&mut st); }
+    a.s.sty.insert(nk.clone(), st);
     if let Some(d) = dat { a.s.dat.insert(nk.clone(), d); }
     if let Some(i) = img { a.s.img.insert(nk.clone(), Some(i)); }
     a.render_all(); a.save();

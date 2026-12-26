@@ -8,6 +8,9 @@ use super::words as w;
 thread_local! { static HAD: std::cell::Cell<bool> = const { std::cell::Cell::new(true) }; }
 const POS: &str = "pas-pos";
 const SKIP: &str = "pas-resume-skip";
+/// 다른 문서로 떠날 때 (새 문서 · 최근 문서): 앞 문서의 자리로 굴리지 않음
+const TOP: &str = "pas-top";
+pub fn from_top() { if let Ok(Some(s)) = win().session_storage() { let _ = s.set_item(TOP, "1"); } }
 
 fn ls() -> Option<web_sys::Storage> { win().local_storage().ok().flatten() }
 /// 시작할 때: 이 화면에 이미 보관된 작업이 있나 (있으면 그대로 씀). 남은 보관 정리는 keep.js
@@ -23,6 +26,7 @@ pub fn keep_pos() {
 }
 fn go_pos() {
     let Ok(Some(s)) = win().session_storage() else { return };
+    if s.get_item(TOP).ok().flatten().is_some() { let _ = s.remove_item(TOP); let _ = s.remove_item(POS); return; }
     let Some(v) = s.get_item(POS).ok().flatten().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return };
     let _ = s.remove_item(POS);
     if now_ms() - fv(&v["t"]) > 300_000.0 { return; }
@@ -68,17 +72,22 @@ pub fn skip_now() { if let Some(s) = ls() { let _ = s.set_item(SKIP, &now_ms().t
 fn unsaved() { with(|a| { a.exp_sig.clear(); a.count(); keep::mark(&a.key, !keep::missed()); }); }
 /// v2.6.20 「열기」 목록의 자동 저장: 지금 문서의 것이면 그 위에 얹고(되돌리기 됨), 다른 문서의 것이면 그 문서로 엶
 pub async fn open_auto(slot: f64, text: String) {
-    let base = serde_json::from_str::<Value>(&text).map(|v| sv(&v["바탕"]["지문"])).unwrap_or_default();
-    if !pg::server() || base.is_empty() || with(|a| save::base_of(a) == base).unwrap_or(true) {
+    let v = serde_json::from_str::<Value>(&text).unwrap_or_default();
+    if !pg::server() || sv(&v["바탕"]["지문"]).is_empty() || with(|a| save::mine(a, &v)).unwrap_or(true) {
+        // 하던 작업을 먼저 자동 저장에 남김 (못 남기면 열지 않음). 연 글은 이미 손에 있어 그 칸이 덮여도 됨
+        if save::keep_first().await.is_none() { return; }
         save::load_text(text, format!("자동 저장 {}번", slot)).await;
         unsaved();
-    } else if restore(slot).await { toast(w::RESUME_DONE2); }
+    } else { opens::gate(w::AUTO_ASK, move || spawn_local(async move { if restore_text(text).await { toast(w::RESUME_DONE2); } })); }
 }
 /// 자동 저장 → 화면. 같은 바탕이면 손본 그대로, 다르면 문서로 저장해 그 문서를 엶
 async fn restore(slot: f64) -> bool {
     let Some(text) = call("autoGet", &[JsValue::from_f64(slot)]).await.ok().and_then(|v| v.as_string()) else { return false };
+    restore_text(text).await
+}
+async fn restore_text(text: String) -> bool {
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return false };
-    if !pg::server() || with(|a| sv(&v["바탕"]["지문"]) == save::base_of(a)).unwrap_or(false) {
+    if !pg::server() || with(|a| save::mine(a, &v)).unwrap_or(false) {
         save::load_text(text, w::RESUME_FROM.into()).await;
         info::clear_undo();
         unsaved();
@@ -86,10 +95,11 @@ async fn restore(slot: f64) -> bool {
     }
     let files: Vec<(String, String)> = v["그림"].as_object().map(|o| o.keys().map(|k| k.rsplit('/').next().unwrap_or(k).to_string()).collect::<Vec<_>>()).unwrap_or_default().into_iter()
         .filter_map(|f| with(|a| a.imgs.iter().find(|(_, i)| i.added && i.file == f).map(|(k, _)| k.clone())).flatten().map(|k| (k, f))).collect();
-    let name = save::doc_name(&sv(&v["바탕"]["이름"]));
+    let of = sv(&v["바탕"]["이름"]);
+    let mut name = save::doc_name(&of);
     let arr = save::one_file(&name, &text);
     save::pic_files(&files, &arr).await;
-    let how = call("saveFiles", &["".into(), arr.into()]).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
+    let how = save::save_new(&arr, &of, &mut name).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
     if how.is_empty() || how == "download" || how == "blocked" { toast(w::RESUME_FAIL); return false; }
     Reflect::set(&win(), &"__pasLeave".into(), &true.into()).ok();
     pg::open_base(name, None).await;

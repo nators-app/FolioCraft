@@ -236,9 +236,9 @@ fn on_key(e: &KeyboardEvent) {
     // 저장 · 되돌리기는 값 칸 안에서도 문서에 (고치던 글이 있으면 되돌리기는 그 글에)
     let code = e.code();
     if ctrl && (code == "KeyS" || (clean && matches!(code.as_str(), "KeyZ" | "KeyY"))) {
+        if code == "KeyS" { BY.with(|b| b.set(By::None)); commit(&t); return; } // 저장은 safe::wire 한 곳에서 (한 번에 두 벌 남지 않게)
         stop();
-        if code == "KeyS" { BY.with(|b| b.set(By::None)); commit(&t); save::quick_save(); }
-        else if code == "KeyY" || e.shift_key() { rec::redo(); } else { undo(); }
+        if code == "KeyY" || e.shift_key() { rec::redo(); } else { undo(); }
         return;
     }
     if !is_num(&t) { return; }

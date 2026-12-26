@@ -24,6 +24,7 @@ pub mod pages;
 pub mod pgcmd; // v2.6.21 「쪽.차례」
 pub mod range; // v2.6.20 내보낼 범위
 pub mod dark;
+pub mod hands; // AI가 화면에서 할 수 있는 일의 표
 pub mod find;
 pub mod rules;
 pub mod mend; pub mod docname;
@@ -35,7 +36,7 @@ pub mod shapes; // v2.6.27 도형 거르기 · 화살촉 · 해치 · 그라데�
 pub mod unbake;
 pub mod menutab; // v2.6.21 메뉴표
 pub mod dmap; // v2.6.28 데이터 지도
-pub mod memo; // v2.6.28 프로젝트 기억
+pub mod memo; pub mod memops; // v2.6.28 프로젝트 기억
 pub mod toc; // v2.6.27 목차 번호
 pub mod tfit; // v2.6.27 글자 스타일을 서식 든 글에
 pub mod imgrid; // v2.6.24 레이아웃 그림 → 칸

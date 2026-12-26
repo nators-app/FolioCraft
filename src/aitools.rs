@@ -57,37 +57,9 @@ pub fn run(name: &str, a: &Value, root: Option<&Path>) -> Option<Value> {
     }
 }
 
-/// 채팅이 쓰는 도구 (이름, 설명, 입력). 채팅에 이미 같은 것이 있는 도구(읽기 · 그림 · 듣기)는 뺌.
-/// 채팅의 페이지는 0부터이고 문서는 늘 화면에 열린 것이라, 페이지 설명을 맞추고 창 · 문서 길은 받지 않음 (본체가 채움)
-pub fn for_chat(eyes: bool, ext: bool) -> Vec<(String, String, Value)> {
-    fn mend(v: &mut Value, no: &[&str]) {
-        if let Some(o) = v.as_object_mut() {
-            if let Some(p) = o.get_mut("properties").and_then(|p| p.as_object_mut()) {
-                for k in no { p.remove(*k); }
-                if let Some(g) = p.get_mut("page") { g["description"] = json!("페이지 (0부터, 칸 이름 앞 숫자와 같음). 없으면 지금 보는 페이지, 찾기에서는 전체"); }
-            }
-            for x in o.values_mut() { mend(x, no); }
-        }
-    }
-    let word = |s: &str| s.replace("허락 없이 고칠 것을 내려면 apply_commands(제안)를 쓰세요.", "작가가 바로 고치라고 한 때가 아니면 propose를 쓰세요.").replace("screen_read · screen_look이", "get_page · screen_look이").replace(" $doc을 쓰거나", "").replace("apply_commands", "propose");
-    tools().into_iter().filter_map(|t| {
-        let n = t["name"].as_str()?.to_string();
-        let on = match n.split('_').next() { Some("screen") => eyes && !["screen_read", "screen_shot", "screen_listen"].contains(&n.as_str()), Some("ext") => ext, _ => true };
-        if !on { return None; }
-        let mut s = t["inputSchema"].clone(); if !n.starts_with("calc_") { mend(&mut s, &["window", "path"]); } s["additionalProperties"] = json!(false);
-        let mut s: Value = serde_json::from_str(&word(&s.to_string())).ok()?;
-        if s["required"].is_null() { s["required"] = json!([]); }
-        Some((n, word(t["description"].as_str()?), s))
-    }).collect()
-}
-/// 채팅의 페이지(0부터) → 화면 도구의 페이지(1부터)
-pub fn from_chat(name: &str, a: &Value) -> Value {
-    let mut a = a.clone();
-    if !name.starts_with("screen_") { return a; }
-    let up = |v: &mut Value| if let Some(p) = v["page"].as_u64() { v["page"] = json!(p.saturating_add(1)); };
-    up(&mut a); for k in ["from", "to"] { if a[k].is_object() { up(&mut a[k]); } }
-    a
-}
+pub use pas_ai::desk::from_chat;
+/// 채팅이 쓰는 도구 (이름, 설명, 입력). 고르고 고쳐 적는 일은 desk.rs
+pub fn for_chat(eyes: bool, ext: bool) -> Vec<(String, String, Value)> { pas_ai::desk::for_chat(tools(), eyes, ext) }
 
 fn doc_dir(a: &Value, root: Option<&Path>) -> Result<Option<PathBuf>, String> {
     let Some(p) = a["path"].as_str().filter(|s| !s.is_empty()).map(PathBuf::from) else { return Ok(None) };

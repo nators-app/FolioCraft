@@ -72,22 +72,29 @@ return v.play().then(function(){return new Promise(function(k){setTimeout(k,600)
 window.__pasReport=open;
 
 // ── 업데이트 (설정 창 안의 판). 실제로 바꾸는 일은 업데이터(upd.rs)의 것을 그대로 부름
-var MODES=[['auto','저절로 알림','켜 둔 동안 새 버전이 들어오면 왼쪽 아래에 알립니다'],['start','켤 때만','PAS를 켤 때 있는 새 버전만 알립니다'],['off','끄기','알리지 않습니다. 아래 「지금 확인」으로만 봅니다']];
-window.__pasUpdMode=function(){try{var m=localStorage.getItem('pas-upd');return m=='start'||m=='off'?m:'auto'}catch(e){return 'auto'}};
-window.__pasUpdPanel=function(host,check){
+window.__pasUpdMode=function(){try{return localStorage.getItem('pas-upd')=='off'?'off':'auto'}catch(e){return 'auto'}};
+window.__pasUpdPanel=function(host,check,live){
 if(!host)return;host.textContent='';
-var cur=window.__pasUpdMode();
-MODES.forEach(function(m){var l=el('label','display:block;margin:2px 0');var r=el('input');r.type='radio';r.name='pasUpd';r.value=m[0];r.checked=cur==m[0];r.onchange=function(){try{localStorage.setItem('pas-upd',m[0])}catch(e){}};l.append(r,' ',el('b',null,m[1]),el('span','margin-left:8px;opacity:.75',m[2]));host.append(l)});
-var row=el('div','margin-top:8px;display:flex;gap:8px;flex-wrap:wrap');var b=el('button',null,'지금 확인');b.type='button';b.id='setCheck';b.className='sm pri';row.append(b);
-var out=el('div','margin-top:8px');out.id='setUpdOut';
-var old=el('details','margin-top:8px');old.id='setOld';old.append(el('summary','cursor:pointer','옛 버전으로 돌아가기'));
-var steps=el('ol','margin:6px 0 6px 18px;padding:0');['PAS 화면을 모두 닫습니다. 검은 창도 저절로 꺼집니다.','05_프로그램 제작(GUI_EXE) 폴더의 _Old 안에서 돌아갈 버전의 파일을 복사합니다.','05 폴더에 붙여 넣고, 지금의 PAS_포트폴리오.exe 는 다른 이름으로 바꾼 뒤 붙여 넣은 파일의 이름을 PAS_포트폴리오.exe 로 바꿉니다.','다시 켜고, 이 설정에서 업데이트를 「끄기」로 둡니다. 새 버전 알림에서 「저장하고 새 버전으로」를 누르면 다시 새 버전이 됩니다.'].forEach(function(t){steps.append(el('li',null,t))});
-var list=el('div','opacity:.8');old.append(steps,el('div',null,'돌아가기 전에 지금 작업을 저장해 두세요. 새 버전에서 더한 것은 옛 버전에서 안 보일 수 있습니다.'),list);
-host.append(row,out,old);
+function c(t,k,x){var e=el(t,null,x);if(k)e.className=k;return e}
+function bt(id,x,k){var b=c('button','sm'+(k||''),x);b.type='button';if(id)b.id=id;return b}
+function row(n,line,under){var r=c('div','sr'),v=c('div','ct'),l=c('div','line');l.append.apply(l,line);v.append(l);(under||[]).forEach(function(u){v.append(u)});r.append(c('div','nm',n),v);host.append(r)}
+if(!live)host.append(c('p','off','새 버전을 확인하고 바꾸는 일은 PAS 프로그램으로 열었을 때 할 수 있습니다.'));
+var ver=c('span'),h=document.querySelector('header.top .ver');ver.id='setVer';ver.textContent=h?h.textContent.trim():'';
+var news=bt('','바뀐 내용 보기');news.setAttribute('data-set','news');row('지금 버전',[ver,news]);
+var tl=c('label','tgl'),t=el('input'),ts=c('span');t.type='checkbox';t.id='setAutoUpd';t.setAttribute('role','switch');t.setAttribute('aria-label','자동 업데이트');t.checked=window.__pasUpdMode()!='off';t.disabled=!live;
+function word(){ts.textContent=t.checked?'켜짐':'꺼짐'}word();
+t.onchange=function(){try{localStorage.setItem('pas-upd',t.checked?'auto':'off')}catch(e){}word()};
+tl.append(t,ts);row('자동 업데이트',[tl],[c('p','nt','켜 두면 새 버전이 들어왔을 때 알립니다. 알림을 누르면 저장한 뒤 새 버전으로 바꿉니다. 묻지 않고 바꾸지는 않습니다.')]);
+var out=c('span',null,live?'아직 확인하지 않았습니다':'');out.id='setUpdOut';out.setAttribute('role','status');var go=c('span'),bad=c('p','er'),b=bt('setCheck','지금 확인');bad.setAttribute('role','alert');bad.hidden=true;b.disabled=!live;row('새 버전',[out,go,b],[bad]);
+var old=c('details');old.id='setOld';old.append(c('summary',null,'돌아가는 차례 보기'));
+var ol=el('ol');['지금 작업을 저장하고 PAS 화면을 모두 닫습니다. 검은 창도 저절로 꺼집니다.','05_프로그램 제작(GUI_EXE) 폴더의 _Old 안에서 돌아갈 버전의 파일을 복사합니다.','05 폴더에 붙여 넣고, 지금의 PAS_포트폴리오.exe 는 다른 이름으로 바꾼 뒤 붙여 넣은 파일의 이름을 PAS_포트폴리오.exe 로 바꿉니다.','다시 켜고, 여기서 「자동 업데이트」를 끕니다. 새 버전 알림에서 「저장하고 새 버전으로」를 누르면 다시 새 버전이 됩니다.'].forEach(function(x){ol.append(c('li',null,x))});
+old.append(ol,c('p','nt','새 버전에서 더한 것은 옛 버전에서 안 보일 수 있습니다.'));
+var list=c('span',null,live?'옛 버전을 살펴보는 중입니다':'프로그램 폴더의 _Old 에 모아 둡니다');row('옛 버전',[list],[old]);
+if(!live)return;
 function ask(){return fetch('/api/update',{headers:{'x-pas-token':window.__pasToken||''},cache:'no-store'}).then(function(r){if(!r.ok)throw r.status;return r.json()})}
-function show(j,say){list.textContent=j.old.length?'_Old 에 있는 파일: '+j.old.join(', '):'_Old 에 모아 둔 옛 버전이 아직 없습니다.';
-if(!say)return;out.textContent='';if(!j.found){out.textContent='지금 버전 '+j.ver+'. _Update 폴더에 새 버전이 없습니다.';return}
-out.append(el('div',null,'새 버전이 있습니다: '+j.found+' (지금 '+j.ver+')'));if(window.__pasUpdGo){var g=el('button',null,'저장하고 새 버전으로');g.type='button';g.className='sm pri';g.onclick=function(){g.disabled=true;window.__pasUpdGo()};out.append(g)}}
-b.onclick=function(){out.textContent='확인하는 중…';ask().then(function(j){show(j,true)}).catch(function(){out.textContent='확인하지 못했습니다. 검은 창이 켜져 있는지 보세요.'})};
-if(check)b.onclick();else ask().then(function(j){show(j,false)}).catch(function(){})};
+function show(j,say){ver.textContent=j.ver;list.textContent=j.old.length?j.old.join(', '):'모아 둔 옛 버전이 아직 없습니다';
+if(!say)return;go.textContent='';if(!j.found){out.textContent='최신 버전입니다. 오늘 '+now().slice(0,5)+'에 확인했습니다';return}
+out.textContent='새 버전 '+j.found+'이(가) 있습니다';if(window.__pasUpdGo){var g=bt('setUpdGo','저장하고 새 버전으로',' pri');g.onclick=function(){g.disabled=true;window.__pasUpdGo()};go.append(g)}}
+b.onclick=function(){b.disabled=true;bad.hidden=true;go.textContent='';out.textContent='확인하는 중입니다';ask().then(function(j){show(j,true)}).catch(function(){out.textContent='';bad.hidden=false;bad.textContent='확인하지 못했습니다. 검은 창이 켜져 있는지 봐 주세요.'}).then(function(){b.disabled=false})};
+if(check)b.onclick();else ask().then(function(j){show(j,false)}).catch(function(){list.textContent='옛 버전을 살펴보지 못했습니다'})};
 })();

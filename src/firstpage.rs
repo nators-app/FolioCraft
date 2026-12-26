@@ -1,26 +1,23 @@
-//! 문서가 하나도 없는 폴더에서 켰을 때의 첫 화면: 「새 문서 만들기」 · 「문서 열기」 둘뿐.
+//! 문서가 하나도 없는 폴더에서 켰을 때의 첫 화면. 시작 화면과 새 문서 창은 편집 화면과 같은 것을 씀 (sian/src/start.js · start.css).
 //! 누르기 전에는 폴더에 아무것도 만들지 않음. 값(글자 크기 등)은 HTML 들여오기의 기본값과 같음.
 use crate::{fsname, inst};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::Path;
 
-/// 빈 문서 한 장 (A3 가로)
-fn blank(now: &str) -> Value {
-    let roles: Vec<Value> = [("title", "대제목", 25.0, true), ("meta", "프로젝트명 · 섹션 경로", 8.5, false), ("sub", "소제목", 12.5, true), ("body", "본문 · 도면 글", 9.6, false), ("cap", "캡션 · 표 · 숫자", 8.2, false), ("num", "쪽번호", 9.0, true)]
-        .iter().map(|r| json!({"id": r.0, "name": r.1, "o": r.2, "p": r.2, "b": r.3})).collect();
-    json!({"PAS문서": 1, "판번호": 1, "만든때": now, "고친때": now, "통합정보": {}, "그림": {}, "기록": [], "배치표": {
-        "버전": "새 문서", "설명": "", "글자위계": roles, "단계규칙": {"단계": []},
-        "판": {"w": 420, "h": 297, "ml": 20, "mr": 20, "mt": 45, "mb": 19, "gut": 4, "rgut": 4, "hdrTop": 13, "footY": 286.6, "cols": 12, "rows": 24, "머리높이": 26, "머리간격": 6},
-        "프로젝트": {"C": {"연번": "", "이름": "", "짧은이름": "", "연도": "", "역할": "", "선정이유": "", "색": "#1B272B"}},
-        "쪽": [{"구역": "C", "묶음": "공통", "이름": "첫 페이지", "블록": []}],
-        "묶음": [{"이름": "공통", "종류": "공통", "쪽": 1}]
-    }})
-}
-/// 새 문서를 폴더에 → 파일 이름
-pub fn make(exp: &Path) -> Result<String, String> {
+use pas_core::doc::{blank_with, new_name};
+
+/// 새 문서를 폴더에 → 파일 이름. spec = 새 문서 창에서 정한 값 (없으면 A3 한 페이지)
+pub fn make(exp: &Path, spec: &Value) -> Result<String, String> {
     let now = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-    let p = fsname::write_new(exp, &format!("새 문서_{}", now), &pas_core::docname::EXT[1..], blank(&now).to_string().as_bytes()).map_err(|e| fsname::why(&e, exp))?;
+    let d = blank_with(&now, spec)?;
+    let p = fsname::write_new(exp, &format!("{}_{}", clean(&new_name(spec)), now), &pas_core::docname::EXT[1..], d.to_string().as_bytes()).map_err(|e| fsname::why(&e, exp))?;
     Ok(name(&p))
+}
+/// 파일 이름에 쓸 수 없는 글자를 바꿈
+fn clean(s: &str) -> String {
+    let s: String = s.chars().map(|c| if c.is_control() || r#":*?"<>|/\"#.contains(c) { '_' } else { c }).take(100).collect();
+    let s = s.trim().trim_start_matches('.').trim_end_matches(['.', ' ']);
+    if s.is_empty() { "문서".into() } else { s.replace(".판", "_판") }
 }
 fn name(p: &Path) -> String { p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default() }
 /// 화면에서 고른 문서의 내용을 폴더로 가져옴 → (파일 이름, 알릴 것). 있던 파일은 덮지 않음
@@ -41,16 +38,19 @@ pub fn bring(exp: &Path, given: &str, body: &[u8]) -> Result<(String, Vec<String
 }
 
 /// 화면 (머리의 표는 web::inject 가 읽어 보안 머리를 붙임)
-pub fn html() -> String { include_str!("firstpage.html").replace("__NONCE__", &crate::web::token()) }
+pub fn html() -> String { include_str!("firstpage.html").replace("__NONCE__", &crate::web::token()).replace("/*CSS*/", include_str!("../sian/src/start.css")).replace("/*START*/", include_str!("../sian/src/start.js")).replace("\"SIZES\"", &pas_core::paper::starts().to_string()) }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pas_core::doc::blank;
     #[test]
     fn new_and_brought_docs_are_found_next_time_and_never_overwrite() {
         let d = std::env::temp_dir().join(format!("pas_ft_{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
-        let (a, b) = (make(&d).unwrap(), make(&d).unwrap());
+        let (a, b) = (make(&d, &Value::Null).unwrap(), make(&d, &Value::Null).unwrap());
         assert_ne!(a, b);
+        let n = make(&d, &serde_json::json!({"이름": "../가:나.판3", "쪽수": 2})).unwrap(); assert!(n.starts_with("_가_나_판3_") && d.join(&n).is_file(), "{}", n); std::fs::remove_file(d.join(n)).unwrap();
+        assert!(make(&d, &serde_json::json!({"쪽수": 0})).is_err());
         let t = blank("x").to_string();
         let (c, _) = bring(&d, r"..\..\내 것.json", t.as_bytes()).unwrap();
         assert_eq!(c, "내 것.folc");

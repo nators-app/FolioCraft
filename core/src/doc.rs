@@ -81,6 +81,39 @@ pub enum Source { Pas, Save, Plan }
 #[derive(Clone, Debug)]
 pub struct PasDoc { pub v: Value }
 
+/// 빈 문서 한 장 (A3 가로)
+pub fn blank(now: &str) -> Value { blank_with(now, &Value::Null).unwrap_or_default() }
+/// 새 문서 이름으로 쓸 글 (빈 글이면 「새 문서」)
+pub fn new_name(spec: &Value) -> String {
+    let s: String = sv(&spec["이름"]).chars().filter(|c| !c.is_control()).take(60).collect();
+    if s.trim().is_empty() { "새 문서".into() } else { s.trim().into() }
+}
+/// 새 문서 창에서 정한 대로 빈 문서를. spec = {이름, 쪽수, w, h, hdrTop, mb, ml, mr, gut, rgut} (빠진 것은 A3 기본값). 편집용지 설정과 같은 값에 담김
+pub fn blank_with(now: &str, spec: &Value) -> Result<Value, String> {
+    let roles: Vec<Value> = [("title", "대제목", 25.0, true), ("meta", "프로젝트명 · 섹션 경로", 8.5, false), ("sub", "소제목", 12.5, true), ("body", "본문 · 도면 글", 9.6, false), ("cap", "캡션 · 표 · 숫자", 8.2, false), ("num", "쪽번호", 9.0, true)]
+        .iter().map(|r| json!({"id": r.0, "name": r.1, "o": r.2, "p": r.2, "b": r.3})).collect();
+    let mut p = json!({"w": 420, "h": 297, "ml": 20, "mr": 20, "mt": 45, "mb": 19, "gut": 4, "rgut": 4, "hdrTop": 13, "footY": 286.6, "cols": 12, "rows": 24, "머리높이": 26, "머리간격": 6});
+    let given: Vec<(&str, f64)> = ["w", "h"].into_iter().chain(crate::paper::EDGES).filter_map(|k| spec[k].as_f64().map(|x| (k, x))).collect();
+    if !given.is_empty() {
+        let r2 = |x: f64| (x * 100.0).round() / 100.0;
+        let was = p.clone();
+        for (k, x) in given { if !(0.0..=2000.0).contains(&x) { return Err("크기와 여백은 0~2000mm 사이로 적어 주세요".into()); } p[k] = json!(r2(x)); }
+        // 머리 높이는 작은 용지에서만 줄임 (글자 크기는 그대로라 커질 까닭이 없음)
+        let (from, to) = ((fv(&was["w"]), fv(&was["h"])), (fv(&p["w"]), fv(&p["h"])));
+        if to.0 * to.1 < from.0 * from.1 { p["머리높이"] = json!(crate::paper::scaled(26.0, from, to).max(14.0)); p["머리간격"] = json!(crate::paper::scaled(6.0, from, to).max(2.0)); }
+        p["mt"] = json!(r2(fv(&p["hdrTop"]) + fv(&p["머리높이"]) + fv(&p["머리간격"])));
+        p["footY"] = json!(r2(to.1 - fv(&p["mb"]) * 10.4 / 19.0));
+        crate::paper::check(&p)?;
+    }
+    let n = match &spec["쪽수"] { Value::Null => 1, v => v.as_u64().filter(|n| (1..=300).contains(n)).ok_or("페이지 수는 1~300 사이로 적어 주세요")? };
+    let pages: Vec<Value> = (0..n).map(|i| json!({"구역": "C", "묶음": "공통", "이름": if i == 0 { "첫 페이지" } else { "새 페이지" }, "블록": []})).collect();
+    Ok(json!({"PAS문서": 1, "판번호": 1, "만든때": now, "고친때": now, "통합정보": {}, "그림": {}, "기록": [], "배치표": {
+        "버전": new_name(spec), "설명": "", "글자위계": roles, "단계규칙": {"단계": []}, "판": p,
+        "프로젝트": {"C": {"연번": "", "이름": "", "짧은이름": "", "연도": "", "역할": "", "선정이유": "", "색": "#1B272B"}},
+        "쪽": pages,
+        "묶음": [{"이름": "공통", "종류": "공통", "쪽": n}]
+    }}))
+}
 /// 읽은 결과 — 저장 파일 안에 담겨 온 추가 그림(상대 경로 「추가그림/…」, data URL)도 함께
 pub struct Loaded { pub doc: PasDoc, pub source: Source, pub images: Vec<(String, String)> }
 
@@ -529,6 +562,13 @@ pub fn added_image_paths(plan: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn new_doc_follows_the_window() {
+        let d = blank_with("t", &json!({"이름": " 가\n나 ", "쪽수": 5, "w": 210, "h": 297, "ml": 15})).unwrap();
+        assert_eq!((d["배치표"]["버전"].as_str(), d["배치표"]["쪽"].as_array().unwrap().len(), d["배치표"]["묶음"][0]["쪽"].as_u64(), fv(&d["배치표"]["판"]["ml"])), (Some("가나"), 5, Some(5), 15.0));
+        assert_eq!(blank("t")["배치표"]["판"]["footY"], 286.6);
+        for bad in [json!({"쪽수": 0}), json!({"쪽수": 301}), json!({"쪽수": "3"}), json!({"w": 10}), json!({"w": 1e9}), json!({"ml": 300, "mr": 200}), json!({"w": -5})] { assert!(blank_with("t", &bad).is_err(), "{}", bad); }
+    }
     /// v2.6.7: 화면이 저장한 문서(배치표 = 굳힌 것, 바탕 = {지문}) 를 다시 굳혀도 새 칸이 두 번 생기지 않음
     #[test]
     fn screen_saved_doc_not_baked_twice() {

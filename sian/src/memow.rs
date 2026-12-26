@@ -1,5 +1,5 @@
 //! v2.6.28 기억 창 — 프로젝트별 작가 결정 · 도장 답 · 사실 값과 출처를 보고 고치고 지움
-//! AI가 남기자고 한 것은 「기억하기」를 눌러야 기억이 됨. 파일: 문서 폴더 「기억\」
+//! AI가 남기자고 한 것은 「기억하기」를 눌러야 기억이 됨. 파일: 문서 폴더 「기억\」, 「공통」은 내 문서\Nators-app\FolioCraft\Cartea\ (모든 문서에 두루 씀)
 use super::*;
 use pas_core::memo::KINDS;
 
@@ -24,6 +24,7 @@ fn dlg() -> Option<Element> {
                 "delete" => ui::confirm("기억 지우기", "이 기억을 파일에서 지웁니다. 되돌릴 수 없습니다.", "지우기", true, move || send(json!({"op": "delete", "id": id}), "지웠습니다", false)),
                 "accept" => send(json!({"op": "accept", "id": id}), "기억했습니다", false),
                 "reject" => send(json!({"op": "reject", "id": id}), "버렸습니다", false),
+                "store" => { hide(); setwin::open("save"); }
                 "stamp" => {
                     let i: usize = id.parse().unwrap_or(usize::MAX);
                     let Some(s) = DATA.with(|d| d.borrow()["stamps"].get(i).cloned()) else { return };
@@ -69,7 +70,7 @@ fn send(body: Value, done: &'static str, form: bool) {
     });
 }
 pub fn open() {
-    if !pg::server() { toast("기억은 PAS 프로그램으로 켰을 때 쓸 수 있습니다"); return; }
+    if !pg::server() && !memweb::on() { toast("기억은 PAS 프로그램으로 켰을 때 쓸 수 있습니다"); return; }
     let Some(d) = dlg() else { return };
     let kinds: String = KINDS.iter().map(|k| format!("<option>{}</option>", k)).collect();
     let mut ids: Vec<String> = info::set_now()["프로젝트정보"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
@@ -93,7 +94,7 @@ pub fn open() {
 fn card(x: &Value, buttons: &str) -> String {
     let src = sv(&x["source"]);
     format!(r#"<div class="dmr mei"><div><b>{}</b> <span class="chip">{}</span> <span class="chip">{}</span></div><div class="met">{}</div><div class="mut">{}{}{}</div><div class="brow">{}</div></div>"#,
-        esc(&sv(&x["title"])), esc(&sv(&x["kind"])), esc(&dmapw::project_name(&sv(&x["project"]))), esc(&sv(&x["text"])),
+        esc(&sv(&x["title"])), esc(&sv(&x["kind"])), esc(&{ let p = dmapw::project_name(&sv(&x["project"])); if x["far"] == true { format!("{} (모든 문서)", p) } else { p } }), esc(&sv(&x["text"])),
         if src.is_empty() { if x["kind"] == "사실" { "출처 없음 — 확인이 필요한 기억 · ".to_string() } else { String::new() } } else { format!("출처: {} · ", esc(&src)) }, esc(&sv(&x["when"])),
         { let w = sv(&x["who"]); if w.is_empty() { String::new() } else { format!(" · {}", esc(&w)) } }, buttons)
 }
@@ -113,6 +114,6 @@ fn draw() {
     let list: String = items.iter().filter(|x| mine(x)).map(|x| { let id = sv(&x["id"]); card(x, &(btn("edit", &id, "고치기") + &btn("delete", &id, "지우기"))) }).collect();
     let st: String = stamps.iter().enumerate().filter(|(_, x)| mine(x)).map(|(i, x)| format!(r#"<div class="dmr"><b>{}페이지 {}</b> <span>{}</span><div class="met">AI 답: {}</div><div class="brow">{}</div></div>"#,
         x["page"], esc(&sv(&x["tag"])), esc(&sv(&x["memo"])), esc(&sv(&x["answer"])), btn("stamp", &i.to_string(), "기억하기"))).collect();
-    put("#meBody", &format!(r#"<div class="chips">{}</div><div class="sk">기억 {}건</div><div class="dml">{}</div><details><summary>지난 도장의 답 <small>{}건</small></summary><div class="dml">{}</div></details><p class="mut">파일: {}</p>"#,
-        chips, items.iter().filter(|x| mine(x)).count(), if list.is_empty() { r#"<p class="mut">아직 없습니다. 위 「새 기억」에 내용만 적고 저장하면 됩니다.<br>예) 작가 결정: 표지는 흰 바탕으로 통일<br>예) 사실: 연면적은 준공도서 값을 씀 (출처: 준공도서 3페이지)<br>AI가 도장에 단 답은 아래 「지난 도장의 답」에 저절로 모입니다. 「기억하기」를 눌러야 기억이 됩니다.</p>"#.to_string() } else { list }, stamps.iter().filter(|x| mine(x)).count(), st, esc(&sv(&m["folder"]))));
+    put("#meBody", &(format!(r#"<div class="chips">{}</div><div class="sk">기억 {}건</div><div class="dml">{}</div><details><summary>지난 도장의 답 <small>{}건</small></summary><div class="dml">{}</div></details><p class="mut">파일: {}</p>"#,
+        chips, items.iter().filter(|x| mine(x)).count(), if list.is_empty() { r#"<p class="mut">아직 없습니다. 위 「새 기억」에 내용만 적고 저장하면 됩니다.<br>예) 작가 결정: 표지는 흰 바탕으로 통일<br>예) 사실: 연면적은 준공도서 값을 씀 (출처: 준공도서 3페이지)<br>AI가 도장에 단 답은 아래 「지난 도장의 답」에 저절로 모입니다. 「기억하기」를 눌러야 기억이 됩니다.</p>"#.to_string() } else { list }, stamps.iter().filter(|x| mine(x)).count(), st, { let f = esc(&sv(&m["folder"])); match m["far"].as_str() { Some(a) => format!("{}<br>새로 적는 「공통」은 모든 문서가 함께 봅니다: {}", f, esc(a)), None => f } }) + &if memweb::on() { format!(r#"<div class="brow">{}</div>"#, btn("store", "", "저장 자리 바꾸기")) } else { String::new() }));
 }

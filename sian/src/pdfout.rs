@@ -5,7 +5,7 @@ use super::*;
 use std::cell::Cell;
 
 /// 용도: (이름, 그림 dpi, JPG 품질) — dpi 0 = 원본 그대로
-const USES: [(&str, f64, f64); 3] = [("인쇄용 · 그림 원본", 0.0, 0.0), ("제출용 · 그림 200dpi", 200.0, 0.85), ("메일용 · 그림 150dpi", 150.0, 0.75)];
+pub(crate) const USES: [(&str, f64, f64); 3] = [("인쇄용 · 그림 원본", 0.0, 0.0), ("제출용 · 그림 200dpi", 200.0, 0.85), ("메일용 · 그림 150dpi", 150.0, 0.75)];
 /// 본체가 파일로 만드는 형식 — v2.6.26 파워포인트 · 인디자인 · SVG는 글자 · 도형 · 표가 고칠 수 있게 나감 (고른 값, 알림에 쓰는 이름)
 const KINDS: [(&str, &str); 4] = [("글자", "PDF"), ("pptx", "파워포인트"), ("idml", "인디자인"), ("svg", "SVG")];
 pub fn kind_of(v: &str) -> Option<&'static str> { KINDS.iter().find(|k| k.0 == v).map(|k| k.1) }
@@ -15,7 +15,7 @@ thread_local! { static ON: Cell<bool> = Cell::new(false); }
 
 /// 문서 이름 (꼬리 시각 · 확장자 없이) — PDF 제목 · 파일 이름
 pub fn doc_title() -> String {
-    let saved = q("#docNm").and_then(|e| e.text_content()).and_then(|t| t.split_once("문서 ").map(|x| x.1.rsplit_once(" (").map(|y| y.0).unwrap_or(x.1).to_string())).filter(|t| !t.trim().is_empty());
+    let saved = q("#docNm").and_then(|e| e.text_content()).and_then(|t| t.split_once("문서 ").map(|x| x.1.rsplit_once(" (").map(|y| y.0).unwrap_or(x.1).to_string())).filter(|t| !t.trim().is_empty() && !t.starts_with("자동 저장")); // 자동 저장을 연 것이면 원래 문서 이름으로
     let n = saved.or_else(|| with(|a| a.plan_name.clone())).unwrap_or_default();
     let n = save::doc_name(n.rsplit(['/', '\\']).next().unwrap_or(&n));
     n[..n.rfind('_').unwrap_or(n.len())].to_string()
@@ -57,6 +57,18 @@ fn bar(text: &str, btns: &[(&str, &str)]) {
 pub fn quiet() { if !ON.with(|o| o.get()) && q("#pdfBar.on").is_some() { bar("", &[]); } }
 thread_local! { static LAST: RefCell<String> = RefCell::new("all".into()); }
 
+/// 알림 막대를 거둠
+pub(crate) fn hush() { bar("", &[]); }
+/// 「패키지 만들기」가 부름: 전체 페이지를 PDF로 만들고 본체의 답을 돌려줌 (끝 알림 막대는 띄우지 않음)
+pub(crate) async fn whole(sheets: Vec<Element>) -> Result<Value, JsValue> {
+    if ON.with(|o| o.get()) { return Err(format!("{} 파일을 만드는 중입니다", nm()).into()); }
+    NAME.with(|n| n.set("PDF"));
+    ON.with(|o| o.set(true));
+    let r = make(sheets, USES[0]).await;
+    ON.with(|o| o.set(false));
+    bar("", &[]);
+    r
+}
 thread_local! { static PAPER: Cell<bool> = const { Cell::new(false) }; }
 /// 단추: 범위(쪽 · 묶음 · 탭 · 전체)를 글자가 살아 있는 PDF로. paper = 만든 PDF를 바로 열어 종이로 인쇄하게
 pub fn go(scope: &str, use_no: usize, kind: &'static str, paper: bool) {
@@ -116,7 +128,7 @@ async fn make(sheets: Vec<Element>, u: (&str, f64, f64)) -> Result<Value, JsValu
     let small = u.1 > 0.0;
     if small { cls(&body, "xp", true); }
     let marks = with(|a| pdfx::plan(a, &sheets)).unwrap_or_default(); // v2.6.27 책갈피 · 링크
-    let r = pages(&sheets, w, u, &parts, &marks).await;
+    let r = pages(&sheets, w, u, &parts, &marks, None).await;
     if small { cls(&body, "xp", false); }
     r?;
     parts.push(&TAIL.into());
@@ -131,7 +143,7 @@ fn attrs(e: &Element, skip: &[&str]) -> String {
     let l = e.get_attribute_names();
     l.iter().filter_map(|n| n.as_string()).filter(|n| !skip.contains(&n.as_str()) && !n.starts_with("on")).filter_map(|n| e.get_attribute(&n).map(|v| format!(r#" {}="{}""#, n, esc(&v)))).collect()
 }
-fn head(name: &str, w: f64, h: f64) -> String {
+pub(crate) fn head(name: &str, w: f64, h: f64) -> String {
     let mut s = String::from("<!DOCTYPE html><html");
     if let Some(r) = doc().document_element() { s += &attrs(&r, &["class", "style"]); }
     s += &format!(r#"><head><meta charset="utf-8"><title>{}</title>"#, esc(name));
@@ -152,7 +164,7 @@ pub(crate) fn bare(clone: &Element) {
     for c in ["sel", "msel", "cur", "hsel", "psel", "over"] { cls(clone, c, false); for x in qa_in(clone, &format!(".{}", c)) { cls(&x, c, false); } }
     let _ = he(clone).style().remove_property("--z");
 }
-async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array, marks: &pdfx::Marks) -> Result<(), JsValue> {
+pub(crate) async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array, marks: &pdfx::Marks, tidy: Option<&dyn Fn(&Element, &Element)>) -> Result<(), JsValue> {
     let n = sheets.len();
     let mut seen: HashMap<String, String> = HashMap::new(); // 같은 그림은 한 번만 읽음
     for (i, sh) in sheets.iter().enumerate() {
@@ -187,6 +199,7 @@ async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array,
         }
         bare(&clone);
         pdfx::dress(&clone, data(sh, "p").parse().unwrap_or(usize::MAX), marks);
+        if let Some(f) = tidy { f(sh, &clone); } // HTML로 내보내기: 검수 · 편집 흔적을 더 걷어냄
         let wrap = sh.closest(".pwrap").ok().flatten();
         parts.push(&format!("<div{}>{}</div>\n", wrap.map(|w| attrs(&w, &["style"])).unwrap_or_default(), clone.outer_html()).into());
     }

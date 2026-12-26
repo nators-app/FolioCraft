@@ -1,9 +1,12 @@
 //! 보내기. 갈 수 있는 곳은 제공자 층이 정한 주소뿐이고, 다른 곳으로 넘기기(redirect)는 따라가지 않음 (열쇠가 딴 데로 가지 않게).
 use crate::types::Fail;
+use std::future::Future;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::pin::{pin, Pin};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Default)]
@@ -20,6 +23,28 @@ pub struct Resp { pub status: u16, pub retry_after: Option<u64>, /** 200이 아�
 pub trait Net: Send + Sync {
     /// 200이면 조각마다 on 을 부름. 조각이 이만큼(idle) 안 오면 끊긴 것으로 봄
     fn post(&self, base: &str, path: &str, headers: &[(&'static str, String)], body: &[u8], idle: Duration, cancel: &Cancel, on: &mut dyn FnMut(&[u8])) -> Result<Resp, Fail>;
+}
+pub type Fut<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+/// 부르는 고리(call · agent)가 쓰는 길. 설치판은 Net 을 그대로 감싼 Wait, 웹은 브라우저의 fetch (webai)
+pub trait Wire {
+    #[allow(clippy::too_many_arguments)]
+    fn post<'a>(&'a self, base: &'a str, path: &'a str, headers: &'a [(&'static str, String)], body: &'a [u8], idle: Duration, cancel: &'a Cancel, on: &'a mut dyn FnMut(&[u8])) -> Fut<'a, Result<Resp, Fail>>;
+    /// 기다리기 (멈춤을 누르면 바로 false)
+    fn sleep<'a>(&'a self, ms: u64, cancel: &'a Cancel) -> Fut<'a, bool>;
+    /// 0..n 가운데 하나 (다시 해 보는 때를 흩음)
+    fn jitter(&self, n: u64) -> u64;
+}
+/// 끝날 때까지 막고 기다리는 길 (설치판)
+pub struct Wait<'n>(pub &'n dyn Net);
+impl Wire for Wait<'_> {
+    fn post<'a>(&'a self, base: &'a str, path: &'a str, headers: &'a [(&'static str, String)], body: &'a [u8], idle: Duration, cancel: &'a Cancel, on: &'a mut dyn FnMut(&[u8])) -> Fut<'a, Result<Resp, Fail>> { Box::pin(async move { self.0.post(base, path, headers, body, idle, cancel, on) }) }
+    fn sleep<'a>(&'a self, ms: u64, cancel: &'a Cancel) -> Fut<'a, bool> { Box::pin(async move { cancel.sleep(ms) }) }
+    fn jitter(&self, n: u64) -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as u64 % n.max(1)).unwrap_or(0) }
+}
+/// Wait 위에서 도는 일은 멈춰 기다리는 데가 없어 한 번에 끝남
+pub fn now<T>(f: impl Future<Output = T>) -> T {
+    let mut f = pin!(f);
+    loop { if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) { return v; } std::thread::yield_now(); }
 }
 const ERR_MAX: usize = 64 * 1024;
 fn net(e: impl ToString) -> Fail { Fail::Net(e.to_string()) }

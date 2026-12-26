@@ -17,7 +17,9 @@ pub struct Failed { pub why: Fail, pub lost: Usage }
 pub struct Client<'a> { pub kind: Kind, pub base: String, pub net: &'a dyn Net, pub key: Option<&'a Secret>, pub tries: Tries }
 impl Client<'_> {
     /// again(지금까지 잃은 양) = 다시 해 봐도 되는가 — 상한을 다시 셈하는 자리
-    pub fn call(&self, r: &Req, cancel: &Cancel, again: &mut dyn FnMut(&Usage) -> bool, ev: &mut dyn FnMut(Ev)) -> Result<Done, Failed> {
+    pub fn call(&self, r: &Req, cancel: &Cancel, again: &mut dyn FnMut(&Usage) -> bool, ev: &mut dyn FnMut(Ev)) -> Result<Done, Failed> { now(self.call_on(&Wait(self.net), r, cancel, again, ev)) }
+    /// 웹과 설치판이 함께 쓰는 몸통 (net 대신 w 로 보냄)
+    pub async fn call_on(&self, w: &dyn Wire, r: &Req, cancel: &Cancel, again: &mut dyn FnMut(&Usage) -> bool, ev: &mut dyn FnMut(Ev)) -> Result<Done, Failed> {
         let mut lost = Usage::default();
         if self.kind.needs_key() && self.key.is_none() { return Err(Failed { why: Fail::Key, lost }); }
         let body = self.kind.body(r).to_string().into_bytes();
@@ -27,7 +29,7 @@ impl Client<'_> {
             if cancel.on() { return Err(Failed { why: Fail::Stopped, lost }); }
             let mut rd = self.kind.reader(&r.model);
             let (mut seen, mut any) = (0u64, false);
-            let res = self.net.post(&self.base, &self.kind.path(&r.model), &hs, &body, self.tries.idle, cancel, &mut |b| { any = true; rd.push(b, &mut |e| { if let Ev::Text(t) = &e { seen += crate::price::est_text(t); } ev(e) }) });
+            let res = w.post(&self.base, &self.kind.path(&r.model), &hs, &body, self.tries.idle, cancel, &mut |b| { any = true; rd.push(b, &mut |e| { if let Ev::Text(t) = &e { seen += crate::price::est_text(t); } ev(e) }) }).await;
             // 끊긴 답도 돈은 나감. 제공자가 양을 알려 주기 전에 끊겼으면 보낸 것과 받은 글로 어림
             let mut u = rd.usage();
             if any { if u.all_in() == 0 { u.input = crate::price::est_req(r); } u.output = u.output.max(seen); }
@@ -44,10 +46,10 @@ impl Client<'_> {
             if !f.retry() || n > self.tries.max || !again(&lost) { return Err(Failed { why: f, lost }); }
             // 두 배씩 + 시각으로 흩기. 제공자가 기다릴 초를 알려 주면 그만큼 (1분 넘게 기다리라면 그만두고 알림)
             let back = (self.tries.first_ms << (n - 1)).min(self.tries.cap_ms);
-            let jit = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as u64 % (back / 4 + 1)).unwrap_or(0);
+            let jit = w.jitter(back / 4 + 1);
             let wait = match f { Fail::Busy { wait_s: Some(s) } => { if s * 1000 > self.tries.cap_ms { return Err(Failed { why: f, lost }); } s * 1000 + jit } _ => back + jit };
             ev(Ev::Retry { n, wait_ms: wait, why: f.say() });
-            if !cancel.sleep(wait) { return Err(Failed { why: Fail::Stopped, lost }); }
+            if !w.sleep(wait, cancel).await { return Err(Failed { why: Fail::Stopped, lost }); }
         }
     }
     fn clean(&self, f: Fail) -> Fail {

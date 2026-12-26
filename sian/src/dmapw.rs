@@ -6,6 +6,7 @@ thread_local! { static MAP: RefCell<Value> = const { RefCell::new(Value::Null) }
 
 /// 지금 화면의 문서를 실어 본체에 물음 (`what` = map | mem)
 pub async fn ask(what: &str, mut body: Value) -> Result<Value, String> {
+    if what == "mem" && !pg::server() { return memweb::run(body).await; }
     body["doc"] = with(|a| save::pack_doc(a, false).0).ok_or("문서를 읽지 못했습니다")?;
     let e = |x: JsValue| Reflect::get(&x, &"message".into()).ok().and_then(|m| m.as_string()).unwrap_or_else(|| "본체에 묻지 못했습니다 — PAS를 다시 켜 주세요".into());
     let t = call("dmap", &[what.into(), body.to_string().into()]).await.map_err(e)?.as_string().ok_or("답이 비어 있습니다")?;

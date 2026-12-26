@@ -9,15 +9,14 @@ const COMMON: [&str; 34] = ["Pretendard", "Noto Sans KR", "Noto Serif KR", "맑�
     "Arial", "Helvetica", "Segoe UI", "Calibri", "Cambria", "Times New Roman", "Georgia", "Verdana", "Tahoma", "Consolas", "Bahnschrift"];
 /// 칸 꾸밈 키 ↔ 스타일 항목
 pub const MAP: [(&str, &str); 6] = [("ff", "글꼴"), ("fs", "pt"), ("fw", "굵게"), ("fi", "기울임"), ("fg", "색"), ("lh", "줄간격")];
-thread_local! { static LOCAL: RefCell<Vec<String>> = RefCell::new(vec![]); static TARGET: RefCell<String> = RefCell::new(String::new()); static RANKS: RefCell<Value> = RefCell::new(Value::Null); }
+thread_local! { static LOCAL: RefCell<Vec<String>> = RefCell::new(vec![]); static TARGET: RefCell<String> = RefCell::new(String::new()); static BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; static RANKS: RefCell<Value> = RefCell::new(Value::Null); }
 /// 배치표 「글자위계」 (처음 한 번)
 pub fn init(plan: &Value) { RANKS.with(|r| *r.borrow_mut() = plan["글자위계"].clone()); }
 
-pub fn fav() -> Vec<String> {
-    let s = info::set_now();
-    let v: Vec<String> = s["글꼴"]["자주"].as_array().map(|a| a.iter().map(sv).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
-    if v.is_empty() && !s["글꼴"]["자주"].is_array() { ["Pretendard", "Noto Sans KR", "맑은 고딕", "나눔고딕", "나눔명조", "바탕"].iter().map(|s| s.to_string()).collect() } else { v }
-}
+/// 고르기에 먼저 보일 글꼴: 이 PC의 자주 쓰는 글꼴(설정 창) + 이 문서에만 적힌 것 (예전 문서는 문서마다 적었음)
+pub fn fav() -> Vec<String> { let mut v = setfont::often(); for f in doc_fav() { if !v.contains(&f) { v.push(f); } } v }
+/// 이 문서에 적힌 자주 쓰는 글꼴
+pub fn doc_fav() -> Vec<String> { info::set_now()["글꼴"]["자주"].as_array().map(|a| a.iter().map(sv).filter(|x| !x.is_empty()).collect()).unwrap_or_default() }
 fn put_fav(v: Vec<String>) { rec::log(json!({"명령": "글꼴.자주", "목록": v})); info::set_put("글꼴", json!({"자주": v})); }
 /// 글자 스타일 목록 — 없으면 배치표 「글자위계」에서 만듦
 pub fn list() -> Vec<Value> {
@@ -107,8 +106,21 @@ pub fn font_browser(target: &str) {
     let d = dlg();
     cls(&d, "on", true);
     draw_fonts();
-    // 이 PC 글꼴 (브라우저가 허락하면)
-    if LOCAL.with(|l| l.borrow().is_empty()) {
+    if LOCAL.with(|l| !l.borrow().is_empty()) || BUSY.with(|b| b.get()) { return; }
+    // 이 PC 글꼴: 본체가 있으면 본체가 글꼴 폴더를 읽음 (브라우저에 묻지 않아도 됨)
+    if pg::server() {
+        BUSY.with(|b| b.set(true)); draw_fonts();
+        spawn_local(async {
+            let r = winlink::ask("fonts", "", None).await;
+            BUSY.with(|b| b.set(false));
+            let n: Vec<String> = r.ok().and_then(|v| v.as_array().map(|a| a.iter().map(|x| sv(&x["이름"])).filter(|x| !x.is_empty()).collect())).unwrap_or_default();
+            LOCAL.with(|l| *l.borrow_mut() = n);
+            if q("#bdlg.on .fdl").is_some() { draw_fonts(); }
+        });
+        return;
+    }
+    // 브라우저가 허락하면
+    {
         if let Ok(f) = Reflect::get(&win(), &"queryLocalFonts".into()).and_then(|f| f.dyn_into::<Function>()) {
             spawn_local(async move {
                 let Ok(p) = f.call0(&win()).and_then(|p| p.dyn_into::<Promise>()) else { return };
@@ -125,7 +137,7 @@ fn draw_fonts() {
     let d = dlg();
     let fv = fav();
     let local = LOCAL.with(|l| l.borrow().clone());
-    let (names, note): (Vec<String>, &str) = if local.is_empty() { (COMMON.iter().map(|s| s.to_string()).collect(), "이 PC 글꼴 목록을 브라우저가 주지 않아 흔한 글꼴만 보입니다 — 없는 글꼴은 위 칸에 이름을 직접 쓰세요.") } else { (local, "이 PC에 깔린 글꼴입니다.") };
+    let (names, note): (Vec<String>, &str) = if local.is_empty() { (COMMON.iter().map(|s| s.to_string()).collect(), if BUSY.with(|b| b.get()) { "이 PC의 글꼴을 읽는 중입니다. 먼저 흔한 글꼴을 보입니다." } else { "이 PC 글꼴 목록을 브라우저가 주지 않아 흔한 글꼴만 보입니다 — 없는 글꼴은 위 칸에 이름을 직접 쓰세요." }) } else { (local, "이 PC에 깔린 글꼴입니다.") };
     let q0 = q("#fdQ").and_then(|e| e.dyn_into::<HtmlInputElement>().ok()).map(|i| i.value()).unwrap_or_default();
     let mut rows = String::new();
     for n in &names {
@@ -137,7 +149,7 @@ fn draw_fonts() {
     d.set_inner_html(&format!(r#"<div class="bwin fdw"><div class="bh"><b>글꼴 더 보기</b><span class="sp"></span><button class="bclose" data-x="1">닫기</button></div>
 <div class="brow"><input id="fdQ" placeholder="찾기 · 또는 글꼴 이름을 직접 쓰기" value="{}"><button class="sdbtn" id="fdUse">이 이름 쓰기</button><button class="sdbtn" id="fdFav">이 이름을 자주 쓰는 글꼴에</button></div>
 <div class="mut">{}</div>
-<div class="sk">자주 쓰는 글꼴 <small>글꼴 고르기에 이것만 보입니다</small></div><div class="chips">{}</div>
+<div class="sk">자주 쓰는 글꼴 <small>글꼴 고르기에 이것만 보입니다. 이 PC의 모든 문서에서 같습니다</small></div><div class="chips">{}</div>
 <div class="fdl">{}</div></div>"#, esc(&q0), note, if chips.is_empty() { "(없음)".into() } else { chips }, rows));
     filter_fonts();
 }
@@ -152,6 +164,8 @@ fn use_font(name: &str) {
     let name = name.trim().to_string();
     match t.as_str() {
         "rt" => rt::font_picked(&name),
+        "rep" => setfont::set_rep(&name),
+        "fav" => setfont::often_add(&name),
         "dFf" => {
             if let Some(s) = q("#dFf").and_then(|e| e.dyn_into::<web_sys::HtmlSelectElement>().ok()) {
                 let ex = qa_in(s.as_ref(), "option").iter().any(|o| o.get_attribute("value").as_deref() == Some(name.as_str()));
@@ -165,11 +179,15 @@ fn use_font(name: &str) {
     }
 }
 fn toggle_fav(name: &str) {
-    info::snap_all(); // 통합정보를 고치는 것은 모두 되돌리기 한 자리
-    let mut v = fav();
-    if let Some(i) = v.iter().position(|x| x == name) { v.remove(i); } else { v.push(name.to_string()); }
-    put_fav(v);
-    with(|a| { a.save(); kan::draw_prop(a); });
+    // 더하기는 이 PC에, 빼기는 이 PC와 문서 둘 다에서
+    if !fav().iter().any(|x| x == name) { setfont::often_add(name); return; }
+    setfont::often_drop(name);
+    let mut v = doc_fav();
+    if let Some(i) = v.iter().position(|x| x == name) {
+        info::snap_all(); // 통합정보를 고치는 것은 모두 되돌리기 한 자리
+        v.remove(i); put_fav(v);
+        with(|a| { a.save(); kan::draw_prop(a); });
+    }
 }
 fn styles_changed() { with(|a| { a.render_all(); kan::draw_prop(a); }); }
 /// 글자 스타일 관리 창

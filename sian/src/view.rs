@@ -167,20 +167,20 @@ fn rows() -> String {
         let b: String = opts.iter().map(|(v, t)| format!(r#"<button type="button" data-vset="{}:{}" aria-pressed="{}" class="{}">{}</button>"#, key, v, *v == cur, if *v == cur { "on" } else { "" }, t)).collect();
         format!(r#"<div class="vset"><span>{}</span><div class="gdsw">{}</div></div>"#, name, b)
     };
-    format!(r#"{}{}{}{}<div class="sd-note">{}</div>"#, seg(guide::NAME, guide::KEY, &guide::state(), &guide::OPTS), seg(w::UI_SIZE, UI_KEY, UI_VAL[ui_now()], &[(UI_VAL[0], w::UI_SIZES[0]), (UI_VAL[1], w::UI_SIZES[1]), (UI_VAL[2], w::UI_SIZES[2])]), seg(w::THEME, "pas-theme", &theme(), &w::THEMES) + &super::theme::row(), seg(w::WHEEL, "pas-wheel", &wheel(), &w::WHEELS), w::VIEW_NOTE)
+    format!(r#"{}{}{}{}<div class="sd-note">{}</div>"#, seg(w::THEME, "pas-theme", &theme(), &w::THEMES) + &super::theme::row(), seg(w::UI_SIZE, UI_KEY, UI_VAL[ui_now()], &[(UI_VAL[0], w::UI_SIZES[0]), (UI_VAL[1], w::UI_SIZES[1]), (UI_VAL[2], w::UI_SIZES[2])]), seg(guide::NAME, guide::KEY, &guide::state(), &guide::OPTS), seg(w::WHEEL, "pas-wheel", &wheel(), &w::WHEELS), w::VIEW_NOTE)
 }
-/// 통합정보 「화면」과 옆 패널 「판」 두 곳을 같은 값으로
-pub fn draw() { let h = rows(); for e in qa(".vsets") { e.set_inner_html(&h); } }
+/// 설정 창 「화면」과 옆 패널 「판」 두 곳을 같은 값으로. 누르던 단추의 초점은 그대로
+pub fn draw() {
+    let h = rows();
+    let at = doc().active_element().filter(|a| a.has_attribute("data-vset"));
+    for e in qa(".vsets") {
+        let v = at.as_ref().filter(|a| e.contains(Some(a))).map(|a| data(a, "vset"));
+        e.set_inner_html(&h);
+        if let Some(b) = v.and_then(|v| e.query_selector(&format!("[data-vset=\"{}\"]", v)).ok().flatten()) { let o = web_sys::FocusOptions::new(); o.set_prevent_scroll(true); he(&b).focus_with_options(&o).ok(); }
+    }
+}
 /// 옆 패널에 넣을 자리
 pub fn panel_html() -> String { format!(r#"<details class="kdat vsd" open><summary>{}</summary><div class="vsets"></div></details>"#, w::VIEW_TITLE) }
-/// 통합정보에 넣을 판
-pub fn info_nodes() -> Vec<web_sys::Node> {
-    let h = create("h2", ""); h.set_id("i-view");
-    h.set_inner_html(&format!("{} <small>{}</small>", w::VIEW_TITLE, w::VIEW_SUB));
-    let c = create("div", "card0"); c.set_inner_html(r#"<div class="vsets"></div>"#);
-    vec![h.into(), c.into()]
-}
-
 fn typing(t: &Option<web_sys::EventTarget>) -> bool { closest(t, "input, textarea, select, [contenteditable=\"true\"]").is_some() }
 pub fn size() -> (f64, f64) { let f = |v: Result<JsValue, JsValue>, d: f64| v.ok().and_then(|v| v.as_f64()).unwrap_or(d); (f(win().inner_width(), 1200.0), f(win().inner_height(), 800.0)) }
 /// 스페이스를 누르고 있거나 화면을 끄는 중

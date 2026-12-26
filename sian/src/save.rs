@@ -2,11 +2,13 @@
 //! - 저장하기 = PAS 문서 `<이름>_<YYYYMMDD-HHMMSS>.pas.json` (배치표 + 편집 + 통합정보 + 그림 목록 + 기록 + 판번호)
 //!   추가 그림은 문서 옆 `그림\` 폴더에 파일로 (base64로 넣지 않음). Ctrl+S = 지금 폴더에 새 이름으로 바로 (덮어쓰지 않음)
 //! - 배치표 내보내기 = `배치표_손봄_*.json` (P-002가 다시 읽는 배치표만) — 저장과 이름이 확실히 다름
-//! - 자동 저장: 10분마다, 바뀐 것이 있을 때만 · 1~5번 칸을 돌아가며 (6번째는 1번을 덮어씀) — PAS 문서와 같은 모양(그림은 브라우저 안에 둠)
-//! - 불러오기: PAS 문서(.pas.json, 같은 폴더 `그림\`에서 그림을 읽음) · 예전 저장 파일(배치표_저장_*.json) · 자동 저장 5칸
+//! - 자동 저장: 10분마다, 바뀐 것이 있을 때만 · 1~10번 칸에 가장 오래된 것부터 덮어 씀 (작가 12-26 「10개 정도 가장 오래된것부터」) — PAS 문서와 같은 모양(그림은 브라우저 안에 둠)
+//! - 불러오기: PAS 문서(.pas.json, 같은 폴더 `그림\`에서 그림을 읽음) · 예전 저장 파일(배치표_저장_*.json) · HTML · 자동 저장 10칸
 use super::*;
 use pas_core::docname;
 
+/// 자동 저장 칸 수 (시안틀.html 다리의 AUTO_N과 같게)
+pub const AUTO_N: i32 = 10;
 thread_local! { static LAST_AUTO: RefCell<String> = RefCell::new(String::new()); }
 /// 자동 저장 간격(분) — v2.6.25 작가 12-25 「n분마다 자동저장 … 1분~60분으로」
 pub fn auto_min() -> i32 { view::get("pas-auto-min", "10").trim().parse::<i32>().unwrap_or(10).clamp(1, 60) }
@@ -16,7 +18,12 @@ pub fn auto_row(id: &str) -> String {
     let m = auto_min();
     format!(r#"<label class="ck"><input type="checkbox" id="{}"{}> 자동 저장</label> <label class="amin"><input type="number" class="autoMin" min="1" max="60" step="1" value="{}" aria-label="자동 저장 간격(분)"> 분마다</label> <small class="autoSay">{}</small>"#, id, if auto_on() { " checked" } else { "" }, m, auto_say(m))
 }
-fn auto_say(m: i32) -> String { format!("5칸을 돌아가며 써서 최근 {}분쯤까지 남습니다", m * 5) }
+fn auto_say(m: i32) -> String { format!("{}개까지 남기고 가장 오래된 것부터 덮어 씁니다 (최근 {}분쯤)", AUTO_N, m * AUTO_N) }
+/// 설정 창의 자동 저장 줄 (값과 바꾸는 길은 저장 창과 같음)
+pub fn auto_line() -> String {
+    let m = auto_min();
+    setwin::row("자동 저장", &format!(r#"<label class="tgl"><input type="checkbox" role="switch" id="setAuto" aria-label="자동 저장"{}></label><input type="number" class="autoMin num" min="1" max="60" step="1" value="{}" aria-label="자동 저장 간격(분)"><span>분마다</span>"#, if auto_on() { " checked" } else { "" }, m), &format!(r#"<p class="nt autoSay">{}</p>"#, auto_say(m)))
+}
 /// 켬 · 분을 바꿈 (두 창의 값을 같게)
 pub fn auto_change(e: &web_sys::Event) -> bool {
     let Some(i) = e.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) else { return false };
@@ -36,8 +43,8 @@ pub fn auto_change(e: &web_sys::Event) -> bool {
 
 fn ls() -> Option<web_sys::Storage> { win().local_storage().ok().flatten() }
 fn auto_on() -> bool { ls().and_then(|s| s.get_item("pas-auto-on").ok().flatten()).map(|v| v != "0").unwrap_or(true) }
-fn stamp_s() -> String { let d = js_sys::Date::new_0(); format!("{}{:02}{:02}-{:02}{:02}{:02}", d.get_full_year(), d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes(), d.get_seconds()) }
-fn hm(t: f64) -> String { let d = js_sys::Date::new(&JsValue::from_f64(t)); format!("{:02}-{:02} {:02}:{:02}", d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes()) }
+pub fn stamp_s() -> String { let d = js_sys::Date::new_0(); format!("{}{:02}{:02}-{:02}{:02}{:02}", d.get_full_year(), d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes(), d.get_seconds()) }
+pub fn hm(t: f64) -> String { let d = js_sys::Date::new(&JsValue::from_f64(t)); format!("{:02}-{:02} {:02}:{:02}", d.get_month() + 1, d.get_date(), d.get_hours(), d.get_minutes()) }
 
 /// 바탕 배치표의 쪽 · 칸 모양 지문 — 같은 시안에서 저장한 것인지 알아봄
 pub fn base_sig(plan: &Value) -> String {
@@ -53,6 +60,10 @@ pub fn base_sig(plan: &Value) -> String {
 thread_local! { static SIGS: RefCell<(u32, String, String)> = const { RefCell::new((0, String::new(), String::new())) }; }
 /// 페이지 차례를 바꾼 배치표의 지문은 쓸 때 셈함 (긴 문서에서 옮길 때마다 모든 도형을 읽지 않게)
 pub fn sig_later() -> String { SIGS.with(|s| { let mut s = s.borrow_mut(); s.0 += 1; format!("~{}", s.0) }) }
+/// 칸이 하나도 없는 배치표인가 (새로 만든 빈 문서)
+pub fn no_cells(plan: &Value) -> bool { plan["쪽"].as_array().map(|l| l.iter().all(|p| p["블록"].as_array().map(|b| b.is_empty()).unwrap_or(true))).unwrap_or(false) }
+/// 저장 문서 v가 지금 문서의 것인가. 빈 문서끼리는 지문이 같으므로 이름까지 봄
+pub fn mine(a: &App, v: &Value) -> bool { sv(&v["바탕"]["지문"]) == base_of(a) && !(no_cells(&a.plan) && !sv(&v["바탕"]["이름"]).is_empty() && sv(&v["바탕"]["이름"]) != a.plan_name) }
 /// 지금 배치표의 지문
 pub fn base_of(a: &App) -> String {
     if !a.base.starts_with('~') { return a.base.clone(); }
@@ -68,7 +79,8 @@ fn kv_set(a: &App, k: &str, v: &str) { if let Some(s) = ls() { let _ = s.set_ite
 pub fn pack_doc(a: &App, bump: bool) -> (Value, Vec<(String, String)>, usize) {
     let (mut plan, n, files, _) = a.build_plan();
     if let Some(o) = plan.as_object_mut() { o.remove("편집상태"); o.remove("추가그림_데이터"); o.insert("내견본".into(), a.lib.clone()); }
-    let fl: Vec<(String, String)> = files.iter().map(|s| (s.clone(), a.imgs[s].file.clone())).collect();
+    // 연 문서에 이미 있던 그림은 폴더에 파일로 있으므로 뺌 (저장할 때마다 「새 그림을 읽지 못해」라고 하던 것)
+    let fl: Vec<(String, String)> = files.iter().filter(|s| a.imgs[*s].added).map(|s| (s.clone(), a.imgs[s].file.clone())).collect();
     let mut pics = Map::new();
     for (_, f) in &fl { if !f.is_empty() { pics.insert(format!("추가그림/{}", f), json!(format!("그림/{}", f))); } }
     let ver: i64 = kv_get(a, "판번호").and_then(|v| v.parse().ok()).unwrap_or(0) + if bump { 1 } else { 0 };
@@ -105,17 +117,28 @@ pub async fn show_dir() {
     if let Some(p) = q("#svPath") { p.set_inner_html(&format!("{}{}", esc(&sv(&v["길"])), if v["처음"] == json!(true) { "" } else { r#" <button class="sm" id="svBase">원래 폴더로</button>"# })); }
 }
 /// 윈도우 폴더 창으로 문서 폴더 바꾸기. 바꿨으면 참
-pub async fn pick_server(to: &str) -> bool {
+pub async fn pick_server(to: &str) -> bool { match pick_why(to).await { Ok(b) => b, Err(e) => { toast(&e); false } } }
+/// 위와 같되 바꾸지 못한 까닭을 돌려줌 (설정 창은 그 줄 바로 밑에 보임)
+pub async fn pick_why(to: &str) -> Result<bool, String> {
     thread_local! { static ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-    if ON.with(|o| o.replace(true)) { toast("폴더 창이 이미 떠 있습니다. 다른 창 뒤에 있는지 봐 주세요"); return false; }
+    if ON.with(|o| o.replace(true)) { return Err("폴더 창이 이미 떠 있습니다. 다른 창 뒤에 있는지 봐 주세요".into()); }
     if to.is_empty() { toast("윈도우 폴더 창을 띄웁니다…"); }
     let r = call("pickDir", &[to.into()]).await;
     ON.with(|o| o.set(false));
     show_dir().await;
     match r {
-        Ok(v) if v.as_string().is_some() => { propose::poke(); toast(&format!("이제 「{}」 폴더에 저장하고, 불러오기 · AI 제안도 그 폴더에서 봅니다", v.as_string().unwrap_or_default())); true }
-        Ok(_) => { toast("폴더를 바꾸지 않았습니다"); false }
-        Err(e) => { toast(&format!("폴더를 바꾸지 못했습니다. {}", js_sys::Error::from(e).message().as_string().unwrap_or_default())); false }
+        Ok(v) if v.as_string().is_some() => { propose::poke(); toast(&format!("이제 「{}」 폴더에 저장하고, 불러오기 · AI 제안도 그 폴더에서 봅니다", v.as_string().unwrap_or_default())); Ok(true) }
+        Ok(_) => { toast("폴더를 바꾸지 않았습니다"); Ok(false) }
+        Err(e) => Err(format!("폴더를 바꾸지 못했습니다. {}", js_sys::Error::from(e).message().as_string().unwrap_or_default())),
+    }
+}
+/// 본체 없이 연 화면: 브라우저의 폴더 고르기
+pub async fn pick_web() -> Result<bool, String> {
+    match call("pickDir", &[]).await {
+        Ok(v) if v.as_string().as_deref() == Some("blocked") => { set_dir_label("· 폴더 다시 고르기"); Err("「자료소스」는 원본 폴더라 고를 수 없습니다".into()) }
+        Ok(v) if v.as_string().is_some() => { let n = v.as_string().unwrap_or_default(); set_dir_label(&format!("→ {}", n)); toast(&format!("이제 「{}」 폴더를 씁니다", n)); Ok(true) }
+        Ok(_) => Ok(false),
+        Err(_) => Err("이 브라우저는 폴더 고르기를 못 합니다 (크롬 · 엣지에서 열어 주세요)".into()),
     }
 }
 /// 추가 그림 → 파일 조각 (그림/<파일>)
@@ -135,13 +158,25 @@ pub async fn pic_files(files: &[(String, String)], arr: &Array) -> usize {
     n
 }
 
+/// 새 이름의 문서(files의 첫 것)를 씀. 다른 창이 같은 초에 같은 이름으로 먼저 저장했으면 덮지 않고 다음 초의 이름으로 다시
+pub async fn save_new(files: &Array, name: &str, fname: &mut String) -> Result<JsValue, JsValue> {
+    for i in 0.. {
+        let r = call("saveFiles", &["".into(), files.clone().into(), true.into()]).await?;
+        if r.as_string().as_deref() != Some("있음") { return Ok(r); }
+        if i >= 5 { break; }
+        let was = fname.clone();
+        while *fname == was { wait(120).await; *fname = doc_name(name); }
+        Reflect::set(&files.get(0), &"name".into(), &fname.as_str().into())?;
+    }
+    Err(JsValue::NULL)
+}
 /// 저장하기 — 고른 폴더(처음이면 폴더 고르기)에 PAS 문서 + 그림 폴더
 pub async fn do_save(name: String) {
     if safe::ask_old() { return; }
     let Some(_one) = safe::begin_save() else { toast("앞의 저장이 아직 끝나지 않았습니다"); return };
     // sig = 지금 담는 상태. 쓰는 동안 고친 것은 「저장 안 함」으로 남음 (v2.6.20)
     let Some(((doc, files, n), sig)) = with(|a| (pack_doc(a, true), a.full_sig())) else { return };
-    let fname = doc_name(&name);
+    let mut fname = doc_name(&name);
     if let Some(s) = ls() { let _ = s.set_item("pas-doc-name", &base_name(&name)); }
     let ver = doc["판번호"].as_i64().unwrap_or(0);
     let text = serde_json::to_string_pretty(&doc).unwrap();
@@ -151,7 +186,7 @@ pub async fn do_save(name: String) {
     if let Ok(b) = out::blob(text.as_bytes(), "application/json") { Reflect::set(&o, &"blob".into(), &b).ok(); }
     arr.push(&o);
     let n_pic = pic_files(&files, &arr).await;
-    match call("saveFiles", &["".into(), arr.into()]).await {
+    match save_new(&arr, &name, &mut fname).await {
         Ok(v) => {
             let how = v.as_string().unwrap_or_else(|| if v.is_truthy() { "폴더".into() } else { String::new() });
             if how.is_empty() { return; }
@@ -163,16 +198,19 @@ pub async fn do_save(name: String) {
                 toast(&format!("포트폴리오 폴더에 저장하지 못해 「다운로드」 폴더에 내려받았습니다: {} — {}", fname, why));
                 return;
             }
-            let late = !with(|a| a.mark_saved(sig)).unwrap_or(true);
+            // 새 그림을 못 읽어 폴더에 넣지 못했으면 다 저장한 것이 아님 → 「저장 안 함」 그대로
+            let lost = files.len().saturating_sub(n_pic);
+            let late = lost == 0 && !with(|a| a.mark_saved(sig)).unwrap_or(true);
             if let Some(s) = ls() { let _ = s.set_item("pas-last-save", &format!("{}|{}", fname, now_ms())); }
             ui::set_doc_name(&format!("· 문서 {} (버전 {})", fname, ver));
             set_dir_label(&if how == "download" { "→ 내려받기".into() } else { format!("→ {}", how) });
             let extra = if n_pic == 0 { String::new() } else { format!(" + 그림 폴더에 {}장", n_pic) };
             toast(&if how == "download" { format!("내려받기: {}{} · 버전 {} · 손본 칸 {}개", fname, extra, ver, n) } else { format!("저장했습니다: {} / {}{} · 버전 {} · 손본 칸 {}개", how, fname, extra, ver, n) });
-            if n_pic < files.len() { toast(&format!("문서는 저장했지만 새 그림 {}장을 읽지 못해 「그림」 폴더에 넣지 못했습니다", files.len() - n_pic)); }
+            if lost > 0 { toast(&format!("「{}」에 문서는 썼지만 새 그림 {}장을 읽지 못해 「그림」 폴더에 넣지 못했습니다. 그 그림을 다시 넣고 한 번 더 저장해 주세요", fname, lost)); }
             else if late { toast("저장했습니다 — 저장하는 동안 고친 것은 아직 저장되지 않았습니다. 한 번 더 저장해 주세요"); }
+            if how != "download" { with(|a| kv_set(a, "저장본", &fname)); }
             Reflect::set(&win(), &"__savedName".into(), &fname.into()).ok();
-            close_pops();
+            if let Some(p) = q("#savePop") { cls(&p, "on", false); } // 저장이 늦게 끝나도 그사이 연 「열기」 창은 닫지 않음
         }
         Err(_) => toast("저장에 실패했습니다"),
     }
@@ -205,8 +243,13 @@ pub async fn do_export() {
 }
 
 thread_local! { static TOUCH: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) }; }
+thread_local! { static WHY: RefCell<String> = const { RefCell::new(String::new()) }; }
+/// 마지막 자동 저장을 폴더에 쓰지 못한 까닭 (썼으면 빈 글)
+pub fn auto_why() -> String { WHY.with(|w| w.borrow().clone()) }
+/// 「하던 작업은 자동 저장 N번」 (폴더에 못 썼으면 그 말까지. 화면이 새로 열린 뒤에도 보이게 이 글에 담음)
+pub fn kept_say(slot: i64) -> String { let y = auto_why(); let t = words::kept_in(slot); if y.is_empty() { t } else { format!("{} {}", t, words::only_here_short(&y)) } }
 fn touched() { TOUCH.with(|t| t.set(now_ms())); }
-async fn wait(ms: i32) { let _ = JsFuture::from(Promise::new(&mut |ok, _| { let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(&ok, ms); })).await; }
+pub async fn wait(ms: i32) { let _ = JsFuture::from(Promise::new(&mut |ok, _| { let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(&ok, ms); })).await; }
 /// 자동 저장 한 번 (force = 바뀐 것이 없어도)
 pub async fn auto_save(force: bool) -> Option<i64> {
     if !auto_on() && !force { return None; }
@@ -219,8 +262,10 @@ pub async fn auto_save(force: bool) -> Option<i64> {
     let slot = Reflect::get(&r, &"slot".into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.0) as i64;
     let wh = Reflect::get(&r, &"where".into()).ok().and_then(|v| v.as_string()).unwrap_or_default();
     LAST_AUTO.with(|l| *l.borrow_mut() = sig);
+    opens::refresh().await;
     if let Some(e) = q("#autoNote") { e.set_text_content(Some(&format!("자동 저장 {}번 · {}", slot, hm(now_ms())))); }
     let why = Reflect::get(&r, &"why".into()).ok().and_then(|v| v.as_string()).unwrap_or_default();
+    WHY.with(|w| *w.borrow_mut() = why.clone());
     if !why.is_empty() { toast(&format!("자동 저장 {}번은 이 브라우저에만 남겼습니다. 폴더에는 쓰지 못했습니다: {}", slot, why)); return Some(slot); }
     toast(&format!("자동 저장 {}번 칸{}", slot, if wh.is_empty() || wh == "idb" { String::new() } else { format!(" (+ {})", wh) }));
     Some(slot)
@@ -291,6 +336,37 @@ async fn free_name(from: String, text: &str) -> String {
     let stem = docname::stem(&n).to_string();
     (2..).map(|i| format!("{}-{}{}", stem, i, docname::EXT)).find(|x| !names.contains(&x.to_lowercase())).unwrap_or(n)
 }
+thread_local! { /// 여는 말에 덧붙일 「하던 작업은 자동 저장 N번」
+    static KEPT: RefCell<String> = const { RefCell::new(String::new()) }; }
+/// 다른 것을 열기 바로 앞: 저장하지 않은 것이 있으면 자동 저장에 남김. 남기지 못하면 알리고 None (열지 않음). 남겼으면 그 자리를 알리는 말
+pub async fn keep_first() -> Option<String> {
+    let dirty = opens::dirty();
+    KEPT.with(|k| k.borrow_mut().clear());
+    // 고친 것이 없으면 남기지 않음: 열기만 해도 칸이 돌아 정작 남겨 둔 작업이 밀려나던 것
+    if !dirty { return Some(String::new()); }
+    match auto_save(true).await { Some(n) => { let t = kept_say(n); KEPT.with(|k| *k.borrow_mut() = format!(" {}", t)); Some(t) } None => { toast(words::LEAVE_FAIL_AUTO); None } }
+}
+/// 고른 문서 파일을 엶 (저장하지 않은 것은 먼저 자동 저장에)
+pub async fn open_text(text: String, from: String) {
+    if serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).is_ok() && keep_first().await.is_none() { return; }
+    load_text(text, from).await;
+}
+/// 이 문서를 마지막으로 저장한 파일 이름 (이번에 저장한 적이 없으면 연 문서)
+pub fn saved_name() -> Option<String> { with(|a| kv_get(a, "저장본").or_else(|| Some(a.plan_name.clone())).filter(|n| docname::is_doc(n))).flatten() }
+/// 마지막 저장으로 되돌리기: 저장 시각을 보이고 한 번 묻고, 자동 저장이 된 뒤에만 그 파일을 다시 엶
+pub fn revert() {
+    let Some(name) = saved_name() else { return };
+    if !opens::dirty() { toast(words::RV_SAME); return; }
+    spawn_local(async move {
+        let at = call("listFiles", &["".into(), docname::EXTS.into()]).await.ok().filter(|l| Array::is_array(l)).and_then(|l| Array::from(&l).iter().find(|x| Reflect::get(x, &"name".into()).ok().and_then(|v| v.as_string()).as_deref() == Some(name.as_str())))
+            .and_then(|x| Reflect::get(&x, &"t".into()).ok()).and_then(|v| v.as_f64());
+        let Some(at) = at else { toast(&words::rv_gone(&name)); return };
+        ui::confirm(words::RV_T, &words::rv_ask(&name, &hm(at)), words::RV_OK, true, move || spawn_local(async move {
+            let Some(slot) = auto_save(true).await else { toast(words::KEEP_NOAUTO); return };
+            match pg::make_base(name, None).await { Ok(m) => { pg::say_after(&format!("{} {}", m, kept_say(slot))); keep::leave_saved(); } Err(e) => toast(&e) }
+        }));
+    });
+}
 /// 저장 파일 → 이 화면. PAS 문서 · 예전 저장 파일 모두. 같은 시안에서 저장한 것이면 손본 그대로, 아니면 칸을 맞춰 최대한 옮겨 담음
 pub async fn load_text(text: String, from: String) {
     let Ok(v) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { toast("PAS 문서나 배치표 저장 파일이 아닙니다"); return };
@@ -299,13 +375,20 @@ pub async fn load_text(text: String, from: String) {
     if !plan_v["쪽"].is_array() { toast("PAS 문서나 배치표 저장 파일이 아닙니다 (「쪽」이 없음)"); return; }
     let (file_map, pic_miss) = gather_images(&v).await;
     let (base, st) = if pas { (sv(&v["바탕"]["지문"]), v["편집"].clone()) } else { (sv(&v["편집상태"]["바탕"]), v["편집상태"]["st"].clone()) };
-    let same = with(|a| base == base_of(a)).unwrap_or(false);
+    // 다른 빈 문서: 지문이 같아도 그 문서로 엶 (지금 문서 위에 얹지 않게)
+    let other = pas && with(|a| no_cells(&a.plan) && base == base_of(a) && !mine(a, &v)).unwrap_or(false);
+    let same = !other && with(|a| base == base_of(a)).unwrap_or(false);
     // v2.6.14 다른 바탕의 문서는 그 문서 그대로 다시 펼침 (예전엔 지금 칸에 맞춰 옮겨 담아 넘치는 페이지가 빠졌음)
-    if !same && base_sig(&plan_v) != with(|a| base_of(a)).unwrap_or_default() && pg::server() && docname::is_json(&from) {
-        auto_save(true).await;
+    if !same && (other || base_sig(&plan_v) != with(|a| base_of(a)).unwrap_or_default()) && pg::server() && docname::is_json(&from) {
+        let Some(kept) = keep_first().await else { return };
         // 같은 이름의 다른 문서가 있으면 덮어쓰지 않고 새 시각 이름으로 (v2.6.20)
         let from = free_name(from.clone(), &text).await;
-        if call("saveFiles", &["".into(), one_file(&from, &text).into()]).await.map(|v| v.as_string().unwrap_or_default() != "download").unwrap_or(false) { pg::open_base(from, None).await; return; }
+        if call("saveFiles", &["".into(), one_file(&from, &text).into()]).await.map(|v| v.as_string().unwrap_or_default() != "download").unwrap_or(false) { 
+            // 지금 연 바로 그 문서면 하던 작업이 아니라 저장본이 나오게 (하던 작업은 방금 자동 저장에)
+            if let Ok(Some(s)) = win().session_storage() { let _ = s.set_item("pas-reopen", "1"); }
+            pg::open_base_say(from, None, &[if pic_miss > 0 { words::open_pic_miss(pic_miss) } else { String::new() }, kept].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")).await;
+            return;
+        }
     }
     let msg = with(|a| {
         info::rec_snap(a);
@@ -359,9 +442,10 @@ pub async fn load_text(text: String, from: String) {
     pal::ensure(); pal::apply(); pal::draw_editor(); // v2.6.13
     if pas { log::set_all(&v["기록"]); ui::set_doc_name(&format!("· 문서 {} (버전 {})", from, v["판번호"].as_i64().unwrap_or(0))); }
     info::redraw();
+    if docname::is_json(&from) || from == words::NEW_NAME { with(|a| kv_set(a, "저장본", &from)); pgback::opened(); }
     if clean { with(|a| a.mark_exported()); } // 통합정보까지 불러온 것이 저장본 (v2.6.20)
     close_pops();
-    toast(&msg);
+    toast(&format!("{}{}", msg, KEPT.with(|k| std::mem::take(&mut *k.borrow_mut()))));
 }
 impl App {
     /// 다른 시안에서 저장한 배치표를 이 시안 칸으로 옮겨 담기 (쪽 순서대로, 같은 종류 · 이름의 칸은 그 칸에)
@@ -444,21 +528,25 @@ fn open_save() {
     if pg::server() { spawn_local(show_dir()); }
     cls(&p, "on", true);
 }
+/// 자동 저장 칸: (다음 자리, 칸 번호 → (때, 바탕 이름, 손본 칸))
+pub async fn autos() -> Option<(i64, BTreeMap<i64, (f64, String, i64)>)> {
+    let r = call("autoList", &[]).await.ok()?;
+    let num = |x: &JsValue, k: &str| Reflect::get(x, &k.into()).ok().and_then(|v| v.as_f64());
+    let items = Reflect::get(&r, &"items".into()).map(|v| Array::from(&v)).unwrap_or_default();
+    let m = items.iter().filter_map(|x| {
+        let meta: Value = Reflect::get(&x, &"meta".into()).ok().and_then(|v| v.as_string()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+        Some((num(&x, "slot")? as i64, (num(&x, "t").unwrap_or(0.0), sv(&meta["바탕이름"]), meta["손본칸"].as_i64().unwrap_or(0))))
+    }).collect();
+    Some((num(&r, "next").unwrap_or(1.0) as i64, m))
+}
 async fn draw_load() {
     let Some(box_) = q("#ldList") else { return };
     let mut h = String::new();
-    if let Ok(r) = call("autoList", &[]).await {
-        let next = Reflect::get(&r, &"next".into()).ok().and_then(|v| v.as_f64()).unwrap_or(1.0) as i64;
-        let items = Reflect::get(&r, &"items".into()).map(|v| Array::from(&v)).unwrap_or_default();
-        for i in 1..=5i64 {
-            let it = items.iter().find(|x| Reflect::get(x, &"slot".into()).ok().and_then(|v| v.as_f64()) == Some(i as f64));
+    if let Some((next, m)) = autos().await {
+        for i in 1..=AUTO_N as i64 {
             let nx = if i == next { r#"<em>다음 자동 저장 자리</em>"# } else { "" };
-            match it {
-                Some(x) => {
-                    let t = Reflect::get(&x, &"t".into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
-                    let meta: Value = Reflect::get(&x, &"meta".into()).ok().and_then(|v| v.as_string()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
-                    h += &format!(r#"<div class="ld" data-slot="{}"><b>{}</b><span>{} · 손본 칸 {}<small>{}</small></span>{}<button class="go">열기</button></div>"#, i, i, hm(t), meta["손본칸"].as_i64().unwrap_or(0), esc(&sv(&meta["바탕이름"])), nx);
-                }
+            match m.get(&i) {
+                Some((t, name, n)) => h += &format!(r#"<div class="ld" data-slot="{}"><b>{}</b><span>{} · 손본 칸 {}<small>{}</small></span>{}<button class="go">열기</button></div>"#, i, i, hm(*t), n, esc(name), nx),
                 None => h += &format!(r#"<div class="ld off"><b>{}</b><span>비어 있음</span>{}</div>"#, i, nx),
             }
         }
@@ -474,6 +562,7 @@ async fn draw_dir_docs(ask: bool) {
     items.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
     let mut h = String::new();
     for (n, t) in items.iter().take(12) { h += &format!(r#"<div class="ld doc" data-f="{}"><b>▤</b><span>{}<small>{}</small></span><button class="go">열기</button></div>"#, esc(n), esc(n), hm(*t)); }
+    if items.len() > 12 { h += &format!(r#"<div class="mut">{}</div>"#, words::docs_more(items.len() - 12)); }
     if h.is_empty() { h = r#"<div class="mut">이 폴더에 PAS 문서(.folc · .pas.json)가 없습니다.</div>"#.into(); }
     box_.set_inner_html(&h);
 }
@@ -506,13 +595,12 @@ pub fn wire() {
     body.append_child(&sp).ok();
     let lp = create("div", "pop");
     lp.set_id("loadPop");
-    lp.set_inner_html(r#"<div class="ph">불러오기 <small>지금 손본 것은 되돌리기(Ctrl+Z)로 돌아올 수 있음</small></div>
-<div class="sk">고른 폴더의 PAS 문서</div><div id="ldDocs"></div>
+    lp.set_inner_html(r#"<div class="ph">열기 <small>저장하지 않은 작업은 열기 전에 「자동 저장」에 남깁니다</small></div>
+<label class="go file">파일 열기… (.folc · .pas.json · HTML)<input type="file" id="ldAny" accept=".folc,.json,.html,.htm" hidden></label>
+<input type="file" id="ldFile" accept=".folc,.json" hidden><input type="file" id="ldHtml" accept=".html,.htm" hidden><input type="file" id="ldWeb" accept=".html,.htm" hidden>
+<div class="sk" style="margin-top:8px">고른 폴더의 PAS 문서</div><div id="ldDocs"></div>
 <button class="sm" id="ldDir">폴더에서 PAS 문서 찾기…</button>
 <div class="sk" style="margin-top:8px">자동 저장</div><div id="ldList"></div>
-<label class="go file">다른 파일 열기… (PAS 문서 .folc · 예전 .pas.json · 배치표_저장 파일)<input type="file" id="ldFile" accept=".folc,.json" hidden></label>
-<label class="go file" id="ldHtmlL">HTML 문서 들여오기…<input type="file" id="ldHtml" accept=".html,.htm" hidden></label>
-<label class="go file" id="ldWebL">웹 모드로 열기… (HTML 원본 모양 그대로)<input type="file" id="ldWeb" accept=".html,.htm" hidden></label>
 <div class="mut">같은 시안에서 저장한 파일은 손본 그대로, 다른 시안 파일은 같은 페이지 · 같은 이름의 칸에 맞춰 옮겨 담습니다. 추가 그림은 고른 폴더의 「그림」 폴더에서 읽습니다.</div>"#);
     body.append_child(&lp).ok();
     if let Some(b) = q("#bSave") { listen::<MouseEvent>(&b, "click", None, |_| open_save()); }
@@ -533,12 +621,7 @@ pub fn wire() {
     let pick = |then_list: bool| {
         spawn_local(async move {
             if pg::server() { if pick_server("").await && then_list { draw_dir_docs(true).await; } return; }
-            match call("pickDir", &[]).await {
-                Ok(v) if v.as_string().as_deref() == Some("blocked") => { set_dir_label("· 폴더 다시 고르기"); toast("「자료소스」는 원본 폴더라 고를 수 없습니다"); }
-                Ok(v) if v.as_string().is_some() => { let n = v.as_string().unwrap(); set_dir_label(&format!("→ {}", n)); toast(&format!("이제 「{}」 폴더를 씁니다", n)); if then_list { draw_dir_docs(true).await; } }
-                Ok(_) => {}
-                Err(_) => toast("이 브라우저는 폴더 고르기를 못 합니다 (크롬 · 엣지에서 열어 주세요)"),
-            }
+            match pick_web().await { Ok(true) => if then_list { draw_dir_docs(true).await; }, Ok(false) => {} Err(e) => toast(&e) }
         });
     };
     if let Some(b) = q("#svPick") { listen::<MouseEvent>(&b, "click", None, move |_| pick(false)); }
@@ -550,13 +633,9 @@ pub fn wire() {
     if let Some(l) = q("#ldList") {
         listen::<MouseEvent>(&l, "click", None, |e| {
             let Some(row) = closest(&e.target(), ".ld[data-slot]") else { return };
-            let slot: f64 = data(&row, "slot").parse().unwrap_or(0.0);
-            spawn_local(async move {
-                match call("autoGet", &[JsValue::from_f64(slot)]).await {
-                    Ok(v) if v.as_string().is_some() => resume::open_auto(slot, v.as_string().unwrap_or_default()).await,
-                    _ => toast("그 칸은 비어 있습니다"),
-                }
-            });
+            let slot: i64 = data(&row, "slot").parse().unwrap_or(0);
+            close_pops();
+            spawn_local(opens::open_auto(slot));
         });
     }
     if let Some(l) = q("#ldDocs") {
@@ -565,14 +644,14 @@ pub fn wire() {
             let f = data(&row, "f");
             spawn_local(async move {
                 match call(if pg::server() { "readDoc" } else { "readFile" }, &[f.clone().into(), true.into(), true.into()]).await {
-                    Ok(v) if v.as_string().is_some() => load_text(v.as_string().unwrap(), f).await,
+                    Ok(v) if v.as_string().is_some() => open_text(v.as_string().unwrap(), f).await,
                     _ => toast("파일을 읽지 못했습니다"),
                 }
             });
         });
     }
     if let Some(i) = q("#ldHtml") {
-        if !pg::server() { if let Some(l) = q("#ldHtmlL") { l.remove(); } }
+        if !pg::server() { i.remove(); }
         listen::<web_sys::Event>(&i, "change", None, |e| {
             let Some(inp) = e.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) else { return };
             let Some(f) = inp.files().and_then(|l| l.get(0)) else { return };
@@ -581,6 +660,7 @@ pub fn wire() {
         });
     }
     webm::wire();
+    opens::wire();
     if let Some(i) = q("#ldFile") {
         listen::<web_sys::Event>(&i, "change", None, |e| {
             let Some(inp) = e.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) else { return };
@@ -588,7 +668,7 @@ pub fn wire() {
             inp.set_value("");
             spawn_local(async move {
                 let name = f.name();
-                match JsFuture::from(f.text()).await { Ok(t) => load_text(t.as_string().unwrap_or_default(), name).await, Err(_) => toast("파일을 읽지 못했습니다") }
+                match JsFuture::from(f.text()).await { Ok(t) => open_text(t.as_string().unwrap_or_default(), name).await, Err(_) => toast("파일을 읽지 못했습니다") }
             });
         });
     }

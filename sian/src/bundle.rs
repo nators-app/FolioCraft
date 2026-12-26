@@ -109,7 +109,7 @@ pub fn rename_row(i: usize, f: impl FnOnce(&mut Value)) {
 fn move_color(s: &mut Value, from: &str, to: &str) {
     if let Some(m) = s.get_mut("색프리셋").and_then(|c| c.get_mut("묶음")).and_then(|m| m.as_object_mut()) { if let Some(v) = m.remove(from) { m.insert(to.into(), v); } }
 }
-/// 「설정 처음으로」 앞: 바꾼 이름에 붙은 색 프리셋 고름을 처음 이름으로
+/// 페이지 배분을 처음으로 되돌리기 앞: 바꾼 이름에 붙은 색 프리셋 고름을 처음 이름으로
 pub fn unrename(set: &mut Value) {
     let pbs = raw_all();
     let names: Vec<String> = set["묶음"].as_array().map(|a| a.iter().map(skey).collect()).unwrap_or_default();

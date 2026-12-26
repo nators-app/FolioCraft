@@ -45,7 +45,10 @@ pub fn button(id: &str) -> String {
     format!(r#"<button type="button" class="kset{}" data-ks="{}" title="{}">{}</button>{}"#, if ch { " my" } else { "" }, esc(id), "누른 뒤 새 글쇠를 누르세요", "바꾸기", if ch { format!(r#"<button type="button" class="kset" data-ks0="{}" title="이 단축키만 처음대로">처음대로</button>"#, esc(id)) } else { String::new() })
 }
 pub fn all_button() -> String { if mine().as_object().map(|o| o.is_empty()).unwrap_or(true) { String::new() } else { r#"<button type="button" class="sm" data-ks0="*">단축키 모두 처음대로</button>"#.into() } }
-fn store(v: &Value) { view::put(STORE, &v.to_string()); acts::reload(); }
+/// 내가 바꾼 단축키의 수
+pub fn changed() -> usize { mine().as_object().map(|o| o.len()).unwrap_or(0) }
+pub fn reset_all() { stop(); store(&json!({})); toast("단축키를 모두 처음대로 돌렸습니다"); }
+fn store(v: &Value) { view::put(STORE, &v.to_string()); acts::reload(); setwin::again("keys"); }
 /// 표를 다시 그리되 찾던 말 · 굴린 자리 · 초점은 그대로
 fn redraw(id: &str) {
     let find = q("#howK").and_then(|e| e.dyn_into::<HtmlInputElement>().ok()).map(|i| i.value()).unwrap_or_default();
