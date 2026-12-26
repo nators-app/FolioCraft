@@ -1,0 +1,22 @@
+<!-- 온라인 체험판에만 넣는 조각 (demo/build.sh 가 <head> 바로 뒤에 넣음). 문서가 바깥으로 나가지 않게 막고, 처음에 예시 페이지를 보이고, 안내를 한 번 띄움 -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
+<script>
+(function(){
+  try{if(!localStorage.getItem('pas-tab'))localStorage.setItem('pas-tab','b0');}catch(e){}
+  if(location.hash.indexOf('#print=')===0)return; // 인쇄용 창에는 안내를 띄우지 않음 (PDF에 빈 페이지가 생김)
+  try{if(localStorage.getItem('pas-demo-note'))return;}catch(e){}
+  addEventListener('DOMContentLoaded',function(){
+    var ko=(navigator.language||'').toLowerCase().indexOf('ko')===0;
+    var say=ko?['FolioCraft 온라인 체험판','예시를 마음껏 고쳐 보세요. 넣은 그림과 고친 내용은 이 브라우저 안에만 있고, 서버로 보내지 않습니다. 남기려면 「저장」으로 문서와 새로 넣은 그림을 내 컴퓨터에 받아 두세요. AI 연결은 설치한 프로그램에서만 됩니다.','시작하기']
+      :['FolioCraft online demo','Edit the sample as you like. Your pictures and changes stay in this browser and are not sent to a server. To keep your work, use Save (Ctrl+S) to put the document and any new pictures on your computer. Connecting an AI works only in the installed program. The menus are in Korean for now.','Start'];
+    var b=document.createElement('div');b.id='demoNote';b.lang=ko?'ko':'en';b.setAttribute('role','status');
+    b.style.cssText='position:fixed;left:64px;bottom:96px;z-index:99990;max-width:min(360px,calc(100vw - 96px));background:#fff;color:#1B272B;border:1px solid #2A6B70;border-radius:10px;padding:14px 16px;font:13px/1.6 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25)';
+    var h=document.createElement('b'),t=document.createElement('div'),c=document.createElement('button');
+    h.textContent=say[0];t.textContent=say[1];c.type='button';c.textContent=say[2];
+    c.style.cssText='margin-top:10px;padding:5px 14px;border:0;border-radius:6px;background:#2A6B70;color:#fff;cursor:pointer';
+    c.addEventListener('click',function(){b.remove();try{localStorage.setItem('pas-demo-note','1');}catch(e){}});
+    b.append(h,t,c);document.body.appendChild(b);
+  });
+})();
+</script>
+<style>@media print{#demoNote{display:none!important}}</style>
