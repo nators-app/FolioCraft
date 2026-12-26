@@ -11,7 +11,7 @@ pub const T_ALIGN: &str = "도형 맞추기";
 const IMPORT: &str = "도형 파일(SVG) 넣기";
 const IMPORT_MORE: &str = "도형 파일 더 넣기";
 const EXPORT: &str = "도형 파일로 내보내기";
-const BIG: &str = "도형 파일이 너무 커서 넣지 않았습니다 (1.5MB까지). 그림 파일로 바꿔 넣어 주세요";
+pub const BIG: &str = "도형 파일이 너무 커서 넣지 않았습니다 (1.5MB까지). 그림 파일로 바꿔 넣어 주세요";
 const PAINTS: [(&str, &str); 2] = [("linear", "그라데이션"), ("radial", "둥근 그라데이션")];
 const ALIGNS: [(&str, &str); 8] = [("l", "왼쪽"), ("c", "가운데"), ("r", "오른쪽"), ("t", "위"), ("m", "중간"), ("b", "아래"), ("h", "가로 고르게"), ("v", "세로 고르게")];
 
@@ -34,7 +34,7 @@ pub fn ensure(root: &Element, id: &str, xml: &str) {
     if by_id(root, id).is_none() { let _ = root.insert_adjacent_html("beforeend", &format!(r#"<defs data-pas="1">{}</defs>"#, xml)); }
 }
 /// 아무도 쓰지 않는 우리 정의를 지움
-fn gc(root: &Element) {
+pub(super) fn gc(root: &Element) {
     let xml = root.inner_html();
     for d in qa_in(root, "defs[data-pas]") {
         let used = d.first_element_child().map(|c| { let id = c.id(); xml.contains(&format!("url(#{})", id)) || xml.contains(&format!("url(&quot;#{}&quot;)", id)) }).unwrap_or(false);
@@ -296,15 +296,19 @@ fn export() {
         let r = v269::rect(a, &k);
         Some((s::export_svg(vb, d["par"].as_str().unwrap_or("xMidYMid meet"), &v2614::clean(&pool::svg(d), ""), [r[2], r[3]]), format!("도형_{}.svg", k)))
     }).flatten() else { return };
+    save_file(&text, &name);
+    toast(&format!("{} 파일로 내보냈습니다", name));
+}
+/// 글을 svg 파일로 내려받게 함
+pub fn save_file(text: &str, name: &str) {
     let parts = js_sys::Array::of1(&text.into());
     let opt = web_sys::BlobPropertyBag::new(); opt.set_type("image/svg+xml");
     let Ok(b) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &opt) else { return };
     let Ok(u) = web_sys::Url::create_object_url_with_blob(&b) else { return };
     if let Ok(l) = create("a", "").dyn_into::<web_sys::HtmlAnchorElement>() {
-        l.set_href(&u); l.set_download(&name);
+        l.set_href(&u); l.set_download(name);
         let _ = doc().body().map(|b| b.append_child(&l)); l.click(); l.remove();
     }
-    toast(&format!("{} 파일로 내보냈습니다", name));
 }
 /// 받은 SVG를 걸러서 칸에 넣음. 이미 도형이면 그 위에 겹쳐 넣음
 pub fn put_svg(a: &mut App, k: &str, src: &str) -> Result<(), String> {

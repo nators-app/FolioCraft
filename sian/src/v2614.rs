@@ -107,7 +107,7 @@ pub fn apply(el: &Element, st: &Value) {
 }
 
 // ───────────────────────── 도형 (SVG) ─────────────────────────
-use pas_core::shapes::{attr_ok, TAGS};
+use pas_core::shapes::{attr_keep, TAGS};
 /// 위험한 것(스크립트 · 바깥 주소 · on…) 걸러 내고, 칸마다 안 겹치게 id를 바꿈
 pub fn clean(svg: &str, pre: &str) -> String {
     let src = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">{}</svg>"#, svg);
@@ -120,8 +120,9 @@ pub fn clean(svg: &str, pre: &str) -> String {
         if !TAGS.contains(&e.tag_name().to_lowercase().as_str()) { e.remove(); continue; }
         for n in e.get_attribute_names().iter().filter_map(|n| n.as_string()) {
             let l = n.to_lowercase();
-            let v = e.get_attribute(&n).unwrap_or_default();
-            if !attr_ok(&n, &v) { let _ = e.remove_attribute(&n); continue; }
+            let v0 = e.get_attribute(&n).unwrap_or_default();
+            let Some(v) = attr_keep(&n, &v0) else { let _ = e.remove_attribute(&n); continue };
+            if v != v0 { let _ = e.set_attribute(&n, &v); }
             if l == "href" || l == "xlink:href" {
                 if let Some(i) = v.strip_prefix('#') { if ids.contains(i) { let _ = e.set_attribute(&n, &format!("#{}{}", pre, i)); } }
                 continue;
@@ -130,8 +131,10 @@ pub fn clean(svg: &str, pre: &str) -> String {
             if v.contains("url(#") { let mut o = String::new(); let mut rest = v.as_str(); while let Some(i) = rest.find("url(#") { o += &rest[..i + 5]; o += pre; rest = &rest[i + 5..]; } o += rest; let _ = e.set_attribute(&n, &o); }
         }
     }
-    root.inner_html()
+    no_ns(&root.inner_html())
 }
+/// 꺼낼 때 요소마다 붙는 이름공간 글을 뗌 (고칠 때마다 저장 글이 늘어나던 것)
+pub fn no_ns(t: &str) -> String { t.replace(r#" xmlns="http://www.w3.org/2000/svg""#, "").replace(r#" xmlns:xlink="http://www.w3.org/1999/xlink""#, "") }
 pub fn is_shape(d: &Value) -> bool { sv(&d["종류"]) == "도형" }
 pub fn shape_html(d: &Value, k: &str) -> String {
     let vb: Vec<f64> = d["vb"].as_array().map(|a| a.iter().map(fv).collect()).filter(|v: &Vec<f64>| v.len() == 4 && v[2] > 0.0 && v[3] > 0.0).unwrap_or(vec![0.0, 0.0, 100.0, 100.0]);

@@ -36,7 +36,7 @@ mod mcp_mem; // v2.6.28
 #[path = "../pas_cli/mcp_run.rs"]
 mod mcp_run;
 
-pub const VERSION: &str = "PAS v2.6.29";
+pub const VERSION: &str = "PAS v2.6.30";
 
 pub fn stamp() -> String { Local::now().format("%Y%m%d-%H%M%S").to_string() }
 
@@ -60,7 +60,8 @@ pub fn remember(k: &str, v: &str) {
 // ───────────────────────── 문서 읽기 · 쓰기 ─────────────────────────
 pub fn read_doc(p: &Path) -> Result<PasDoc, String> {
     let t = fs::read_to_string(p).map_err(|e| format!("{}: 읽지 못했습니다 ({})", p.display(), e))?;
-    let l = doc::load_str(&t, &stamp()).map_err(|e| format!("{}: {}", p.display(), e))?;
+    let (src, dir) = (PathBuf::from(remembered()["자료소스"].as_str().unwrap_or("")), p.parent().map(|d| d.to_path_buf()).unwrap_or_default());
+    let l = doc::load_str_with(&t, &stamp(), &|g, sp| pas_tools::sian_build::ratio(g, &src, &dir, sp)).map_err(|e| format!("{}: {}", p.display(), e))?;
     if l.source != doc::Source::Pas { return Err(format!("{}: PAS 문서(.folc · .pas.json)가 아닙니다 — 먼저 `pas 변환 \"{}\"` 로 바꿔 주세요", p.display(), p.display())); }
     Ok(l.doc)
 }
@@ -195,7 +196,7 @@ impl Args {
     fn has(&self, ks: &[&str]) -> bool { ks.iter().any(|k| self.flags.iter().any(|f| f == k)) }
 }
 
-const HELP: &str = "PAS v2.6.29 — 포트폴리오 도구
+const HELP: &str = "PAS v2.6.30 — 포트폴리오 도구
 
 쓰는 법:
   pas 변환 <배치표 또는 저장 파일> [--결과 <폴더>]     → <이름>.folc + 그림 폴더
@@ -205,10 +206,13 @@ const HELP: &str = "PAS v2.6.29 — 포트폴리오 도구
         페이지 차례: {\"명령\":\"쪽.차례\",\"할일\":\"옮기기|새 페이지|복제|빼기\",\"쪽\":3,\"자리\":5} (0부터). 다른 명령과 섞지 않고 따로.
   pas 명령 --목록                                        모든 명령의 모양
   pas 검사 <문서> [--json]
+  pas 고친과정 <문서> <칸 | #도장번호>                    작가가 그 칸을 어떻게 고쳤는지: 달라진 것 · 차례 · 쓴 스타일
+  pas 도장차례 <문서> [도장번호 …]                        찍힌 도장과 메모. 많으면 6,000자씩 나눈 차례표와 이번 차만
   pas 시안 <문서> [--자료소스 <폴더>] [--작업소스 <06 폴더>] [--결과 <폴더>] [--꼬리 <말>]
   pas 출력 <문서 또는 시안.html> --pdf <파일.pdf> [--범위 all|bundle:<묶음>|page:3,5-8] [--엔진 auto|edge|chrome] [--png <폴더> --dpi 110 --형식 png|jpg]
           [--비교 끔] [--대기 <초, 기본 20>]
           [--pptx <파일.pptx>] [--idml <파일.idml>] [--svg <폴더>]   파워포인트 · 인디자인 · SVG (글은 고칠 수 있는 글로 나감)
+          [--원본그림]   위 세 형식에 칸에서 잘린 그림의 원본도 넣음 (없으면 보이는 만큼만)
   pas 프리셋 목록 [--칸만] [--찾기 <말>] [--json] [--폴더 <06 또는 칸프리셋 폴더>]   참고 레이아웃에서 뽑은 칸 프리셋
   pas 프리셋 보기 <id> · pas 프리셋 검사
         칸에 넣기: pas 명령 <문서> 명령.json  — {\"명령\":\"칸.프리셋\",\"칸\":\"3_2\",\"id\":\"sample-cmp-rows\",\"값\":{\"열\":4}}
@@ -233,6 +237,8 @@ fn main() {
         "변환" | "convert" => run_convert(&a),
         "명령" | "apply" => run_apply(&a),
         "검사" | "check" => run_check(&a),
+        "고친과정" | "edits" => run_edits(&a),
+        "도장차례" | "stamps" => run_turns(&a),
         "시안" | "build" => run_build(&a),
         "출력" | "export" => export::run(&a.pos, &a.opt, &a.flags),
         "프리셋" | "presets" => run_presets(&a),
@@ -334,6 +340,27 @@ fn run_check(a: &Args) -> Result<(), String> {
     let d = read_doc(Path::new(docp))?;
     let r = check::check(&d, None);
     if a.has(&["json"]) { println!("{}", serde_json::to_string_pretty(&r).unwrap()); } else { print!("{}", check::to_text(&r)); }
+    Ok(())
+}
+
+fn run_edits(a: &Args) -> Result<(), String> {
+    let docp = a.pos.first().ok_or("문서를 주세요: pas 고친과정 <문서> <칸 또는 #도장번호>")?;
+    let who = a.pos.get(1).ok_or("칸 이름(이름표)이나 #도장번호를 주세요")?;
+    let d = read_doc(Path::new(docp))?;
+    let k = if who.starts_with('#') { pas_core::refer::target(&d, &Value::Null, &json!(who))? } else { pas_core::refer::target(&d, &json!(who), &Value::Null)? };
+    println!("{}\n\n{}", pas_core::trace::NOTE, pas_core::trace::report(&d, &k, pas_core::trace::FULL));
+    Ok(())
+}
+
+/// 도장을 6,000자씩 나눈 차례표와 이번 차 (MCP list_stamps와 같은 것)
+fn run_turns(a: &Args) -> Result<(), String> {
+    let docp = Path::new(a.pos.first().ok_or("문서를 주세요: pas 도장차례 <문서> [도장번호 …]")?);
+    let want: Vec<u64> = a.pos.iter().skip(1).flat_map(|s| s.split([',', '·'])).map(|s| s.trim().trim_start_matches('#').parse().map_err(|_| format!("도장 번호가 아닙니다: {}", s))).collect::<Result<_, _>>()?;
+    let d = read_doc(docp)?;
+    let l = pas_core::stamp::listing(&d);
+    if l.is_empty() { println!("도장이 없습니다"); return Ok(()); }
+    let g = pas_core::turns::give(&d, &l, &want, &pas_core::turns::proposed(&d, &mcp::props_of(docp, &d)));
+    println!("{}", serde_json::to_string_pretty(&g.note.unwrap_or(json!(g.here))).unwrap());
     Ok(())
 }
 

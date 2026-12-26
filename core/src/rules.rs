@@ -120,6 +120,7 @@ fn look(o: &serde_json::Map<String, Value>) -> Result<(), String> {
             "ta" => if !(v.is_null() || matches!(v.as_str(), Some("" | "왼쪽" | "가운데" | "오른쪽" | "양쪽"))) { return Err("ta(정렬)는 왼쪽 · 가운데 · 오른쪽 · 양쪽".into()); },
             "va" => if !(v.is_null() || matches!(v.as_str(), Some("" | "위" | "가운데" | "아래"))) { return Err("va(세로 자리)는 위 · 가운데 · 아래".into()); },
             "ff" | "ts" | "ks" | "gp" | "lb" => plain(k, v, 200)?,
+            "cn" => if !(v.is_null() || v.as_str().and_then(crate::comp::split).is_some()) { return Err("cn(등록한 칸 코드)은 0~9 · A~Z 여덟 자리".into()); },
             _ => {}
         }
     }

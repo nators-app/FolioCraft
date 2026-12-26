@@ -36,7 +36,7 @@ pub fn page_num(v: &Value) -> Option<usize> {
 }
 
 // ───────────────────────── 지문 ─────────────────────────
-pub(crate) fn hash(s: &str) -> String {
+pub fn hash(s: &str) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in s.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); }
     format!("{:016x}", h)

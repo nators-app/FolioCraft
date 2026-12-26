@@ -113,6 +113,7 @@ pub fn tell(auto: f64) -> bool {
 pub fn answered() { if let Ok(Some(s)) = win().session_storage() { let _ = s.set_item("pas-asked", &json!({"k": key(), "t": now_ms()}).to_string()); } }
 /// 저장한 문서로 다시 시작 — 지금 작업은 먼저 자동 저장에 남김
 async fn start_saved() {
+    if ved::first() { return; }
     if save::auto_save(true).await.is_none() { toast(w::KEEP_NOAUTO); return; }
     let y = save::auto_why();
     if !y.is_empty() { pg::say_new(&w::only_here_short(&y)); }

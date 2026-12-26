@@ -64,6 +64,6 @@ pub fn wire() {
     listen::<web_sys::Event>(&side, "change", None, |e| {
         let Some(t) = e.target().and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) else { return };
         let (Some(id), Ok(n)) = (t.get_attribute("data-vw"), t.value().parse::<f64>()) else { return };
-        with(|a| { let Some(k) = a.sel.clone() else { return }; a.snap(); set_view(a, &k, &id, n); a.place(&k); a.save(); kan::draw_prop(a); });
+        with(|a| { let Some(k) = a.sel.clone() else { return }; if hub::barred(a, &k, false) { kan::draw_prop(a); return; } a.snap(); set_view(a, &k, &id, n); a.place(&k); a.save(); kan::draw_prop(a); });
     });
 }

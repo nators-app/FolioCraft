@@ -891,6 +891,7 @@ fn draw_prop_in(a: &App) {
     if dk == "복합" {
         h += &format!(r#"<div class="kdat"><div class="pg2"><button id="kpBld" class="sdbtn pri" title="칸 안의 작은 칸마다 글은 두 번 눌러 쓰고, 그림은 서랍에서 끌어 놓습니다">칸 안 나누기 편집</button><label class="pf2">안 간격<input type="number" step="0.5" id="kpGap" value="{}"><i>mm</i></label></div></div>"#, d["간격"].as_f64().unwrap_or(1.5));
     }
+    h += &super::comp::panel_html(a, &k); // v2.6.29 등록한 칸에서 온 칸
     h += &format!(r#"<details class="kdat"><summary>이 칸을 내 견본으로</summary><div class="pg2"><input id="kpSaveName" placeholder="견본 이름" value="{}"><button id="kpSave" class="sdbtn">저장</button></div></details>"#, esc(&lab));
     h += &super::lay::html(a);
     box_.set_inner_html(&h);
@@ -911,6 +912,8 @@ pub fn prop_change(a: &mut App, mut f: impl FnMut(&mut App, &str)) {
     // 여러 칸을 골랐으면 모두에 (v2.6.3)
     let ks = super::multi::targets(a);
     if ks.is_empty() { return; }
+    // 모두 「잠김」이면 시작하지 않음 (고쳤다가 되돌리지 않게)
+    if ks.iter().all(|k| super::hub::lock_of(&a.s, k, a.page_of(k)) == "잠김") { super::hub::barred(a, &ks[0], false); return; }
     a.snap();
     for k in &ks {
         f(a, k);
@@ -968,9 +971,55 @@ pub fn load_lib(plan: &Value) -> Value {
     if let Some(t) = win().local_storage().ok().flatten().and_then(|ls| ls.get_item(LIB_KEY).ok().flatten()) { if let Ok(v) = serde_json::from_str::<Value>(&t) { add(&v); } }
     if let Some(t) = q("#libjson").and_then(|e| e.text_content()) { if let Ok(v) = serde_json::from_str::<Value>(&t) { add(&v); } }
     add(&plan["내견본"]);
+    seen(&lib, &stored().unwrap_or_default());
     lib
 }
-fn save_lib(a: &App) { if let Ok(Some(ls)) = win().local_storage() { let _ = ls.set_item(LIB_KEY, &serde_json::to_string(&a.lib).unwrap()); } }
+// 창을 둘 켜면 견본 목록을 함께 씀: 적기 바로 앞에 다시 읽어 이 창이 고친 견본만 바꿔 넣음
+type Sigs = BTreeMap<(String, String), String>;
+thread_local! { /// (이 창의 목록, 저장된 목록)이 마지막으로 어땠나: (갈래, 견본 번호) → 지문
+    static SEEN: RefCell<(Sigs, Sigs)> = const { RefCell::new((BTreeMap::new(), BTreeMap::new())) }; }
+fn stored() -> Option<Value> { win().local_storage().ok().flatten()?.get_item(LIB_KEY).ok().flatten().and_then(|t| serde_json::from_str(&t).ok()).filter(|v: &Value| v.is_object()) }
+fn sigs(lib: &Value) -> Sigs { ["칸", "레이아웃"].iter().flat_map(|k| lib[*k].as_array().into_iter().flatten().map(move |x| ((k.to_string(), sv(&x["id"])), super::safe::hash(&x.to_string())))).collect() }
+fn seen(mine: &Value, disk: &Value) { SEEN.with(|s| *s.borrow_mut() = (sigs(mine), sigs(disk))); }
+/// 이 PC의 견본 목록에 적음 → 다른 창도 고친 같은 견본들 (이 창의 것이 남음)
+pub(crate) fn save_lib(a: &mut App) -> Vec<Value> {
+    use pas_core::comp as c;
+    let Ok(Some(ls)) = win().local_storage() else { return vec![] };
+    let (mut both, mut alive, mut other) = (vec![], None, false);
+    if let Some(disk) = stored() {
+        let (m0, d0) = SEEN.with(|s| s.borrow().clone());
+        let (m1, d1) = (sigs(&a.lib), sigs(&disk));
+        for kind in ["칸", "레이아웃"] {
+            let of = |x: &Value| (kind.to_string(), sv(&x["id"]));
+            let mut dl: BTreeMap<String, Value> = BTreeMap::new(); let mut ord = vec![];
+            for x in disk[kind].as_array().into_iter().flatten() { ord.push(sv(&x["id"])); dl.insert(sv(&x["id"]), x.clone()); }
+            let mut out = vec![];
+            for mut x in a.lib[kind].as_array().cloned().unwrap_or_default() {
+                let k = of(&x);
+                let (mine, theirs) = (m0.get(&k) != m1.get(&k), d0.get(&k) != d1.get(&k));
+                match dl.remove(&k.1) {
+                    Some(d) if theirs && !mine => { other = true; x = d; }
+                    Some(d) if theirs && !c::same_def(&d, &x) => { if c::ready(&x) && c::ready(&d) && x["코드"] == d["코드"] { c::win(&mut x, &d); } both.push(d); }
+                    None if theirs && !mine => { other = true; continue; } // 다른 창에서 지움
+                    _ => {}
+                }
+                out.push(x);
+            }
+            for id in ord { if let Some(d) = dl.remove(&id) {
+                let k = of(&d);
+                if m0.contains_key(&k) { if d0.get(&k) == d1.get(&k) { continue; } alive = Some(sv(&d["name"])); } // 이 창에서 지움. 그 사이 다른 창에서 고친 것이면 남김
+                other = true; out.push(d);
+            } }
+            a.lib[kind] = Value::Array(out);
+        }
+    }
+    let t = serde_json::to_string(&a.lib).unwrap();
+    if ls.set_item(LIB_KEY, &t).is_ok() { let l = a.lib.clone(); seen(&l, &l); } else { super::pool::full_warn(); }
+    if other { add_lib_pats(a); }
+    let say = if let Some(x) = both.first() { Some(super::words::cp_both(&sv(&x["name"]), both.len())) } else { alive.map(|n| super::words::cp_alive(&n)) };
+    if let Some(s) = say { super::acts::later(1800, move || toast(&s)); } // 하던 일을 알리는 말 다음에
+    both
+}
 impl App {
     pub(crate) fn lib_used(&self) -> bool { self.lib["칸"].as_array().map(|a| !a.is_empty()).unwrap_or(false) || self.lib["레이아웃"].as_array().map(|a| !a.is_empty()).unwrap_or(false) }
 }
@@ -986,9 +1035,9 @@ pub fn add_lib_pats(a: &mut App) {
     a.cat.retain(|p| p.user.is_none());
     for (kind, page) in [("칸", false), ("레이아웃", true)] { for it in a.lib[kind].as_array().cloned().unwrap_or_default() { a.cat.push(item_pat(&it, page)); } }
 }
-pub fn refresh_lib(a: &mut App) {
+pub fn refresh_lib(a: &mut App) -> Vec<Value> {
+    let both = save_lib(a);
     add_lib_pats(a);
-    save_lib(a);
     if let Some(s) = q("#catSel") {
         let cur = selv("#catSel");
         let mut co = String::new();
@@ -996,6 +1045,7 @@ pub fn refresh_lib(a: &mut App) {
         s.set_inner_html(&co);
     }
     a.draw_pats(true);
+    both
 }
 /// v2.6.16 「칸 넣기」를 열어 내 견본 목록을 보임 (방금 등록한 칸이 바로 보이게)
 pub fn show_mine(a: &mut App) {
@@ -1035,12 +1085,25 @@ fn page_slots(a: &App, p: usize, keys: &[String]) -> (Vec<Slot>, Vec<Value>, Vec
         let kind = a.kind_of(k);
         sl.push((kind, g[0] - c0, g[1], g[2] - r0, g[3]));
         dt.push(a.s.dat.get(k).map(|d| template_dat(d)).unwrap_or(Value::Null));
-        st.push(a.s.sty.get(k).cloned().unwrap_or(Value::Null));
+        let mut x = a.s.sty.get(k).cloned().unwrap_or(Value::Null);
+        super::comp::strip(&mut x); // 코드는 붙일 때 새로 적음 (v2.6.29)
+        st.push(x);
     }
     (sl, dt, st)
 }
-/// v2.6.16 칸 등록: 고른 칸들을 「내 견본」에 (그림 자리는 비움 · with_text면 글도). 같은 이름을 고쳤으면 true
-pub fn register(a: &mut App, name: &str, keys: &[String], with_text: bool) -> bool {
+fn item_of(name: &str, cat: &str, slots: Vec<Slot>, dat: Vec<Value>, sty: Vec<Value>) -> Value {
+    json!({"id": "", "name": name, "cat": cat, "slots": slots.iter().map(|s| json!([s.0, s.1, s.2, s.3, s.4])).collect::<Vec<_>>(), "dat": dat, "sty": sty, "만든때": stamp()})
+}
+/// 글 · mm 자리 없이 칸 모양만 담는 견본 (오른쪽 패널의 「이 칸을 내 견본으로」)
+pub fn make_plain(a: &App, name: &str, keys: &[String]) -> Value {
+    let (mut sl, dt, mut st) = page_slots(a, a.page_of(&keys[0]), keys);
+    let dt: Vec<Value> = dt.iter().map(pool::full).collect();
+    for (i, d) in dt.iter().enumerate() { if sv(&d["종류"]) == "복합" { sl[i].0 = "mix".into(); } if let Some(o) = st[i].as_object_mut() { o.remove("gp"); } }
+    let cat = if sl.iter().any(|s| s.0 == "mix") { "복합".to_string() } else { cat_of(&sl).to_string() };
+    item_of(name, &cat, sl, dt, st)
+}
+/// v2.6.16 칸 등록: 고른 칸들의 견본 정의 (그림 자리는 비움 · with_text면 글도). 담는 일은 comp::save_item
+pub fn make_item(a: &App, name: &str, keys: &[String], with_text: bool) -> Value {
     let p = a.page_of(&keys[0]);
     let (mut sl, mut dt, mut st) = page_slots(a, p, keys);
     let g0 = [keys.iter().map(|k| a.s.geo[k][0]).min().unwrap_or(0), keys.iter().map(|k| a.s.geo[k][2]).min().unwrap_or(0)];
@@ -1062,10 +1125,9 @@ pub fn register(a: &mut App, name: &str, keys: &[String], with_text: bool) -> bo
         lab.push(json!(a.s.lab.get(k).cloned().unwrap_or_else(|| if is_orig(k) { sv(&a.ob(k)["label"]) } else { a.s.add.get(k).map(|x| x.label.clone()).unwrap_or_default() })));
     }
     let cat = if sl.iter().any(|s| s.0 == "mix") { "복합".to_string() } else { cat_of(&sl).to_string() };
-    let rep = lib_put(a, "칸", name, &cat, sl, dt, st);
-    if let Some(it) = a.lib["칸"].as_array_mut().and_then(|v| v.iter_mut().find(|x| sv(&x["name"]) == name && sv(&x["cat"]) == cat)) { it["속"] = json!({"mm": mm, "txt": txt, "rt": rt, "lab": lab}); }
-    refresh_lib(a);
-    rep
+    let mut it = item_of(name, &cat, sl, dt, st);
+    it["속"] = json!({"mm": mm, "txt": txt, "rt": rt, "lab": lab});
+    it
 }
 fn template_dat(d: &Value) -> Value {
     let mut t = d.clone();
@@ -1375,9 +1437,8 @@ fn wire_builder(el: &Element) {
                         "bSave" => {
                             let n = slots.len();
                             let cat = if b.mix { "복합".to_string() } else { cat_of(&slots).to_string() };
-                            let replaced = lib_put(a, "칸", &name, &cat, slots, dats, vec![Value::Null; n]);
-                            refresh_lib(a);
-                            toast(&format!("내 견본 「{}」 {} — 오른쪽 「★ 내 견본」에 있습니다", name, if replaced { "을 고쳤습니다" } else { "을 저장했습니다" }));
+                            let item = item_of(&name, &cat, slots, dats, vec![Value::Null; n]);
+                            super::comp::save_item(a, None, item, vec![], false, move |_, replaced, n| toast(&if n > 0 { super::words::cp_done(&name, n) } else { format!("내 견본 「{}」 {} — 오른쪽 「★ 내 견본」에 있습니다", name, if replaced { "을 고쳤습니다" } else { "을 저장했습니다" }) }));
                         }
                         "bPut" => {
                             let mut pat = mk_pat(name.clone(), slots, false, "내 견본");
@@ -1547,12 +1608,8 @@ pub fn wire_tools() {
             "kpSave" => with(|a| {
                 let Some(k) = a.sel.clone() else { return };
                 let name = { let n = inv("#kpSaveName"); if n.trim().is_empty() { kn(&a.kind_of(&k)).to_string() } else { n.trim().to_string() } };
-                let (mut sl, dt, st) = page_slots(a, a.cur, &[k.clone()]);
-                if sv(&dt[0]["종류"]) == "복합" { sl[0].0 = "mix".into(); } // 칸 안을 나눈 칸은 '복합' 견본으로
-                let cat = if sl[0].0 == "mix" { "복합".to_string() } else { cat_of(&sl).to_string() };
-                let rep = lib_put(a, "칸", &name, &cat, sl, dt, st);
-                refresh_lib(a);
-                toast(&format!("「{}」을 내 견본에 {}", name, if rep { "고쳐 저장했습니다" } else { "저장했습니다" }));
+                let item = make_plain(a, &name, &[k.clone()]);
+                super::comp::save_item(a, None, item, vec![k], false, move |_, rep, n| toast(&if n > 0 { super::words::cp_done(&name, n) } else { format!("「{}」을 내 견본에 {}", name, if rep { "고쳐 저장했습니다" } else { "저장했습니다" }) }));
             }).unwrap_or(()),
             "lbNew" => open_builder(None),
             "lbSave" => with(|a| {

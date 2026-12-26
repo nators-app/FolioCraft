@@ -87,7 +87,7 @@ fn users(a: &App, name: &str) -> Vec<String> { a.s.sty.iter().filter(|(k, s)| s[
 fn own_over(a: &App, k: &str) -> Vec<String> {
     let st = a.s.sty.get(k).cloned().unwrap_or(Value::Null);
     let Some(def) = st["ks"].as_str().and_then(|n| styles().get(n).cloned()) else { return vec![] };
-    st.as_object().map(|o| o.keys().filter(|x| x.as_str() != "ks" && x.as_str() != "z" && x.as_str() != "gp" && def.get(x.as_str()).is_some()).cloned().collect()).unwrap_or_default()
+    st.as_object().map(|o| o.keys().filter(|x| x.as_str() != "ks" && x.as_str() != "z" && x.as_str() != "gp" && x.as_str() != "cn" && def.get(x.as_str()).is_some()).cloned().collect()).unwrap_or_default()
 }
 fn strip_own(a: &mut App, k: &str, def: &Value) {
     let mut st = a.s.sty.get(k).cloned().filter(|s| s.is_object()).unwrap_or(json!({}));
@@ -97,19 +97,26 @@ fn strip_own(a: &mut App, k: &str, def: &Value) {
 fn auto_name(cur: &Value) -> String { (1..).map(|i| format!("스타일 {}", i)).find(|n| cur.get(n).is_none()).unwrap() }
 
 // ───── 이름표 ─────
+/// 칸 이름에서 저절로 짓는 이름표 (겹칠 때 붙는 번호는 빼고)
+pub fn auto_tag(a: &App, k: &str) -> String {
+    let lab = a.s.lab.get(k).cloned().unwrap_or_else(|| if is_orig(k) { sv(&a.ob(k)["label"]) } else { a.s.add.get(k).map(|x| x.label.clone()).unwrap_or_default() });
+    let base = lab.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| *c != '▌').take(30).collect::<String>().trim().to_string();
+    if base.is_empty() || pas_core::doc::tag_ok(&base).is_err() { kn(&a.kind_of(k)).to_string() } else { base }
+}
 /// 이름표 없는 살아 있는 칸에 보이는 이름으로 (겹치면 번호)
 pub fn fill_tags(a: &mut App) {
     let keys: Vec<String> = a.s.geo.keys().filter(|k| a.live(k)).cloned().collect();
     let mut used: HashSet<String> = a.s.tag.iter().filter(|(k, _)| a.live(k)).map(|(_, t)| t.clone()).collect();
+    let mut fresh = vec![];
     for k in keys {
         if a.s.tag.get(&k).map(|t| !t.is_empty()).unwrap_or(false) { continue; }
-        let lab = a.s.lab.get(&k).cloned().unwrap_or_else(|| if is_orig(&k) { sv(&a.ob(&k)["label"]) } else { a.s.add.get(&k).map(|x| x.label.clone()).unwrap_or_default() });
-        let mut base: String = lab.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| *c != '▌').take(30).collect::<String>().trim().to_string();
-        if base.is_empty() || pas_core::doc::tag_ok(&base).is_err() { base = kn(&a.kind_of(&k)).to_string(); }
+        let base = auto_tag(a, &k);
         let t = if used.contains(&base) { (2..).map(|i| format!("{} {}", base, i)).find(|t| !used.contains(t)).unwrap() } else { base };
         used.insert(t.clone());
+        fresh.push((k.clone(), t.clone()));
         a.s.tag.insert(k, t);
     }
+    log::forget(&fresh);
 }
 /// 배치표로 굳힐 때 칸에 이름표
 pub fn put_tag(a: &App, k: &str, b: &mut Value) {

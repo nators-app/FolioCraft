@@ -384,6 +384,50 @@ pub const GP_NONE: &str = "고른 칸이 그룹에 들어 있지 않습니다";
 pub const GP_IN: &str = "그룹 안으로 들어왔습니다 — 칸을 하나씩 고칩니다 (Esc 또는 그룹 밖을 누르면 나감)";
 pub fn gp_done(n: usize) -> String { format!("칸 {}개를 그룹으로 묶었습니다 — 하나만 고치려면 두 번 누르세요", n) }
 pub fn gp_off(n: usize) -> String { format!("그룹을 풀었습니다 (칸 {}개)", n) }
+// v2.6.29 등록한 칸과 쓴 곳의 이어짐
+pub const CP_CODE_TIP: &str = "이음 코드의 앞 다섯 자리는 등록한 칸, 뒤 세 자리는 그 안의 조각 번호입니다";
+pub fn cp_info(name: &str, places: usize, pages: usize, code: &str, r: i64, c: i64) -> String { format!("등록한 칸 「{}」 · 모두 {}곳(페이지 {}장)<br>코드 {} · {}행 {}열", name, places, pages, code, r, c) }
+pub fn cp_off_btn(n: usize) -> String { if n > 1 { format!("고른 칸 {}개 떼어 내기", n) } else { "이 칸만 떼어 내기".into() } }
+pub const CP_OFF_TIP: &str = "모양은 그대로 두고 이어짐만 끊습니다. 등록한 칸을 고쳐도 이 칸은 바뀌지 않습니다";
+pub const CP_HERE: &str = "이 모양으로 견본 고치기";
+pub const CP_HERE_TIP: &str = "지금 칸의 모양을 등록한 칸에 담고, 쓴 곳도 함께 바꿉니다. 몇 곳이 바뀌는지 먼저 보여 줍니다";
+pub fn cp_now(n: usize) -> String { format!("지금 견본에 맞추기 ({}곳)", n) }
+pub const CP_NOW_TIP: &str = "견본을 고칠 때 잠겨 있었거나 다른 문서에서 고쳐 아직 앞 모양인 곳을 맞춥니다";
+pub fn cp_title(name: &str) -> String { format!("「{}」을(를) 쓴 곳도 함께 바꿀까요?", name) }
+pub fn cp_now_title(name: &str) -> String { format!("「{}」 앞 모양이던 곳을 맞출까요?", name) }
+pub const CP_NOW_OK: &str = "맞추기";
+pub fn cp_both(name: &str, n: usize) -> String { format!("{} 다른 창에서도 고쳤습니다. 나중에 고친 이 창의 모양이 남았습니다", if n > 1 { format!("「{}」 등 견본 {}개를", name, n) } else { format!("견본 「{}」을(를)", name) }) }
+pub fn cp_alive(name: &str) -> String { format!("견본 「{}」은(는) 그 사이 다른 창에서 고쳐서 목록에 남겨 두었습니다", name) }
+pub fn cp_ask(places: usize, pages: usize, gone: usize, kept: usize, locked: usize, now: bool) -> String {
+    let mut s = if places > 0 { format!("쓴 곳 {}곳(페이지 {}장)이 바뀝니다.", places, pages) } else { "함께 바뀔 곳은 없습니다.".to_string() };
+    if gone > 0 { s += &format!(" 견본에서 뺀 칸 {}개가 지워집니다.", gone); }
+    if kept > 0 { s += &format!(" 따로 고친 칸 {}개는 남습니다.", kept); }
+    if locked > 0 { s += &format!(" 잠긴 {}곳은 바꾸지 않습니다.", locked); }
+    s + " 되돌리기 한 번이면 모두 돌아옵니다." + if now { "" } else { " 취소하면 견본도 고치지 않습니다." }
+}
+pub const CP_OK: &str = "함께 바꾸기";
+pub const CP_OK_ONLY: &str = "견본 고치기";
+pub fn cp_title_only(name: &str) -> String { format!("견본 「{}」을(를) 고칠까요?", name) }
+fn short(t: &str) -> String { let t = t.split_whitespace().collect::<Vec<_>>().join(" "); if t.is_empty() { return "빈 글".into(); } let c: Vec<char> = t.chars().collect(); if c.len() > 16 { format!("{}…", c[..15].iter().collect::<String>()) } else { t } }
+/// 글이 견본과 다를 때 꺼진 채로 보이는 고르는 칸. n = 글이 바뀌는 곳 수
+pub fn cp_pick(said: &[(String, String)], added: &[String], n: usize) -> String {
+    let at = if n > 0 { format!("({}곳)", n) } else { "(견본만)".into() };
+    match said.first() {
+        Some((x, y)) => format!("글도 바꾸기: 『{}』 → 『{}』{} {}", short(x), short(y), if said.len() > 1 { format!(" 등 글 {}개", said.len()) } else { String::new() }, at),
+        None => format!("새로 더한 칸의 글도 넣기: 『{}』{} {}", short(added.first().map(|x| x.as_str()).unwrap_or("")), if added.len() > 1 { format!(" 등 글 {}개", added.len()) } else { String::new() }, at),
+    }
+}
+pub fn cp_pick_note(said: &[(String, String)], added: &[String]) -> String {
+    if added.is_empty() { String::new() } else if said.is_empty() { "끄면 새로 더한 칸은 글을 비운 채 들어갑니다.".into() } else { format!("새로 더한 칸의 글 『{}』{}도 켤 때만 들어갑니다. 끄면 그 칸은 글을 비운 채 들어갑니다.", short(&added[0]), if added.len() > 1 { format!(" 등 {}개", added.len()) } else { String::new() }) }
+}
+pub const CP_KEPT: &str = " 견본과 쓴 곳의 글은 그대로 둡니다.";
+pub const CP_DRAWN: &str = " 도형 안에 더하거나 뺀 글은 도형과 함께 바뀝니다.";
+pub fn cp_kept_done(name: &str, same: bool) -> String { if same { format!("「{}」은(는) 글만 다르고 모양이 같아 그대로 두었습니다", name) } else { format!("「{}」의 모양만 바꿨습니다. 글은 그대로입니다", name) } }
+pub fn cp_done(name: &str, n: usize) -> String { if n > 0 { format!("「{}」을(를) 고치고 쓴 곳 {}곳을 함께 바꿨습니다", name, n) } else { format!("「{}」을(를) 고쳤습니다. 함께 바뀔 곳은 없습니다", name) } }
+pub fn cp_caught(name: &str, n: usize, locked: usize) -> String { let l = if locked > 0 { format!(" 잠긴 {}곳은 그대로입니다", locked) } else { String::new() }; if n > 0 { format!("「{}」 {}곳을 지금 견본에 맞췄습니다{}", name, n, l) } else if locked > 0 { l.trim().to_string() } else { "모두 지금 견본과 같습니다".into() } }
+pub fn cp_off(n: usize) -> String { format!("칸 {}개를 등록한 칸에서 떼어 냈습니다", n) }
+pub fn cp_news(name: &str, n: usize) -> String { let who = if n > 1 { format!("「{}」 등 {}개가", name, n) } else { format!("「{}」이(가)", name) }; format!("내 견본의 {} 이 문서에 든 더 새로운 모양으로 바뀌었습니다", who) }
+pub const CP_NONE: &str = "등록한 칸에서 온 칸을 고르세요";
 pub const REG_DO: &str = "칸으로 등록";
 pub const REG_DO_TIP: &str = "고른 칸들을 하나의 칸 견본으로 등록 (Ctrl+Shift+G). 「칸 넣기 → 내 견본」에서 다시 꺼내 씁니다";
 pub const REG_TITLE: &str = "칸으로 등록";
@@ -438,6 +482,7 @@ pub fn mq_done(n: usize, cross: bool) -> String { format!("{} 칸 {}개를 골�
 
 // v2.6.18 AI 제안 모두 받기
 pub const PROP_ALL_NOTE: &str = "위에서부터 차례로 한꺼번에 적용";
+pub const PROP_FAR: &str = "받기 전에 그림을 살펴봐 주세요. 받은 뒤에도 되돌리기로 돌아갑니다";
 pub const PROP_ALL_TIP: &str = "목록의 제안을 위에서부터 모두 받습니다. 되돌리기(Ctrl+Z) 한 번으로 모두 취소됩니다";
 pub fn prop_all_btn(n: usize) -> String { format!("모두 받기 ({}건)", n) }
 // v2.6.18 하던 작업 이어서
@@ -475,10 +520,23 @@ pub const ST_PIC_LOST: &str = "그림 없음";
 pub const ST_PIC_FULL: &str = "도장 하나에 그림은 20장까지 붙습니다. 넘는 그림은 붙이지 않았습니다";
 pub const ST_PIC_FAIL: &str = "그림을 저장하지 못했습니다. PAS 실행 파일로 켠 화면에서 다시 붙여 주세요";
 pub const ST_MOVE_OUT: &str = "페이지 밖에 놓아서 옮기지 않았습니다";
-pub fn st_moved(no: u64, p: usize) -> String { format!("{}번 도장을 {}페이지로 옮겼습니다 (되돌리기 됨)", no, p) }
+/// 바꾼 뒤 알림의 끝 (작가 12-26: 「되돌리기 됨」은 이미 되돌렸다는 말로 읽힘)
+pub const UNDO_ASK: &str = "변경이 마음에 안 드시면 Ctrl+Z를 눌러 주세요";
+pub fn st_moved(no: u64, p: usize) -> String { format!("{}번 도장을 {}페이지로 옮겼습니다. {}", no, p, UNDO_ASK) }
+pub fn st_deleted(no: u64) -> String { format!("{}번 도장을 지웠습니다. {}", no, UNDO_ASK) }
+pub fn st_all_done(n: usize) -> String { format!("도장 {}개를 지웠습니다. {}", n, UNDO_ASK) }
 pub fn st_pic_add(n: usize, max: usize) -> String { if n == 0 { format!("참고 그림 붙이기: 캡처한 뒤 Ctrl+V, 또는 여기를 눌러 고르기 ({}장까지)", max) } else { format!("그림 더 붙이기 (Ctrl+V) · {}/{}장", n, max) } }
 pub const HIST_TITLE: &str = "지난 도장 · AI 답 기록";
 pub const HIST_FIND: &str = "메모 · 답 · 칸 이름으로 찾기";
+pub const ST_ALL: &str = "전체 도장 지우기";
+pub const ST_ALL_TIP: &str = "문서의 도장을 모두 지웁니다. 지우기 전에 한 번 묻습니다";
+pub const ST_ALL_OK: &str = "모두 지우기";
+pub fn st_all_t(n: usize) -> String { format!("도장 {}개를 모두 지울까요?", n) }
+pub fn st_all_b(n: usize, ans: usize) -> String {
+    let no = n - ans;
+    let a = if no == 0 { "모두 AI 답이 달린 도장입니다.".to_string() } else if ans == 0 { "아직 AI 답이 달리지 않은 도장입니다. 지우면 AI가 이 부탁들을 읽지 못합니다.".to_string() } else { format!("AI 답이 달린 도장이 {}개, 아직 답이 없는 도장이 {}개입니다. 지우면 답이 없는 부탁은 AI가 읽지 못합니다.", ans, no) };
+    format!("{}\n지운 도장의 메모와 답은 「지난 도장」에 남고, 되돌리기(Ctrl+Z)로 다시 살릴 수 있습니다.", a)
+}
 pub const HIST_NOTE: &str = "처리한 도장은 문서 폴더의 「도장기록」에 쌓입니다. 문서를 바꿔 열어도 남고, AI도 이 기록을 읽을 수 있습니다";
 pub const HIST_FILE: &str = "처리한 검수 도장과 AI 답 기록. 붙인 그림은 옆 「도장그림」 폴더에 있음";
 pub const HIST_NONE: &str = "아직 처리한 도장이 없습니다. 이 버전부터 처리하는 도장이 여기에 쌓입니다";
@@ -518,12 +576,48 @@ pub const FT_OFF: &str = "꼬리말 글 빼기 (번호만)";
 pub const FT_BACK: &str = "꼬리말 처음대로";
 // ───── 나만의 테마 (theme.rs) ─────
 pub const TH_NAME: &str = "테마";
-pub const TH_OPEN: &str = "패널별로 꾸미기…";
-pub const TH_TITLE: &str = "나만의 테마";
+pub const TH_OPEN: &str = "테마와 스킨…";
+pub const TH_TITLE: &str = "테마와 스킨";
 pub const TH_NOTE: &str = "편집 화면만 바뀝니다. 포트폴리오 페이지와 출력 색은 그대로입니다.";
 /// (안쪽 값, 이름)
 pub const TH_PARTS: [(&str, &str); 7] = [("base", "전체"), ("menu", "메뉴바"), ("top", "아이콘줄"), ("ltb", "도구상자"), ("side", "도구창"), ("cl", "명령어 창"), ("board", "작업 바탕")];
 pub const TH_PATS: [(&str, &str); 4] = [("", "없음"), ("grid", "모눈"), ("line", "빗금"), ("dot", "점")];
+pub const SK_OWN: &str = "기본과 공식 스킨";
+pub const TH_ADD: &str = "테마 추가";
+pub fn th_new(n: usize) -> String { format!("내 테마 {n}") }
+pub fn th_added(n: &str) -> String { format!("「{n}」를 만들었습니다. 이제 고치는 것은 여기에 바로 담깁니다") }
+pub const TH_MINE: &str = "내 테마와 스킨";
+pub const TH_EDIT: &str = "꾸미기";
+pub const TH_BACK: &str = "처음 모양으로";
+pub const TH_PLAIN: &str = "처음 모양으로 돌렸습니다. 저장해 둔 테마와 스킨은 그대로 있습니다";
+pub const SK_SCREEN: &str = "이 스킨에 맞는 화면 밝기로 함께 바꿨습니다. 다른 테마를 고르면 되돌아옵니다";
+pub const SK_PUT: &str = "그림 넣기…";
+pub const SK_CHG: &str = "그림 바꾸기…";
+pub const SK_OFF: &str = "그림 빼기";
+pub const SK_FIT: &str = "놓기";
+pub const SK_FITS: [(&str, &str); 4] = [("cover", "꽉 채움"), ("tile", "이어 붙임"), ("bottom", "아래 끝"), ("right", "오른쪽 끝")];
+pub const SK_OP: &str = "뚜렷함";
+pub const SK_SIZE: &str = "크기";
+pub const SK_MOVE: &str = "움직임";
+pub const SK_MOVES: [(&str, &str); 4] = [("", "없음"), ("x", "옆으로"), ("y", "위로"), ("float", "둥실")];
+pub const SK_SP: &str = "한 바퀴(초)";
+pub const SK_STILL: &str = "움직임 멈추기";
+pub const SK_OUT: &str = "스킨 파일로 내보내기";
+pub const SK_IN: &str = "스킨 불러오기…";
+pub const SK_BIG: &str = "그림이 너무 큽니다. 한 장에 4MB까지 넣을 수 있습니다";
+pub const SK_DOTS: &str = "그림의 가로 · 세로가 너무 큽니다. 한 장은 1,600만 화소(4000×4000), 스킨 하나는 모두 합쳐 4,000만 화소까지입니다";
+pub const SK_CUT: &str = "빠르게 깜빡이거나 너무 긴 움직이는 그림은 첫 장면만 넣었습니다";
+pub fn th_over(n: &str) -> String { format!("「{n}」이(가) 이미 있습니다. 바꾸려면 저장을 한 번 더 누르세요") }
+pub const SK_SAFE: &str = "지난번에 스킨을 입힌 채 화면이 멈춘 것 같아 처음 모양으로 켰습니다. 스킨은 「테마와 스킨」에서 다시 고를 수 있습니다";
+pub const SK_FULL: &str = "이 PC에 스킨 그림을 담는 자리(50MB)가 찼습니다. 지금은 보이지만 나중에 그림이 사라질 수 있으니, 쓰지 않는 내 스킨을 골라 「이 테마 빼기」로 지워 주세요";
+pub const SK_KIND: &str = "PNG · JPG · GIF · WebP 그림만 넣을 수 있습니다";
+pub const SK_BAD: &str = "스킨 파일을 읽지 못했습니다. skin.json 이 든 zip 이나, 푼 폴더 안의 파일을 모두 골라 주세요";
+pub const SK_FAIL: &str = "그림을 이 브라우저에 담지 못했습니다";
+pub const SK_NONE: &str = "먼저 테마를 고르거나 색을 바꿔 주세요";
+pub fn sk_in(n: &str) -> String { format!("스킨 「{n}」을(를) 불러왔습니다") }
+pub fn sk_miss(n: usize) -> String { format!("그림 {n}개는 파일에 없거나 쓸 수 없어 빼고 불러왔습니다") }
+pub fn sk_out(n: &str) -> String { format!("{n} 파일로 내보냈습니다") }
+pub const SK_README: &str = "FolioCraft 스킨 고치는 법\r\n\r\n1. 이 압축 파일을 풉니다.\r\n2. 그림 파일을 고치거나 같은 이름의 새 그림으로 바꿉니다. PNG, JPG, GIF, WebP 를 쓸 수 있고, 움직이는 GIF 와 WebP 는 그대로 움직입니다. 한 장에 4MB까지입니다.\r\n3. 색이나 움직임은 skin.json 을 메모장으로 열어 고칩니다.\r\n4. 보기 > 테마와 스킨 > 「스킨 불러오기」에서 폴더 안의 파일을 모두 고르거나, 다시 zip 으로 묶어 고릅니다.\r\n\r\n자리 이름 (parts)\r\n  base 전체, menubar 메뉴바, iconbar 아이콘줄, toolbox 도구상자, panel 도구창, command 명령어 창, desktop 작업 바탕\r\n\r\n값\r\n  screen       dark 어두운 화면, light 밝은 화면에 맞춘 스킨\r\n  accent       강조색 0~360\r\n  hue          색 0~360\r\n  strength     진하기 0~50\r\n  light        밝기 -8~10\r\n  pattern      무늬: grid 모눈, line 빗금, dot 점, 비우면 없음\r\n  image        그림 파일 이름\r\n  fit          cover 꽉 채움, tile 이어 붙임, bottom 아래 끝, right 오른쪽 끝\r\n  opacity      그림의 뚜렷함 5~100. 글자가 있는 자리에서는 글자가 읽히는 만큼까지만 보입니다\r\n  size         그림 크기 10~300 (%)\r\n  move         x 옆으로, y 위로, float 둥실, 비우면 없음\r\n  seconds      한 번 도는 데 걸리는 초 2~120\r\n";
 pub const TH_HUE: &str = "색";
 pub const TH_SAT: &str = "진하기";
 pub const TH_LIT: &str = "밝기";
@@ -534,7 +628,7 @@ pub const TH_FOLLOW: &str = "지금은 「전체」의 색을 따릅니다. 아�
 pub const TH_FOLLOW_TOP: &str = "지금은 「아이콘줄」의 색을 따릅니다. 아래 값을 움직이면 메뉴바만 따로 정해집니다.";
 pub const TH_SAME_TOP: &str = "아이콘줄과 같게";
 pub const TH_SAVE: &str = "저장";
-pub const TH_NAME_PH: &str = "테마 이름";
+pub const TH_NAME_PH: &str = "내 테마 이름";
 pub const TH_NEED: &str = "테마 이름을 적어 주세요";
 pub const TH_TAKEN: &str = "처음부터 있는 테마 이름입니다. 다른 이름을 적어 주세요";
 pub const TH_DEL: &str = "이 테마 빼기";
@@ -615,6 +709,7 @@ pub const LEAVE_SAVE: &str = "저장하고 계속";
 pub const LEAVE_AUTO: &str = "자동 저장만 하고 계속";
 pub const LEAVE_AUTO_TIP: &str = "파일로 저장하지 않고 자동 저장 칸에만 남깁니다. 「최근 파일」에서 되찾을 수 있습니다";
 pub const LEAVE_NO: &str = "취소";
+pub const VED_FIRST: &str = "도형 편집 창에 저장하지 않은 것이 있습니다. 그 창을 먼저 저장하거나 닫아 주세요";
 pub const LEAVE_FAIL: &str = "저장하지 못해 멈췄습니다. 지금 작업은 그대로 있습니다";
 pub const ONLY_HERE_T: &str = "이 브라우저에만 남았습니다";
 pub const ONLY_HERE_OK: &str = "그래도 계속";
@@ -633,7 +728,25 @@ pub fn open_pic_miss(n: usize) -> String { format!("새로 넣은 그림 {}장�
 pub fn open_cannot(n: &str) -> String { format!("「{}」은 아직 열 수 없는 형식입니다. .folc · .pas.json · HTML 파일을 골라 주세요", n) }
 pub const AUTO_NONE: &str = "자동 저장이 아직 없습니다";
 pub const AUTO_EMPTY: &str = "그 칸은 비어 있습니다";
-pub fn auto_line(i: i64, t: &str, name: &str, n: i64) -> String { let s = pas_core::docname::stem(name); let s: String = if s.chars().count() > 24 { s.chars().take(23).chain(['…']).collect() } else { s.into() }; format!("자동저장 {} · {} · {} · 손본 칸 {}", i, t, s, n) }
+/// 자동 저장 한 줄의 글: 「12-26 10:20 · 6페이지 · 손본 칸 3」 (모르는 것은 뺌)
+pub fn auto_when(t: &str, pages: i64, n: i64) -> String { let mut s = t.to_string(); if pages > 0 { s += &format!(" · {}페이지", pages); } if n >= 0 { s += &format!(" · 손본 칸 {}", n); } s }
+pub fn auto_line(i: i64, when: &str, name: &str, from: &str) -> String { let s = pas_core::docname::stem(name); let s: String = if s.chars().count() > 24 { s.chars().take(23).chain(['…']).collect() } else { s.into() }; [format!("자동저장 {}", i), when.into(), s, from.into()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ") }
+pub const AUTO_FOLDER: &str = "폴더에서";
+pub const AUTO_FOLDER_TIP: &str = "저장 폴더의 「자동저장」에 있는 것입니다. 이 브라우저에는 없거나 내용이 다릅니다";
+pub const AUTO_HERE: &str = "이 브라우저에서";
+pub const AUTO_HERE_TIP: &str = "이 브라우저에 남은 것입니다. 저장 폴더에는 없거나 내용이 다릅니다";
+pub const AUTO_NEXT: &str = "다음 자동 저장 자리";
+pub const AUTO_VOID: &str = "비어 있음";
+pub const AUTO_BAD: &str = "읽지 못함";
+pub const AUTO_BAD_TIP: &str = "폴더의 자동 저장 파일을 읽지 못해 열 수 없습니다. 다른 칸은 그대로 열 수 있습니다";
+pub const AUTO_LOOK: &str = "폴더를 보는 중…";
+pub const AUTO_GONE: &str = "그 자동 저장이 그사이 없어졌습니다. 「열기」를 다시 눌러 골라 주세요";
+pub const AUTO_MISS: &str = "이름을 읽지 못했습니다";
+pub const AUTO_MISS_TIP: &str = "폴더가 잠깐 대답하지 않아 이름과 페이지 수를 모릅니다. 여는 것은 됩니다";
+pub const AUTO_NOLOOK: &str = "폴더를 보지 못해 열지 못했습니다. 잠시 뒤 「열기」를 다시 눌러 골라 주세요";
+pub const AUTO_BUSY: &str = "이름을 읽는 중…";
+pub const AUTO_NOFOLDER: &str = "폴더를 보지 못했습니다";
+pub const AUTO_MOVED: &str = "그사이 이 칸에 새 자동 저장이 들어왔습니다. 「열기」를 다시 눌러 골라 주세요";
 /// 오른쪽 세로 탭 줄: (번호, 이름, 여는 창, 단추 번호, 설명). 한 줄 더하면 탭이 늘어남. 창은 그 번호로 화면(body) 바로 아래에 만들어 두면 됨
 pub const RTABS: &[(&str, &str, &str, &str, &str)] = &[
     ("side", "도구", "#side", "sdTab", "도구 창: 그림 · 칸 넣기 · 고른 칸 · 레이어"),

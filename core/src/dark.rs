@@ -28,11 +28,12 @@ fn to_hsl(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
 /// 밝은 화면 색 → 어두운 화면 색
 fn turn(r: u8, g: u8, b: u8, al: f64, k: Kind) -> String {
     let (h, s, l) = to_hsl(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0);
+    // 창 뒤를 가리는 어두운 막: 테마 색을 띠지 않음 (작가 12-26 「스킨이 내 보고서도 가려」 — 막이 페이지까지 물들였음)
+    if k == Kind::Back && (0.2..0.95).contains(&al) && l < 0.5 { return format!("rgba({r},{g},{b},{al})"); }
     let (s2, l2) = match k {
         Kind::Text => if l > 0.85 { (s, l) } else { (s.min(0.55), (0.90 - 0.42 * l).clamp(0.62, 0.92)) },
         Kind::Back => {
             if al < 0.2 { (s.min(0.4), if l < 0.5 { 0.85 } else { 0.2 }) }          // 살짝 덮는 바탕
-            else if al < 0.95 && l < 0.5 { (s, l) }                                    // 뒤를 가리는 어두운 막
             else if l > 0.72 { (s.min(0.32) * if l > 0.985 { 0.0 } else { 1.0 }, 0.135 + (1.0 - l) * 0.55) }
             else if l < 0.22 { (s.min(0.2), 0.30) }                                    // 먹색 단추
             else { (s, l.min(0.42)) }
@@ -43,8 +44,9 @@ fn turn(r: u8, g: u8, b: u8, al: f64, k: Kind) -> String {
     // 나만의 테마(theme.rs)가 바꿀 수 있는 자리: 강조색 갈래는 색상만, 회색 갈래는 색상 · 진하기 · 밝기. 값을 주지 않으면 예전 색 그대로
     if s > 0.25 && (165.0..215.0).contains(&h) { return format!("hsl(var(--thA,{:.0}) {:.0}% {:.1}%{})", h, s2 * 100.0, l2 * 100.0, tail); }
     if s > 0.25 && l < 0.97 { return format!("hsl({:.0} {:.0}% {:.1}%{})", h, s2 * 100.0, l2 * 100.0, tail); } // 뜻이 있는 색(빨강 · 노랑)
+    if k == Kind::Text { return format!("hsl({:.0} {:.0}% {:.1}%{})", h, s2 * 100.0, l2 * 100.0, tail); } // 글과 아이콘은 바탕의 색조를 띠지 않음 (탁해지지 않게)
     let (ks, kl) = match k { Kind::Back if l2 > 0.25 => (0.6, 0.3), // 먹색 단추: 흰 글자가 읽히게
-         Kind::Text => (0.3, 0.0), Kind::Back => (1.0, 1.0), Kind::Line => (0.8, 0.8) };
+         Kind::Back => (1.0, 1.0), _ => (0.8, 0.8) };
     format!("hsl(var(--thH,{:.0}) calc({:.0}% + var(--thS,0%)*{}) calc({:.1}% + var(--thL,0%)*{}){})", h, s2 * 100.0, ks, l2 * 100.0, kl, tail)
 }
 fn hex(s: &str) -> Option<(u8, u8, u8, f64)> {
@@ -176,6 +178,8 @@ mod t {
         assert!(!c.contains(".sheet .c") && !c.contains(".e") && !c.contains("padding"));
         assert!(c.contains("body.dark #side,body.dark #cl,body.dark #board{--ink:"));
         assert!(super::css("a{color:#2E6E79;background:#C23B33}").contains("color:hsl(var(--thA,") && !super::css("a{background:#C23B33}").contains("--th"));
+        // 뒤를 가리는 막과 글자에는 테마 색이 섞이지 않음
+        let v = super::css(".v{background:rgba(20,30,32,.32);color:#4E585C}"); assert!(v.contains("rgba(20,30,32,0.32)") && !v.contains(".v:not(.sheet *){background:hsl") && !v.contains("--thH"), "{v}");
         assert!(c.contains("@media (max-width:9px){body.dark .f:not(.sheet *){border:1px solid "));
     }
 }

@@ -16,7 +16,7 @@ type Box4 = [f64; 4]; // 왼쪽 위 오른쪽 아래
 fn meet(a: Box4, b: Box4) -> Box4 { [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])] }
 fn empty(a: Box4) -> bool { a[2] - a[0] <= 1e-6 || a[3] - a[1] <= 1e-6 }
 fn around(m: &Mx, r: Box4) -> Box4 { let p = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])].map(|(x, y)| geom::ap(m, x, y)); p.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]) }
-fn inv(m: &Mx) -> Option<Mx> { let d = m[0] * m[3] - m[1] * m[2]; if d.abs() < 1e-12 { return None; } Some([m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]) }
+pub(super) fn inv(m: &Mx) -> Option<Mx> { let d = m[0] * m[3] - m[1] * m[2]; if d.abs() < 1e-12 { return None; } Some([m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]) }
 fn cm(m: &Mx) -> String { m.iter().map(|v| fix(*v, 6)).collect::<Vec<_>>().join(" ") + " cm\n" }
 fn path(s: &[Seg]) -> String {
     let n = |v: f64| fix(v, 3); let mut o = String::new();
@@ -36,7 +36,7 @@ impl Buf { fn w(&mut self, t: &str) { self.s.extend(t.bytes()); } }
 struct Clip { s: Vec<Seg>, b: Box4, eo: bool, plain: bool }
 
 struct Pen<'a> {
-    p: Pdf, pics: &'a [Option<Pic>], book: Book, fonts: HashMap<usize, Vec<Sub>>, gs: HashMap<String, usize>, im: HashMap<(u64, [u32; 4]), (usize, Mx)>, need: Vec<f64>, dpi: f64,
+    p: Pdf<'a>, pics: &'a [Option<Pic>], book: Book, fonts: HashMap<usize, Vec<Sub>>, gs: HashMap<String, usize>, im: HashMap<(u64, [u32; 4]), (usize, Mx)>, had: HashMap<(usize, [u64; 4]), (usize, Mx)>, need: Vec<f64>, dpi: f64,
     buf: Vec<Buf>, clips: Vec<Clip>, area: Box4, notes: Vec<String>, marks: Vec<(u8, String, usize)>, links: Vec<Vec<(Box4, String)>>, lost: usize,
 }
 fn rect(x: f64, y: f64, w: f64, h: f64) -> String { format!("{} {} {} {} re\n", num(x), num(y), num(w), num(h)) }
@@ -151,22 +151,23 @@ impl Pen<'_> {
     /// 그림 자료를 한 번만 넣음 → (번호, 바로 세우는 자리표)
     /// see = 보이는 자리(세운 그림의 0~1). 가려져 안 보이는 데가 있으면 보이는 만큼만 잘라 넣음 (잘라 낸 데가 파일에 남지 않게)
     fn picture(&mut self, no: usize, see: Box4) -> Option<(usize, Mx)> {
-        let pics = self.pics; let pc = pics.get(no)?.as_ref()?;
-        let key = pc.data.iter().fold(0xcbf29ce484222325u64 ^ pc.data.len() as u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
+        let had = (no, see.map(f64::to_bits)); if let Some(r) = self.had.get(&had) { return Some(*r); }
+        let pics = self.pics; let pc = pics.get(no)?.as_ref()?; let data = pc.data.get(); // 이 그림만 꺼냄
+        let key = data.iter().fold(0xcbf29ce484222325u64 ^ data.len() as u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
         use image::{metadata::Orientation as T, ImageDecoder};
-            let cur = std::io::Cursor::new(&pc.data[..]); let jpg = pc.ext == "jpg";
+            let cur = std::io::Cursor::new(&data[..]); let jpg = pc.ext == "jpg";
             let (icc, turn) = if jpg { let mut d = image::codecs::jpeg::JpegDecoder::new(cur).ok()?; (d.icc_profile().ok().flatten(), d.orientation().unwrap_or(T::NoTransforms)) } else { let mut d = image::codecs::png::PngDecoder::new(cur).ok()?; (d.icc_profile().ok().flatten(), T::NoTransforms) };
             let k = if self.dpi > 0.0 { (self.need.get(no).copied().unwrap_or(1.0) * self.dpi / 96.0).min(1.0) } else { 1.0 };
             let (w, h) = (pc.w, pc.h); let space = |p: &mut Pdf, n: usize| { let plain = ["", "/DeviceGray", "", "/DeviceRGB", "/DeviceCMYK"][n]; match &icc { Some(c) if c.len() > 128 && !c.windows(4).any(|w| w == b"sRGB") && c.get(16..20) == Some(match n { 1 => &b"GRAY"[..], 3 => b"RGB ", _ => b"CMYK" }) => { let i = p.stream(&format!("/N {}/Alternate{}", n, plain), c, true); format!("[/ICCBased {} 0 R]", i) } _ => plain.to_string() } };
             let m: Mx = match turn { T::Rotate90 => [0.0, 1.0, -1.0, 0.0, 1.0, 0.0], T::Rotate180 => [-1.0, 0.0, 0.0, -1.0, 1.0, 1.0], T::Rotate270 => [0.0, -1.0, 1.0, 0.0, 0.0, 1.0], T::FlipHorizontal => [-1.0, 0.0, 0.0, 1.0, 1.0, 0.0], T::FlipVertical => [1.0, 0.0, 0.0, -1.0, 0.0, 1.0], T::Rotate90FlipH => [0.0, 1.0, 1.0, 0.0, 0.0, 0.0], T::Rotate270FlipH => [0.0, -1.0, -1.0, 0.0, 1.0, 1.0], _ => ID };
         let v = around(&inv(&m)?, see); let (pw, ph) = (w as f64, h as f64); let c = [(v[0] * pw - 1.0).floor().max(0.0), (v[1] * ph - 1.0).floor().max(0.0), (v[2] * pw + 1.0).ceil().min(pw), (v[3] * ph + 1.0).ceil().min(ph)];
         let cut = c[2] > c[0] && c[3] > c[1] && (c[0].max(pw - c[2]) > pw * 0.01 || c[1].max(ph - c[3]) > ph * 0.01); let c = if cut { c } else { [0.0, 0.0, pw, ph] };
-        let key = (key, c.map(|v| v as u32)); if let Some(r) = self.im.get(&key) { return Some(*r); }
+        let key = (key, c.map(|v| v as u32)); if let Some(r) = self.im.get(&key).copied() { self.had.insert(had, r); return Some(r); }
         let m = geom::mul(&m, &[(c[2] - c[0]) / pw, 0.0, 0.0, (c[3] - c[1]) / ph, c[0] / pw, c[1] / ph]);
         let r = (|| -> Option<(usize, Mx)> {
             let head = |w: u32, h: u32, cs: &str| format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace{cs}/BitsPerComponent 8");
-            if jpg && k > 0.85 && !cut { let (n, adobe) = jpeg(&pc.data)?; let cs = space(&mut self.p, n); return Some((self.p.stream(&format!("{}{}/Filter/DCTDecode", head(w, h, &cs), if n == 4 && adobe { "/Decode[1 0 1 0 1 0 1 0]" } else { "" }), &pc.data, false), m)); }
-            let cur = std::io::Cursor::new(&pc.data[..]); let mut im = if jpg { image::DynamicImage::from_decoder(image::codecs::jpeg::JpegDecoder::new(cur).ok()?) } else { image::DynamicImage::from_decoder(image::codecs::png::PngDecoder::new(cur).ok()?) }.ok()?; let small = k <= 0.85; if cut { im = im.crop_imm(c[0] as u32, c[1] as u32, (c[2] - c[0]) as u32, (c[3] - c[1]) as u32); }
+            if jpg && k > 0.85 && !cut { let (n, adobe) = jpeg(&data)?; let cs = space(&mut self.p, n); return Some((self.p.stream(&format!("{}{}/Filter/DCTDecode", head(w, h, &cs), if n == 4 && adobe { "/Decode[1 0 1 0 1 0 1 0]" } else { "" }), &data, false), m)); }
+            let cur = std::io::Cursor::new(&data[..]); let mut im = if jpg { image::DynamicImage::from_decoder(image::codecs::jpeg::JpegDecoder::new(cur).ok()?) } else { image::DynamicImage::from_decoder(image::codecs::png::PngDecoder::new(cur).ok()?) }.ok()?; let small = k <= 0.85; if cut { im = im.crop_imm(c[0] as u32, c[1] as u32, (c[2] - c[0]) as u32, (c[3] - c[1]) as u32); }
             let (w, h) = (im.width(), im.height()); if small { im = im.resize_exact(((w as f64 * k).ceil() as u32).max(1), ((h as f64 * k).ceil() as u32).max(1), image::imageops::FilterType::CatmullRom); }
             let (w, h) = (im.width(), im.height()); let clear = im.color().has_alpha() && im.to_rgba8().pixels().any(|p| p.0[3] != 255);
             let cs = space(&mut self.p, 3);
@@ -180,7 +181,7 @@ impl Pen<'_> {
             let row = w as usize * n; let mut o = Vec::with_capacity(raw.len() + h as usize); for y in 0..h as usize { o.push(2); for x in 0..row { o.push(raw[y * row + x].wrapping_sub(if y > 0 { raw[(y - 1) * row + x] } else { 0 })); } }
             Some((self.p.stream(&format!("{}{}/DecodeParms<</Predictor 12/Colors {n}/Columns {w}>>", head(w, h, &cs), mask), &o, true), m))
         })()?;
-        self.im.insert(key, r); Some(r)
+        self.im.insert(key, r); self.had.insert(had, r); Some(r)
     }
     fn image(&mut self, o: &Value) {
         let (x, y, w, h) = (f(&o["x"]), f(&o["y"]), f(&o["w"]), f(&o["h"])); let m = geom::mx(&o["m"]); if w <= 0.0 || h <= 0.0 || !self.clip(o, around(&m, [x, y, x + w, y + h])) { return; }
@@ -280,17 +281,19 @@ fn jpeg(d: &[u8]) -> Option<(usize, bool)> {
     None
 }
 /// 장면 → PDF 파일. set = 출력 설정(없으면 문서 크기 그대로, 자리 셈은 미리보기와 같은 core의 outlay). 돌려줌: (파일, 알릴 말들)
-pub fn write(s: &Scene, set: &Value) -> Result<(Vec<u8>, Vec<String>), String> {
+pub fn write(s: &Scene, set: &Value) -> Result<(Vec<u8>, Vec<String>), String> { let mut b = vec![]; let n = write_to(s, set, &mut b)?; Ok((b, n)) }
+/// 만드는 대로 바로 내보냄(파일) — 그림이 많아도 메모리에는 한 장씩만
+pub fn write_to(s: &Scene, set: &Value, out: &mut dyn std::io::Write) -> Result<Vec<String>, String> {
     if s.pages.is_empty() { return Err("내보낼 페이지가 없습니다".into()); }
     if s.pages.iter().any(|p| p["pdf"] != 1) { return Err("화면이 PDF용으로 읽은 페이지가 아닙니다".into()); }
     pas_calc::font::set_pretendard(crate::sian_build::FONT_WOFF2);
-    let mut p = Pdf::default(); let (root, info, tree) = (p.hold(), p.hold(), p.hold());
+    let full = |e: std::io::Error| format!("PDF를 파일로 쓰지 못했습니다. 디스크에 빈 자리가 있는지 확인해 주세요 ({})", e); let mut p = Pdf::to(out); let (root, info, tree) = (p.hold(), p.hold(), p.hold());
     // 같은 그림을 가장 크게 쓴 곳 (해상도로 줄일 때)
     let mut need = vec![0.0f64; s.pics.len()];
     let size = |pg: &Value| { let mm = |v: f64| (v * 25.4 / 96.0 * 100.0).round() / 100.0; (mm(f(&pg["w"])), mm(f(&pg["h"]))) }; // 0.01mm로 맞춤
     let mut jobs: Vec<(usize, usize, Lay)> = vec![]; let mut n = 0; while n < s.pages.len() { let l = lay(size(&s.pages[n]), set); let k = l.at.len().min(s.pages.len() - n); jobs.push((n, k, l)); n += k; }
     for (n, k, l) in &jobs { for i in 0..*k { for x in arr(&s.pages[n + i]["items"]) { if x["t"] == "i" { let no = x["n"].as_u64().unwrap_or(0) as usize; if let (Some(v), Some(Some(pc))) = (need.get_mut(no), s.pics.get(no)) { let m = geom::mx(&x["m"]); let g = l.k; let (a, b) = (m[0].hypot(m[1]) * f(&x["w"]) * g, m[2].hypot(m[3]) * f(&x["h"]) * g); let (lo, hi) = (pc.w.min(pc.h).max(1) as f64, pc.w.max(pc.h).max(1) as f64); *v = v.max((a.max(b) / hi).max(a.min(b) / lo)); } } } } }
-    let mut d = Pen { p, pics: &s.pics, book: Book::default(), fonts: HashMap::new(), gs: HashMap::new(), im: HashMap::new(), need, dpi: f(&set["해상도"]).clamp(0.0, 1200.0), buf: vec![], clips: vec![], area: [0.0; 4], notes: vec![], marks: vec![], links: (0..jobs.len()).map(|_| vec![]).collect(), lost: 0 };
+    let mut d = Pen { p, pics: &s.pics, book: Book::default(), fonts: HashMap::new(), gs: HashMap::new(), im: HashMap::new(), had: HashMap::new(), need, dpi: f(&set["해상도"]).clamp(0.0, 1200.0), buf: vec![], clips: vec![], area: [0.0; 4], notes: vec![], marks: vec![], links: (0..jobs.len()).map(|_| vec![]).collect(), lost: 0 };
     let ids: Vec<usize> = jobs.iter().map(|_| d.p.hold()).collect(); let mut whose: HashMap<i64, usize> = HashMap::new(); let mut boxes = vec![];
     for (j, (n, k, l)) in jobs.iter().enumerate() {
         let (pw, ph) = (l.w * MM, l.h * MM); let one = l.at.len() == 1;
@@ -300,34 +303,42 @@ pub fn write(s: &Scene, set: &Value) -> Result<(Vec<u8>, Vec<String>), String> {
             let (kx, ky) = (w / f(&pg["w"]).max(1.0), h / f(&pg["h"]).max(1.0));
             d.page(pg, &[kx, 0.0, 0.0, -ky, x, ph - y], l.bleed * MM / kx, j); if one { trim = [x, ph - y - h, x + w, ph - y]; } }
         if !l.lines().is_empty() { let t: String = l.lines().iter().map(|q| path(&[Seg::M(q[0] * MM, ph - q[1] * MM), Seg::L(q[2] * MM, ph - q[3] * MM)])).collect(); d.b().w(&format!("q\n0 G 0.25 w\n{}S\nQ\n", t)); }
-        let b = d.buf.pop().expect("페이지"); boxes.push((b, pw, ph, trim, l.bleed * MM));
+        let b = d.buf.pop().expect("페이지"); let c = d.p.stream("", &b.s, true); d.p.fine().map_err(full)?; boxes.push((c, b.res, pw, ph, trim, l.bleed * MM));
     }
     if !d.book.missing.is_empty() { let t: String = d.book.missing.iter().take(12).collect(); d.note(&format!("화면과 같은 글꼴을 찾지 못해 다른 글꼴로 넣은 글자가 있습니다: {}", t)); }
     if d.lost > 0 || s.pics.iter().any(|x| x.is_none()) { d.note("읽지 못한 그림이 있어 빠졌습니다"); }
     let mut fonts: Vec<_> = std::mem::take(&mut d.fonts).into_iter().collect(); fonts.sort_by_key(|x| x.0); let mut no = 0; for (fi, l) in &fonts { crate::cdp::step("글꼴 넣는 중", 0, 0)?; for sb in l { no += 1; sb.write(&mut d.p, &d.book.faces[*fi], no * 7919); } }
-    for (j, (b, pw, ph, t, bl)) in boxes.into_iter().enumerate() {
+    for (j, (c, res, pw, ph, t, bl)) in boxes.into_iter().enumerate() {
         crate::cdp::step(&format!("페이지 묶는 중 {}/{}", j + 1, jobs.len()), j + 1, jobs.len())?;
-        let c = d.p.stream("", &b.s, true); let mut an = String::new();
+        let mut an = String::new();
         for (r, h) in std::mem::take(&mut d.links[j]) {
             let to = if let Some(n) = h.strip_prefix("#pg") { match n.parse::<i64>().ok().and_then(|n| whose.get(&n)) { Some(k) => format!("/Dest[{} 0 R/Fit]", ids[*k]), None => continue } } else if ["http://", "https://", "mailto:"].iter().any(|k| h.to_lowercase().starts_with(k)) { format!("/A<</S/URI/URI{}>>", uri(&h)) } else { continue };
             let i = d.p.add(format!("<</Type/Annot/Subtype/Link/Rect[{} {} {} {}]/Border[0 0 0]/F 4{}>>", num(r[0]), num(r[1]), num(r[2]), num(r[3]), to)); an += &format!("{} 0 R ", i);
         }
         let q = |b: [f64; 4]| format!("[{} {} {} {}]", num(b[0]), num(b[1]), num(b[2]), num(b[3])); let whole = [0.0, 0.0, pw, ph];
         let bx = if t == whole { String::new() } else { format!("/BleedBox{}/TrimBox{}", q(meet([t[0] - bl, t[1] - bl, t[2] + bl, t[3] + bl], whole)), q(meet(t, whole))) };
-        d.p.set(ids[j], format!("<</Type/Page/Parent {tree} 0 R/MediaBox{}/Rotate 0{}/Resources<<{}>>/Contents {c} 0 R/Group<</S/Transparency/CS/DeviceRGB>>{}>>", q(whole), bx, Pen::dict(&b.res), if an.is_empty() { an } else { format!("/Annots[{}]", an.trim_end()) }));
+        d.p.set(ids[j], format!("<</Type/Page/Parent {tree} 0 R/MediaBox{}/Rotate 0{}/Resources<<{}>>/Contents {c} 0 R/Group<</S/Transparency/CS/DeviceRGB>>{}>>", q(whole), bx, Pen::dict(&res), if an.is_empty() { an } else { format!("/Annots[{}]", an.trim_end()) }));
     }
     let toc = outline(&mut d.p, &d.marks, &ids);
     d.p.set(tree, format!("<</Type/Pages/Count {}/Kids[{}]>>", ids.len(), ids.iter().map(|i| format!("{} 0 R", i)).collect::<Vec<_>>().join(" ")));
     d.p.set(root, format!("<</Type/Catalog/Pages {tree} 0 R/Lang(ko-KR)/ViewerPreferences<</DisplayDocTitle true/PrintScaling/None/PickTrayByPDFSize true>>{}>>", toc.map(|t| format!("/Outlines {} 0 R", t)).unwrap_or_default()));
     d.p.set(info, format!("<</Title{}/Producer(PAS)/CreationDate(D:{}Z)>>", text(&s.title), chrono::Utc::now().format("%Y%m%d%H%M%S")));
-    Ok((d.p.done(root, info), d.notes))
+    d.p.done(root, info).map_err(full)?; Ok(d.notes)
 }
 /// 만든 파일을 다시 열어 장 수와 용지 크기가 셈과 같은지 (0.1mm 안)
 pub fn check(b: Vec<u8>, s: &Scene, set: &Value) -> Result<Vec<u8>, String> {
-    let l = crate::pdfr::sizes(b.clone())?; let mut n = 0;
-    for (w, h) in &l { let Some(p) = s.pages.get(n) else { return Err("만든 PDF의 페이지 수가 다릅니다".into()) }; let v = lay((f(&p["w"]) * 25.4 / 96.0, f(&p["h"]) * 25.4 / 96.0), set); if (v.w - w).abs() > 0.1 || (v.h - h).abs() > 0.1 { return Err(format!("만든 PDF의 용지 크기가 다릅니다 ({:.1}×{:.1}mm)", w, h)); } n += v.at.len(); }
+    same(&crate::pdfr::sizes(b.clone())?, s, set)?; Ok(b)
+}
+/// 파일로 쓴 것을 다시 봄. 통째로 여는 것은 작은 파일만 (큰 문서에서 메모리를 다시 다 쓰지 않게)
+pub fn check_file(p: &std::path::Path, s: &Scene, set: &Value) -> Result<(), String> {
+    let why = |e| crate::fsname::why(&e, p); let mut f = std::fs::File::open(p).map_err(why)?; same(&super::pdfobj::reopen(&mut f)?, s, set)?;
+    if f.metadata().map_err(why)?.len() <= 64 << 20 { same(&crate::pdfr::sizes(std::fs::read(p).map_err(why)?)?, s, set)?; } Ok(())
+}
+fn same(l: &[(f64, f64)], s: &Scene, set: &Value) -> Result<(), String> {
+    let mut n = 0;
+    for (w, h) in l { let Some(p) = s.pages.get(n) else { return Err("만든 PDF의 페이지 수가 다릅니다".into()) }; let v = lay((f(&p["w"]) * 25.4 / 96.0, f(&p["h"]) * 25.4 / 96.0), set); if (v.w - w).abs() > 0.1 || (v.h - h).abs() > 0.1 { return Err(format!("만든 PDF의 용지 크기가 다릅니다 ({:.1}×{:.1}mm)", w, h)); } n += v.at.len(); }
     if n < s.pages.len() { return Err("만든 PDF의 페이지 수가 다릅니다".into()); }
-    Ok(b)
+    Ok(())
 }
 /// 책갈피 나무
 fn outline(p: &mut Pdf, l: &[(u8, String, usize)], pages: &[usize]) -> Option<usize> {

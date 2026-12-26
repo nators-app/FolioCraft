@@ -3,14 +3,12 @@
 //! - 새로 만들기: 창에서 정한 크기로 지금 폴더에 빈 문서를 새 이름으로 만들어 엶. 만들 때 저장하지 않은 것이 있으면 먼저 물음. 있던 파일은 그대로
 //! - 열기: 단추 하나로 문서 · 배치표 · HTML. 무엇인지는 파일 이름으로 알아봄
 //! - 형식을 지정하여 열기: 같은 HTML도 칸으로 바꿀지, 원본 모양 그대로 볼지 고름
-//! - 최근 파일: 자동 저장 1~10 (메뉴표의 `@자동저장` 자리를 채움)
+//! - 최근 파일(자동 저장 목록)은 autolist.rs
 use super::*;
 use super::words as w;
 use web_sys::HtmlInputElement;
 
 thread_local! { static START: RefCell<JsValue> = const { RefCell::new(JsValue::NULL) }; }
-thread_local! { static AUTOS: RefCell<Vec<(i64, String)>> = const { RefCell::new(Vec::new()) }; }
-const KEY: &str = "auto:";
 
 fn leave() { Reflect::set(&win(), &"__pasLeave".into(), &true.into()).ok(); }
 fn stay() { Reflect::set(&win(), &"__pasLeave".into(), &false.into()).ok(); }
@@ -18,6 +16,7 @@ pub fn dirty() -> bool { with(|a| a.unexported()).unwrap_or(true) }
 
 /// 지금 문서를 떠나기 전: 저장하지 않은 것이 있으면 어떻게 할지 묻고, 남긴 뒤에만 f
 pub fn gate(title: &str, f: impl FnOnce() + 'static) {
+    if ved::first() { return; }
     if !dirty() { f(); return; }
     if let Some(o) = q("#leaveAsk") { o.remove(); }
     let b = create("div", "keepbar"); b.set_id("leaveAsk"); b.set_attribute("role", "alertdialog").ok();
@@ -133,32 +132,6 @@ pub fn open_as() {
 }
 fn hide() { if let Some(d) = q("#asDlg") { cls(&d, "on", false); } }
 
-// ───────────────────────── 최근 파일 (자동 저장) ─────────────────────────
-/// 메뉴에 보일 줄을 미리 읽어 둠 (메뉴는 기다리지 않고 펼쳐지므로)
-pub async fn refresh() {
-    let Some((_, v)) = save::autos().await else { return };
-    let mut v: Vec<_> = v.into_iter().collect();
-    v.sort_by(|a, b| b.1.0.total_cmp(&a.1.0)); // 새것이 위
-    AUTOS.with(|a| *a.borrow_mut() = v.iter().map(|(i, (t, name, n))| (*i, w::auto_line(*i, &save::hm(*t), name, *n))).collect());
-}
-/// 메뉴표의 `@자동저장` 자리
-pub fn rows() -> Vec<(String, String, bool)> {
-    let v: Vec<_> = AUTOS.with(|a| a.borrow().iter().map(|(i, n)| (format!("{KEY}{i}"), n.clone(), false)).collect());
-    if v.is_empty() { vec![(format!("{KEY}0"), w::AUTO_NONE.into(), false)] } else { v }
-}
-/// 그 줄을 고름. 내 줄이 아니면 거짓
-pub fn pick(k: &str) -> bool {
-    let Some(i) = k.strip_prefix(KEY).and_then(|x| x.parse::<i64>().ok()) else { return false };
-    if i > 0 { spawn_local(open_auto(i)); }
-    true
-}
-pub async fn open_auto(slot: i64) {
-    match call("autoGet", &[JsValue::from_f64(slot as f64)]).await {
-        Ok(v) if v.as_string().is_some() => resume::open_auto(slot as f64, v.as_string().unwrap_or_default()).await,
-        _ => toast(w::AUTO_EMPTY),
-    }
-}
-
 pub fn wire() {
     let s = create("style", ""); s.set_text_content(Some(CSS)); doc().head().unwrap().append_child(&s).ok();
     if let Some(i) = q("#ldAny") {
@@ -170,8 +143,7 @@ pub fn wire() {
             take(f);
         });
     }
-    spawn_local(refresh());
-    listen::<web_sys::Event>(win().as_ref(), "focus", None, |_| spawn_local(refresh())); // 다른 창에서 남긴 것도
+    autolist::wire();
 }
 const CSS: &str = "#asDlg .bwin{width:min(460px,calc(92vw/var(--uiz,1)))}#asDlg .asr{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:1px solid var(--rule);border-radius:8px;padding:9px 12px;margin:8px 0 0;cursor:pointer}#asDlg .asr:hover,#asDlg .asr:focus-visible{border-color:var(--teal)}#asDlg .asr b{display:block;font-size:13px}#asDlg .asr small{display:block;color:var(--ink3);font-size:11.5px;margin-top:2px}#asDlg .mut{margin-top:10px;font-size:11.5px;color:var(--ink3)}#loadPop{max-height:calc(100vh/var(--uiz,1) - var(--hh,86px) - 16px);overflow-y:auto}@media print{#asDlg,#leaveAsk{display:none!important}}";
 

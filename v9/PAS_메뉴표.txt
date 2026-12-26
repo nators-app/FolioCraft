@@ -24,6 +24,7 @@
 그리기 | 「도형 고치기」를 연 뒤에 쓸 수 있습니다
 도형속 | 「도형 고치기」에서 안의 선 · 면 · 글을 하나 고르세요
 그룹 | 그룹에 든 칸을 고르세요
+이음 | 등록한 칸에서 붙인 칸을 고르세요
 조각 | 여러 조각으로 나뉜 칸을 고르세요
 모양 | 먼저 「모양 복사」로 모양을 담아 두세요
 담음 | 먼저 칸을 복사하세요
@@ -50,6 +51,7 @@ file.new | 새로 만들기… | do newdoc | | | | | 크기 · 방향 · 여백 
 file.home | 시작 화면 | do home | | | | | 최근 문서와 새 문서 크기를 한 화면에서 고름
 file.open | 열기… | click #bLoad | Ctrl+O! | | open | | PAS 문서 · 예전 저장 파일 · HTML · 자동 저장 10칸을 한 창에서 엶
 file.openas | 형식을 지정하여 열기… | do openas | | | | | 같은 HTML도 칸으로 바꿀지 원본 모양 그대로 볼지 골라서 엶
+file.smart | 스마트 오브젝트 열기… | do ved | | 칸1+풀림 | | | 고른 칸을 따로 뜨는 편집 창에서 고침. 저장하면 문서의 칸이 바뀜
 file.save | 저장 | do save | Ctrl+S! | | save | | 저장 창 없이 바로 저장. 앞서 저장한 파일은 그대로 둠
 file.saveas | 다른 이름으로 저장… | click #bSave | Ctrl+Shift+S! | | save | | 이름 · 폴더 · 자동 저장 정하기
 file.revert | 마지막 저장으로 되돌리기… | do revert | | 실행+저장본 | reset | | 마지막으로 저장한 파일을 다시 엶. 저장한 시각을 보이고 한 번 묻고, 지금 작업은 먼저 자동 저장에 남김
@@ -150,6 +152,8 @@ or.d | 뒤로 | act down | Ctrl+[ | 칸1+풀림 | down1 | |
 or.b | 맨 뒤로 | act back | Ctrl+Shift+[ | 칸1+풀림 | toback | |
 gp.do | 그룹으로 묶기 | act group | Ctrl+G | 칸2+풀림 | group | |
 gp.un | 그룹 풀기 | act ungroup | Ctrl+Alt+G | 그룹 | ungroup | |
+comp.un | 등록한 칸에서 떼어 내기 | act cpoff | | 이음 | ungroup | | 모양은 그대로 두고 이어짐만 끊음
+comp.here | 이 모양으로 견본 고치기 | act cphere | | 이음 | plusbox | | 쓴 곳도 함께 바꿈. 몇 곳인지 먼저 보여 줌
 lk.0 | 자유 | cmd LOCK F | Ctrl+Alt+L | 칸1 | unlock | 하나 lock:자유 | 무엇이든 고칠 수 있음
 lk.1 | 꾸밈만 고치기 | cmd LOCK S | | 칸1 | | 하나 lock:꾸밈만 | 자리 · 크기 · 글은 그대로 지킴
 lk.2 | 글만 고치기 | cmd LOCK T | | 칸1 | | 하나 lock:글만 | 자리 · 크기 · 꾸밈은 막음
@@ -176,6 +180,8 @@ im.orig | 처음 그림으로 | click [data-vwo] | | 그림+풀림+바꾼그림 
 im.list | 그림 목록… | cmd LINKS | | | copyall | |
 ; 도형
 sh.edit | 도형 고치기 | cmd SHAPE | | 도형+풀림 | poly | 켬 shp |
+sh.win | 편집 창으로 열기… | do ved | | 칸1+풀림 | frame | | 화면 가득 펼쳐서 마우스로 고침. 저장하기 전까지 원래 칸은 그대로
+sh.smart | 스마트 오브젝트로 저장… | do smart | | 칸1 | export | | 칸 하나를 svg 파일 하나로. 그림과 레이어가 파일 안에 함께 들어감
 sh.poly | 영역 그리기 | shp 영역 | | 그리기 | poly | 하나 sht:영역 |
 sh.rect | 네모 그리기 | shp 네모 | | 그리기 | rect | 하나 sht:네모 |
 sh.line | 선 긋기 | shp 선 | | 그리기 | line | 하나 sht:선 |
@@ -313,7 +319,8 @@ v.log | 지난 명령 기록 | do cllog | F2!, Shift+F2! | | | 켬 cllog | 글�
 v.th0 | 밝게 | set pas-theme:light | | | | 하나 pas-theme:light |
 v.th1 | 다크모드 | set pas-theme:dark | | | | 하나 pas-theme:dark |
 v.th2 | 컴퓨터 설정대로 | set pas-theme:auto | | | | 하나 pas-theme:auto |
-v.look | 나만의 테마… | look open | | | | | 패널마다 색 · 밝기 · 무늬를 정하고 이름 붙여 저장
+v.look | 테마와 스킨… | look open | | | | | 공식 스킨을 고르거나, 패널마다 색 · 그림 · 움직임을 바꿔 내 스킨으로 저장
+v.look0 | 처음 모양으로 | look off | Ctrl+Alt+0! | | | | 테마와 스킨을 벗김. 저장해 둔 것은 그대로
 v.dark | 다크모드 바꾸기 | cmd DARK | | | | |
 v.wh0 | 위아래로 이동 | set pas-wheel:scroll | | | | 하나 pas-wheel:scroll |
 v.wh1 | 확대 · 축소 | set pas-wheel:zoom | | | | 하나 pas-wheel:zoom | 캐드처럼
@@ -329,7 +336,7 @@ ai.ext | 바깥 프로그램… | do aiext | | 실행 | | | AI가 함께 쓸 Pho
 ai.map | 데이터 지도 | do dmap | | 실행 | | | 어느 그림이 어디 쓰였나 · 안 쓴 자료 · 낱말 찾기
 ai.mem | 기억 | do mem | | 실행 | | | 프로젝트별 결정 · 도장 답 · 사실 값을 보고 고침
 ai.stamp | 검수 도장 찍기 | click #bStamp | | | stamp | 켬 stamping | 페이지에 도장을 찍고 AI에게 할 말을 적음
-ai.stdel | 도장 모두 지우기 | stamp all | | 도장 | trash | | 되돌리기 됨
+ai.stdel | 전체 도장 지우기… | stamp all | | 도장 | trash | | 한 번 묻고 지움. 마음에 안 들면 Ctrl+Z
 ; ── 도움말
 h.how | 도움말 | do how | F1! | | help | | 사용법을 보고 낱말로 찾음
 h.cmd | 모든 명령 | cmd HELP | | | terminal | |
@@ -347,6 +354,7 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
   file.new =N
   file.open =O
   file.openas =A
+  file.smart =S
   > 최근 파일 열기 =R
     @자동저장
   -
@@ -493,6 +501,8 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
     im.list
   > 도형
     sh.edit
+    sh.win
+    sh.smart
     -
     sh.poly
     sh.rect
@@ -549,6 +559,8 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
   in.pat
   in.comp
   in.reg
+  comp.here
+  comp.un
   in.cdel
   -
   in.add
@@ -662,11 +674,12 @@ b.more | 더 보기 | do more | | | | | 자리가 모자라 넘어온 아이콘
   v.dock
   v.log
   -
+  v.look
   > 화면 밝기
     v.th0
     v.th1
     v.th2
-    v.look
+    v.look0
   > 표시줄 크기
     v.u0
     v.u1
@@ -813,8 +826,10 @@ AI A
     -
     im.over
     im.orig
-  > 도형
+  > 도형 · 스마트 오브젝트
     sh.edit
+    sh.win
+    sh.smart
   > 글자 · 문단
     tx.font
     tx.para
@@ -861,6 +876,8 @@ AI A
     gp.un
     -
     in.reg
+    comp.here
+    comp.un
   > 잠금
     lk.0
     lk.1

@@ -55,6 +55,7 @@ pub fn open(print: bool) {
     DIR.with(|d| d.set("auto"));
     conv::restore_out();
     pick("#oFit", "맞추기");
+    if let Some(i) = q("#oOrig").and_then(|e| e.dyn_into::<HtmlInputElement>().ok()) { i.set_checked(false); } // 언제나 꺼진 채로 열림
     if out::selv("#oScope") == "직접" { pick("#oScope", "전체"); }
     if print { pick("#oScope", "전체"); pick("#oFmt", "글자"); }
     let more = [("#oUp", "1"), ("#oMargin", "0"), ("#oMark", "0"), ("#oBleed", "0")].iter().any(|(id, d)| out::selv(id) != *d);
@@ -76,8 +77,8 @@ fn draw() {
     let up = num("#oUp") as usize;
     let show = |id: &str, on: bool| if let Some(e) = q(id).and_then(|e| e.closest(".row").ok().flatten()) { css(&e, "display", if on { "" } else { "none" }); };
     for (id, on) in [("#oPages", out::selv("#oScope") == "직접"), ("#oPaper", paper_on), ("#oDir", paper_on), ("#oUse", live), ("#oDpi", !live), ("#oQ", f == "pdf" || f == "jpg"),
-        ("#oFit", paper_on && up < 2 && num("#oMargin") == 0.0 && paper(doc_mm()).is_some()), ("#oUp", paper_on), ("#oMargin", paper_on), ("#oMark", paper_on && up < 2), ("#oBleed", paper_on && f == "글자" && up < 2), ("#oClean", !live)] { show(id, on); }
-    if let Some(e) = q("#oMore") { css(&e, "display", if paper_on || !live { "" } else { "none" }); }
+        ("#oFit", paper_on && up < 2 && num("#oMargin") == 0.0 && paper(doc_mm()).is_some()), ("#oUp", paper_on), ("#oMargin", paper_on), ("#oMark", paper_on && up < 2), ("#oBleed", paper_on && f == "글자" && up < 2), ("#oClean", !live), ("#oOrig", live && f != "글자")] { show(id, on); }
+    if let Some(e) = q("#oMore") { css(&e, "display", if paper_on || !live || f != "글자" { "" } else { "none" }); }
     if let Some(b) = q("#outPaper") { css(&b, "display", if f == "글자" { "" } else { "none" }); }
     let (doc, set) = (doc_mm(), setting());
     let l = outlay::lay(doc, &set);
@@ -98,7 +99,7 @@ fn draw() {
     say("#oPn", &if pages == 0 { "0장".into() } else { format!("{} / {}장", at + 1, pages) });
     let k = l.k * 100.0;
     say("#oPs", &bad.clone().unwrap_or_else(|| format!("{}{}", size((l.w, l.h)), if (k - 100.0).abs() < 0.5 { String::new() } else { format!(" · 페이지 크기 {:.0}%", k) })));
-    say("#oMoreN", if paper_on { "크기 맞춤 · 모아찍기 · 여백 · 재단선" } else { "" });
+    say("#oMoreN", if paper_on { "크기 맞춤 · 모아찍기 · 여백 · 재단선" } else if live { "그림 원본" } else { "" });
     for (id, off) in [("#oPrev", at == 0), ("#oNext", at + 1 >= pages), ("#outGo", pages == 0), ("#outPaper", pages == 0)] { if let Some(b) = q(id) { if off { b.set_attribute("disabled", "").ok(); } else { b.remove_attribute("disabled").ok(); } } }
     preview(&l, doc, all.iter().skip(at * n).take(n).cloned().collect());
     out::px_note();

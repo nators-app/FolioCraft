@@ -172,7 +172,9 @@ fn mark_blk(b: &Element) {
 fn scan() {
     if with(|a| a.drag.is_some()).unwrap_or(true) { return; }
     let h = view::size().1;
-    for b in qa("#board .blk[data-k]") {
+    // 가까운 페이지의 칸만 (200~300장의 칸을 모두 재면 쉴 때마다 화면이 멈춤)
+    let near = doc().body().map(|b| has(&b, "lz")).unwrap_or(false);
+    for b in qa(if near { "#board .sheet[data-io] .blk[data-k]" } else { "#board .blk[data-k]" }) {
         let r = b.get_bounding_client_rect();
         if r.width() > 0.0 && r.bottom() > 0.0 && r.top() < h { mark_blk(&b); }
     }

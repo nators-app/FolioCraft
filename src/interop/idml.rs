@@ -1,5 +1,5 @@
 //! 인디자인(.idml) 쓰기 — 공개된 IDML 파일 규격서의 짜임대로. 글은 글 상자(스토리), 표는 표, 그림은 문서에 담아 넣음
-use super::{arr, big, f, geom, n, paras, st, x, zipx::ZipW, Scene};
+use super::{arr, big, f, geom, n, paras, st, x, zipx::ZipW, Raw, Scene, Spool};
 use geom::Seg;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -136,7 +136,7 @@ impl Sp<'_> {
                 let c = &o["clip"]; let c = if c.is_array() { [f(&c[0]), f(&c[1]), f(&c[2]), f(&c[3])] } else { r }; if c[2] <= 0.0 || c[3] <= 0.0 || r[2] <= 0.0 || r[3] <= 0.0 { return; }
                 // 틀 = 보이는 자리, 그림 = 틀 안에서 크기와 자리 (그림의 제 크기는 72dpi로 봄)
                 let (sx, sy) = (r[2] * PT / p.w as f64, r[3] * PT / p.h as f64); let (tx, ty) = ((r[0] - c[0] - c[2] / 2.0) * PT, (r[1] - c[1] - c[3] / 2.0) * PT);
-                let id = d.next(); let b64 = pas_core::b64::encode(&p.data); let k = if p.ext == "png" { "Portable Network Graphics (PNG)" } else { "JPEG" };
+                let id = d.next(); let b64 = pas_core::b64::encode(&p.data.get()); let k = if p.ext == "png" { "Portable Network Graphics (PNG)" } else { "JPEG" };
                 let im = format!(r#"{}<Image Self="{id}" Space="$ID/#Links_RGB" ActualPpi="72 72" EffectivePpi="{} {}" ImageTypeName="$ID/{k}" ItemTransform="{:.6} 0 0 {:.6} {} {}" Visible="true" Name="$ID/"><Properties><Contents><![CDATA[{b64}]]></Contents><GraphicBounds Left="0" Top="0" Right="{}" Bottom="{}"/></Properties></Image>"#, alpha("", op), (72.0 / sx).round() as i64, (72.0 / sy).round() as i64, sx, sy, n(tx), n(ty), p.w, p.h);
                 let m = self.place(o, c); self.frame(d, "Rectangle", o, "그림", r#" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0""#, &m, &points(&rect_d(c[2] * PT, c[3] * PT)), &im);
             }
@@ -176,17 +176,18 @@ impl Sp<'_> {
         s + "</Table></CharacterStyleRange></ParagraphStyleRange>"
     }
 }
-pub fn write(s: &Scene) -> Result<Vec<u8>, String> {
+pub fn write(s: &Scene, out: &mut dyn std::io::Write) -> Result<(), String> {
     let p0 = s.pages.first().ok_or("내보낼 페이지가 없습니다")?;
     let (w, h) = (f(&p0["w"]), f(&p0["h"])); let (pw, ph) = (n(w * PT), n(h * PT));
-    let mut d = Doc::default(); let mut spreads = vec![];
+    let mut d = Doc::default(); let mut spreads = vec![]; let (tmp, all) = (Spool::new(), s.pages.len()); // 페이지마다 그림이 글로 들어 있어 커짐 → 임시 파일에
     for (i, pg) in s.pages.iter().enumerate() {
+        crate::cdp::step(&format!("페이지 쓰는 중 {}/{}", i + 1, all), i + 1, all)?;
         let mut sp = Sp { s, w: f(&pg["w"]), h: f(&pg["h"]), out: String::new() };
         for o in arr(&pg["items"]) { sp.item(&mut d, o); }
         let (a, b) = (sp.w * PT, sp.h * PT); let (sid, pid) = (format!("uSp{}", i + 1), format!("uPg{}", i + 1));
-        spreads.push((sid.clone(), format!(r#"{HD}<idPkg:Spread {NS}><Spread Self="{sid}" FlattenerOverride="Default" ShowMasterItems="true" PageCount="1" BindingLocation="0" AllowPageShuffle="true" ItemTransform="1 0 0 1 0 {}" PageTransitionType="None"><Page Self="{pid}" Name="{}" AppliedMaster="n" GeometricBounds="0 0 {} {}" ItemTransform="1 0 0 1 {} {}" OverrideList="" TabOrder="" GridStartingPoint="TopOutside" UseMasterGrid="true"><MarginPreference ColumnCount="1" ColumnGutter="12" Top="0" Bottom="0" Left="0" Right="0" ColumnDirection="Horizontal" ColumnsPositions="0 {}"/></Page>{}</Spread></idPkg:Spread>"#, n(i as f64 * (b + 72.0)), i + 1, n(b), n(a), n(-a / 2.0), n(-b / 2.0), n(a), sp.out)));
+        let t = Raw::Mem(format!(r#"{HD}<idPkg:Spread {NS}><Spread Self="{sid}" FlattenerOverride="Default" ShowMasterItems="true" PageCount="1" BindingLocation="0" AllowPageShuffle="true" ItemTransform="1 0 0 1 0 {}" PageTransitionType="None"><Page Self="{pid}" Name="{}" AppliedMaster="n" GeometricBounds="0 0 {} {}" ItemTransform="1 0 0 1 {} {}" OverrideList="" TabOrder="" GridStartingPoint="TopOutside" UseMasterGrid="true"><MarginPreference ColumnCount="1" ColumnGutter="12" Top="0" Bottom="0" Left="0" Right="0" ColumnDirection="Horizontal" ColumnsPositions="0 {}"/></Page>{}</Spread></idPkg:Spread>"#, n(i as f64 * (b + 72.0)), i + 1, n(b), n(a), n(-a / 2.0), n(-b / 2.0), n(a), sp.out).into_bytes()); spreads.push((sid, match &tmp { Some(a) => a.keep(t), None => t }));
     }
-    let mut z = ZipW::default();
+    let mut z = ZipW::new(out);
     z.add("mimetype", b"application/vnd.adobe.indesign-idml-package", true);
     z.add("META-INF/container.xml", format!(r#"{HD}<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="designmap.xml" media-type="text/xml"/></rootfiles></container>"#).as_bytes(), false);
     let list: String = d.stories.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(" ");
@@ -205,8 +206,8 @@ pub fn write(s: &Scene) -> Result<Vec<u8>, String> {
     z.add("Resources/Fonts.xml", (t + "</idPkg:Fonts>").as_bytes(), false);
     z.add("Resources/Styles.xml", format!(r#"{HD}<idPkg:Styles {NS}><RootCharacterStyleGroup Self="uRc"><CharacterStyle Self="CharacterStyle/$ID/[No character style]" Imported="false" Name="$ID/[No character style]"/></RootCharacterStyleGroup><RootParagraphStyleGroup Self="uRp"><ParagraphStyle Self="ParagraphStyle/$ID/[No paragraph style]" Name="$ID/[No paragraph style]" Imported="false" FillColor="Color/Black" FontStyle="Regular" PointSize="10" AppliedLanguage="$ID/ko_KR" Hyphenation="false" Composer="HL Composer"><Properties><Leading type="enumeration">Auto</Leading><AppliedFont type="string">Pretendard</AppliedFont></Properties></ParagraphStyle><ParagraphStyle Self="ParagraphStyle/$ID/NormalParagraphStyle" Name="$ID/NormalParagraphStyle" Imported="false" NextStyle="ParagraphStyle/$ID/NormalParagraphStyle" Hyphenation="false"><Properties><BasedOn type="string">$ID/[No paragraph style]</BasedOn></Properties></ParagraphStyle></RootParagraphStyleGroup><RootCellStyleGroup Self="uRe"><CellStyle Self="CellStyle/$ID/[None]" AppliedParagraphStyle="ParagraphStyle/$ID/[No paragraph style]" Name="$ID/[None]"/></RootCellStyleGroup><RootTableStyleGroup Self="uRt"><TableStyle Self="TableStyle/$ID/[Basic Table]" Name="$ID/[Basic Table]"/></RootTableStyleGroup><RootObjectStyleGroup Self="uRo"><ObjectStyle Self="ObjectStyle/$ID/[None]" Name="$ID/[None]" AppliedParagraphStyle="ParagraphStyle/$ID/[No paragraph style]" FillColor="Swatch/None" StrokeWeight="0" StrokeColor="Swatch/None"/></RootObjectStyleGroup></idPkg:Styles>"#).as_bytes(), false);
     z.add("Resources/Preferences.xml", format!(r#"{HD}<idPkg:Preferences {NS}><DocumentPreference PageHeight="{ph}" PageWidth="{pw}" PagesPerDocument="{}" FacingPages="false" DocumentBleedTopOffset="0" DocumentBleedBottomOffset="0" DocumentBleedInsideOrLeftOffset="0" DocumentBleedOutsideOrRightOffset="0" PageOrientation="{}" PageBinding="LeftToRight" AllowPageShuffle="true" MasterTextFrame="false"/><ViewPreference HorizontalMeasurementUnits="Millimeters" VerticalMeasurementUnits="Millimeters" RulerOrigin="PageOrigin"/></idPkg:Preferences>"#, s.pages.len(), if w > h { "Landscape" } else { "Portrait" }).as_bytes(), false);
-    for (id, t) in &spreads { z.add(&format!("Spreads/Spread_{}.xml", id), t.as_bytes(), false); }
+    for (id, t) in &spreads { z.ok().map_err(super::unwritten)?; crate::cdp::step("파일로 묶는 중", 0, 0)?; z.add(&format!("Spreads/Spread_{}.xml", id), &t.get(), false); }
     for (id, t) in &d.stories { z.add(&format!("Stories/Story_{}.xml", id), t.as_bytes(), false); }
     z.add("XML/BackingStory.xml", format!(r#"{HD}<idPkg:BackingStory {NS}><XmlStory Self="uBack" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="$ID/" AppliedNamedGrid="n"/></idPkg:BackingStory>"#).as_bytes(), false);
-    Ok(z.done())
+    z.done().map_err(super::unwritten)
 }

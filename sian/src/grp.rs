@@ -146,17 +146,13 @@ fn save() {
     close();
     with(|a| {
         let ks = match ready(a) { Ok(k) => k, Err(e) => { toast(e); return; } };
-        let again = kan::register(a, &name, &ks, with_text);
-        // 지금 칸들도 한 덩어리로 (잠긴 칸이 섞였으면 견본만)
-        if ks.len() > 1 && locked(a, &ks).is_none() {
-            a.snap();
-            let g = fresh_name(a);
-            for k in &ks { set_name(a, k, Some(&g)); }
-            out();
-            a.commit(); pick(a, &ks[ks.len() - 1]);
-        }
-        kan::show_mine(a);
-        toast(&w::reg_done(&name, again));
+        // 지금 칸들도 한 덩어리로 묶고 이음. 이 견본을 쓴 곳이 있으면 물어본 뒤 함께 바꿈 (v2.6.29)
+        let item = kan::make_item(a, &name, &ks, with_text);
+        comp::save_item(a, None, item, ks.clone(), true, move |a, again, n| {
+            out(); pick(a, &ks[ks.len() - 1]);
+            kan::show_mine(a);
+            toast(&if n > 0 { w::cp_done(&name, n) } else { w::reg_done(&name, again) });
+        });
     });
 }
 

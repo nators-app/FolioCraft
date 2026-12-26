@@ -77,8 +77,8 @@ pub fn bar(a: &App) {
         li += &format!(r#"<li data-no="{}"><b>{}</b> {}페이지{} — {}{}</li>"#, s["번호"], s["번호"], page_of(a, s) + 1, where_, esc(&sv(&s["메모"]).chars().take(40).collect::<String>()), if s["답"].is_null() { "" } else { r#" <i>AI 답</i>"# });
     }
     if li.is_empty() { li = r#"<li class="mut">아직 도장이 없습니다 — 페이지를 눌러 찍어 보세요</li>"#.into(); }
-    b.set_inner_html(&format!(r#"<span class="sbt">검수 도장 {}개</span><details class="sbl"><summary>목록</summary><ul>{}</ul></details><button type="button" data-sb="hist" title="처리한 도장과 AI 답 기록">지난 도장</button><button type="button" data-sb="eye">{}</button><button type="button" data-sb="all" title="도장을 모두 지웁니다 (되돌리기 됨)">모두 지움</button><button type="button" data-sb="end" class="pri">끝</button>"#,
-        a.s.stamp.len(), li, if hide { "도장 보이기" } else { "도장 숨기기" }));
+    b.set_inner_html(&format!(r#"<span class="sbt">검수 도장 {}개</span><details class="sbl"><summary>목록</summary><ul>{}</ul></details><button type="button" data-sb="hist" title="처리한 도장과 AI 답 기록">지난 도장</button><button type="button" data-sb="eye">{}</button><button type="button" data-sb="all" title="{}"{}>{}</button><button type="button" data-sb="end" class="pri">끝</button>"#,
+        a.s.stamp.len(), li, if hide { "도장 보이기" } else { "도장 숨기기" }, w::ST_ALL_TIP, if a.s.stamp.is_empty() { " disabled" } else { "" }, w::ST_ALL));
     cls(&b, "on", true);
 }
 
@@ -88,8 +88,8 @@ fn open_pop(no: u64) {
     let p = q("#stampPop").unwrap_or_else(|| { let p = create("div", ""); p.set_id("stampPop"); doc().body().unwrap().append_child(&p).ok(); p });
     let chips: String = CHIPS.iter().map(|c| format!(r#"<button type="button" class="chip" data-chip="{}">{}</button>"#, esc(c), esc(c))).collect();
     let ans = if s["답"].is_null() { String::new() } else { format!(r#"<div class="sans"><b>AI 답</b> {}</div>"#, esc(&sv(&s["답"]))) };
-    p.set_inner_html(&format!(r#"<div class="sph"><b class="stpn">{}</b> {}페이지{}<button type="button" class="x" data-sp="close" title="닫기 (Esc)">×</button></div><textarea id="stampMemo" rows="4" placeholder="AI에게 할 말 — 예) 이 부분은 그림으로 올렸는데 내용을 읽어 SVG 표로 만들어 줘">{}</textarea><div id="stampPics"></div><div class="chips">{}</div>{}<div class="spb"><button type="button" data-sp="del" class="dang">도장 지우기</button><button type="button" data-sp="save" class="pri">메모 저장</button></div><div class="mut">AI 앱에 「도장 봐 줘」라고 하면 도장 목록을 읽어 고친 것을 「AI 제안」으로 보냅니다. 제안을 받으면 이 도장은 사라집니다.</div>"#,
-        no, pg + 1, if lab.is_empty() { String::new() } else { format!(" · {}", esc(&lab)) }, esc(&sv(&s["메모"])), chips, ans));
+    p.set_inner_html(&format!(r#"<div class="sph"><b class="stpn">{}</b> {}페이지{}<button type="button" class="x" data-sp="close" title="닫기 (Esc)">×</button></div><textarea id="stampMemo" rows="4" placeholder="AI에게 할 말 — 예) 이 부분은 그림으로 올렸는데 내용을 읽어 SVG 표로 만들어 줘">{}</textarea><div id="stampPics"></div><div class="chips">{}</div>{}<div class="spb"><button type="button" data-sp="del" class="dang">도장 지우기</button><button type="button" data-sp="save" class="pri">메모 저장</button></div><div class="spb"><button type="button" data-sp="all" class="dang" title="{}">{}</button></div><div class="mut">AI 앱에 「도장 봐 줘」라고 하면 도장 목록을 읽어 고친 것을 「AI 제안」으로 보냅니다. 제안을 받으면 이 도장은 사라집니다.</div>"#,
+        no, pg + 1, if lab.is_empty() { String::new() } else { format!(" · {}", esc(&lab)) }, esc(&sv(&s["메모"])), chips, ans, w::ST_ALL_TIP, w::ST_ALL));
     // 도장 곁에
     let (mut x, mut y) = (win().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1200.0) / 2.0 - 140.0, 120.0);
     if let Some(e) = q(&format!(".stp[data-no=\"{}\"]", no)) { let r = e.get_bounding_client_rect(); x = r.right() + 12.0; y = r.top() - 10.0; }
@@ -113,6 +113,16 @@ fn change(cmd: Value, f: impl FnOnce(&mut Vec<Value>)) {
     with(|a| { info::rec_snap(a); f(&mut a.s.stamp); a.save(); draw(a); });
     if let Some(w0) = how { hist::gone(w0, "직접 지움", "", "", &[]); }
     log::push(cmd);
+}
+
+/// 전체 도장 지우기 — 몇 개이고 답이 안 달린 것이 있는지 보이고 한 번 물음 (작가 12-26)
+fn clear_all() {
+    let (n, ans) = with(|a| (a.s.stamp.len(), a.s.stamp.iter().filter(|s| !s["답"].is_null()).count())).unwrap_or((0, 0));
+    if n == 0 { return; }
+    ui::confirm(&w::st_all_t(n), &w::st_all_b(n, ans), w::ST_ALL_OK, true, || {
+        let n = with(|a| a.s.stamp.len()).unwrap_or(0);
+        if n > 0 { change(json!({"명령": "도장.지움", "번호": "모두"}), |l| l.clear()); close_pop(); toast(&w::st_all_done(n)); }
+    });
 }
 
 /// 쪽 위 자리(mm)에 놓기 — 가운데를 품은 가장 작은 칸에 붙이고, 칸 밖이면 쪽 위 mm로
@@ -402,7 +412,8 @@ pub fn wire() {
             match data(&b, "sp").as_str() {
                 "close" => close_pop(),
                 "save" => { let m = memo_now(); change(json!({"명령": "도장.메모", "번호": no, "메모": m}), |l| { if let Some(s) = l.iter_mut().find(|s| s["번호"].as_u64() == Some(no)) { s["메모"] = json!(m); } }); close_pop(); toast(&format!("{}번 도장 메모를 저장했습니다", no)); }
-                "del" => { change(json!({"명령": "도장.지움", "번호": no}), |l| l.retain(|s| s["번호"].as_u64() != Some(no))); close_pop(); toast(&format!("{}번 도장을 지웠습니다 (되돌리기 됨)", no)); }
+                "all" => clear_all(),
+                "del" => { change(json!({"명령": "도장.지움", "번호": no}), |l| l.retain(|s| s["번호"].as_u64() != Some(no))); close_pop(); toast(&w::st_deleted(no)); }
                 _ => {}
             }
             return;
@@ -417,7 +428,7 @@ pub fn wire() {
         if let Some(b) = closest(&t, "#stampBar [data-sb]") {
             match data(&b, "sb").as_str() {
                 "eye" => { if let Some(bd) = doc().body() { let h = !has(&bd, "stamp-hide"); cls(&bd, "stamp-hide", h); } with(|a| bar(a)); }
-                "all" => { let n = with(|a| a.s.stamp.len()).unwrap_or(0); if n > 0 { change(json!({"명령": "도장.지움", "번호": "모두"}), |l| l.clear()); toast(&format!("도장 {}개를 지웠습니다 (되돌리기 됨)", n)); } }
+                "all" => clear_all(),
                 "hist" => hist::open(),
                 "end" => set_on(false),
                 _ => {}

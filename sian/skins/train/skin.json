@@ -1,0 +1,86 @@
+{
+ "skin": 1,
+ "name": "저녁 기차",
+ "screen": "dark",
+ "accent": 350,
+ "parts": {
+  "base": {
+   "hue": 238,
+   "strength": 30,
+   "light": 2,
+   "pattern": ""
+  },
+  "menubar": {
+   "hue": 236,
+   "strength": 46,
+   "light": -3,
+   "pattern": "",
+   "image": "menubar.webp",
+   "fit": "tile",
+   "opacity": 60,
+   "size": 60,
+   "move": "x",
+   "seconds": 60
+  },
+  "iconbar": {
+   "hue": 244,
+   "strength": 36,
+   "light": 2,
+   "pattern": "",
+   "image": "iconbar.webp",
+   "fit": "tile",
+   "opacity": 30,
+   "size": 100,
+   "move": "x",
+   "seconds": 90
+  },
+  "toolbox": {
+   "hue": 262,
+   "strength": 34,
+   "light": 0,
+   "pattern": "",
+   "image": "toolbox.webp",
+   "fit": "tile",
+   "opacity": 38,
+   "size": 90,
+   "move": "float",
+   "seconds": 4
+  },
+  "panel": {
+   "hue": 250,
+   "strength": 28,
+   "light": 2,
+   "pattern": "",
+   "image": "panel.webp",
+   "fit": "bottom",
+   "opacity": 40,
+   "size": 90,
+   "move": "",
+   "seconds": 10
+  },
+  "command": {
+   "hue": 236,
+   "strength": 44,
+   "light": -4,
+   "pattern": "",
+   "image": "command.webp",
+   "fit": "tile",
+   "opacity": 32,
+   "size": 100,
+   "move": "x",
+   "seconds": 40
+  },
+  "desktop": {
+   "hue": 236,
+   "strength": 40,
+   "light": 4,
+   "pattern": "",
+   "image": "desktop.webp",
+   "fit": "cover",
+   "opacity": 100,
+   "size": 100,
+   "move": "",
+   "seconds": 60
+  }
+ }
+}

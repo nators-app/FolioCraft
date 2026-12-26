@@ -78,7 +78,7 @@ fn kv_set(a: &App, k: &str, v: &str) { if let Some(s) = ls() { let _ = s.set_ite
 /// PAS 문서 (명세 1절) · 추가 그림 (id, 파일) · 손본 칸 수. bump = 판번호 +1 (저장하기), 자동 저장은 그대로
 pub fn pack_doc(a: &App, bump: bool) -> (Value, Vec<(String, String)>, usize) {
     let (mut plan, n, files, _) = a.build_plan();
-    if let Some(o) = plan.as_object_mut() { o.remove("편집상태"); o.remove("추가그림_데이터"); o.insert("내견본".into(), a.lib.clone()); }
+    if let Some(o) = plan.as_object_mut() { o.remove("편집상태"); o.remove("추가그림_데이터"); o.insert("내견본".into(), super::comp::lib_out(a)); }
     // 연 문서에 이미 있던 그림은 폴더에 파일로 있으므로 뺌 (저장할 때마다 「새 그림을 읽지 못해」라고 하던 것)
     let fl: Vec<(String, String)> = files.iter().filter(|s| a.imgs[*s].added).map(|s| (s.clone(), a.imgs[s].file.clone())).collect();
     let mut pics = Map::new();
@@ -253,18 +253,21 @@ pub async fn wait(ms: i32) { let _ = JsFuture::from(Promise::new(&mut |ok, _| { 
 /// 자동 저장 한 번 (force = 바뀐 것이 없어도)
 pub async fn auto_save(force: bool) -> Option<i64> {
     if !auto_on() && !force { return None; }
+    // 이미 문서로 저장한 것은 저절로 다시 남기지 않음: 저장본보다 새것이 되어, 다음에 켤 때 저장한 문서인데도 「이어서 하기」를 묻게 됨
+    if !force && !opens::dirty() { return None; }
     let (sig, fresh) = with(|a| (a.sig() + &info::set_now().to_string(), serde_json::to_string(&a.fresh()).unwrap()))?;
     if !force && ((sig.starts_with(&fresh) && with(|a| a.s.pp.is_empty()).unwrap_or(true)) || LAST_AUTO.with(|l| *l.borrow() == sig)) { return None; }
     let (doc, _, n) = with(|a| pack_doc(a, false))?;
     let name = with(|a| a.plan_name.clone()).unwrap_or_default();
-    let meta = json!({"바탕이름": name, "손본칸": n, "판번호": doc["판번호"]});
+    let meta = json!({"바탕이름": name, "손본칸": n, "판번호": doc["판번호"], "페이지": doc["배치표"]["쪽"].as_array().map(|l| l.len())});
     let r = call("autoPut", &[serde_json::to_string(&doc).unwrap().into(), meta.to_string().into()]).await.ok()?;
     let slot = Reflect::get(&r, &"slot".into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.0) as i64;
     let wh = Reflect::get(&r, &"where".into()).ok().and_then(|v| v.as_string()).unwrap_or_default();
-    LAST_AUTO.with(|l| *l.borrow_mut() = sig);
-    opens::refresh().await;
-    if let Some(e) = q("#autoNote") { e.set_text_content(Some(&format!("자동 저장 {}번 · {}", slot, hm(now_ms())))); }
     let why = Reflect::get(&r, &"why".into()).ok().and_then(|v| v.as_string()).unwrap_or_default();
+    // 폴더에 못 썼으면 다음 차례에 고친 것이 없어도 다시 씀
+    LAST_AUTO.with(|l| *l.borrow_mut() = if why.is_empty() { sig } else { String::new() });
+    autolist::refresh(0).await;
+    if let Some(e) = q("#autoNote") { e.set_text_content(Some(&format!("자동 저장 {}번 · {}", slot, hm(now_ms())))); }
     WHY.with(|w| *w.borrow_mut() = why.clone());
     if !why.is_empty() { toast(&format!("자동 저장 {}번은 이 브라우저에만 남겼습니다. 폴더에는 쓰지 못했습니다: {}", slot, why)); return Some(slot); }
     toast(&format!("자동 저장 {}번 칸{}", slot, if wh.is_empty() || wh == "idb" { String::new() } else { format!(" (+ {})", wh) }));
@@ -340,6 +343,7 @@ thread_local! { /// 여는 말에 덧붙일 「하던 작업은 자동 저장 N�
     static KEPT: RefCell<String> = const { RefCell::new(String::new()) }; }
 /// 다른 것을 열기 바로 앞: 저장하지 않은 것이 있으면 자동 저장에 남김. 남기지 못하면 알리고 None (열지 않음). 남겼으면 그 자리를 알리는 말
 pub async fn keep_first() -> Option<String> {
+    if ved::first() { return None; }
     let dirty = opens::dirty();
     KEPT.with(|k| k.borrow_mut().clear());
     // 고친 것이 없으면 남기지 않음: 열기만 해도 칸이 돌아 정작 남겨 둔 작업이 밀려나던 것
@@ -420,8 +424,9 @@ pub async fn load_text(text: String, from: String) {
                     if let Some(arr) = a.lib[kind].as_array_mut() { if !arr.iter().any(|x| sv(&x["id"]) == id) { arr.push(it); } }
                 }
             }
+            super::comp::opened(a, &plan_v);
+            let _ = kan::save_lib(a);
             kan::add_lib_pats(a);
-            if let Some(s) = ls() { let _ = s.set_item("pas-lib-v1", &a.lib.to_string()); }
             a.draw_pats(true);
         }
         let missing: Vec<String> = a.s.img.iter().filter(|(_, x)| x.as_ref().map(|s| !a.imgs.contains_key(s)).unwrap_or(false)).map(|(k, _)| k.clone()).collect();
@@ -445,7 +450,8 @@ pub async fn load_text(text: String, from: String) {
     if docname::is_json(&from) || from == words::NEW_NAME { with(|a| kv_set(a, "저장본", &from)); pgback::opened(); }
     if clean { with(|a| a.mark_exported()); } // 통합정보까지 불러온 것이 저장본 (v2.6.20)
     close_pops();
-    toast(&format!("{}{}", msg, KEPT.with(|k| std::mem::take(&mut *k.borrow_mut()))));
+    let news = super::comp::news();
+    toast(&format!("{}{}{}", msg, if news.is_empty() { news } else { format!(" · {}", news) }, KEPT.with(|k| std::mem::take(&mut *k.borrow_mut()))));
 }
 impl App {
     /// 다른 시안에서 저장한 배치표를 이 시안 칸으로 옮겨 담기 (쪽 순서대로, 같은 종류 · 이름의 칸은 그 칸에)
@@ -528,31 +534,6 @@ fn open_save() {
     if pg::server() { spawn_local(show_dir()); }
     cls(&p, "on", true);
 }
-/// 자동 저장 칸: (다음 자리, 칸 번호 → (때, 바탕 이름, 손본 칸))
-pub async fn autos() -> Option<(i64, BTreeMap<i64, (f64, String, i64)>)> {
-    let r = call("autoList", &[]).await.ok()?;
-    let num = |x: &JsValue, k: &str| Reflect::get(x, &k.into()).ok().and_then(|v| v.as_f64());
-    let items = Reflect::get(&r, &"items".into()).map(|v| Array::from(&v)).unwrap_or_default();
-    let m = items.iter().filter_map(|x| {
-        let meta: Value = Reflect::get(&x, &"meta".into()).ok().and_then(|v| v.as_string()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
-        Some((num(&x, "slot")? as i64, (num(&x, "t").unwrap_or(0.0), sv(&meta["바탕이름"]), meta["손본칸"].as_i64().unwrap_or(0))))
-    }).collect();
-    Some((num(&r, "next").unwrap_or(1.0) as i64, m))
-}
-async fn draw_load() {
-    let Some(box_) = q("#ldList") else { return };
-    let mut h = String::new();
-    if let Some((next, m)) = autos().await {
-        for i in 1..=AUTO_N as i64 {
-            let nx = if i == next { r#"<em>다음 자동 저장 자리</em>"# } else { "" };
-            match m.get(&i) {
-                Some((t, name, n)) => h += &format!(r#"<div class="ld" data-slot="{}"><b>{}</b><span>{} · 손본 칸 {}<small>{}</small></span>{}<button class="go">열기</button></div>"#, i, i, hm(*t), n, esc(name), nx),
-                None => h += &format!(r#"<div class="ld off"><b>{}</b><span>비어 있음</span>{}</div>"#, i, nx),
-            }
-        }
-    }
-    box_.set_inner_html(&h);
-}
 /// 고른 폴더의 PAS 문서 목록 (최근 것 위)
 async fn draw_dir_docs(ask: bool) {
     let Some(box_) = q("#ldDocs") else { return };
@@ -573,7 +554,7 @@ fn open_load() {
     outwin::close();
     if !on { return; }
     cls(&p, "on", true);
-    spawn_local(draw_load());
+    autolist::show();
     spawn_local(draw_dir_docs(false));
 }
 pub fn wire() {
@@ -633,9 +614,8 @@ pub fn wire() {
     if let Some(l) = q("#ldList") {
         listen::<MouseEvent>(&l, "click", None, |e| {
             let Some(row) = closest(&e.target(), ".ld[data-slot]") else { return };
-            let slot: i64 = data(&row, "slot").parse().unwrap_or(0);
             close_pops();
-            spawn_local(opens::open_auto(slot));
+            autolist::click(&row);
         });
     }
     if let Some(l) = q("#ldDocs") {

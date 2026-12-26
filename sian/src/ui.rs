@@ -26,6 +26,16 @@ pub fn confirm(title: &str, msg: &str, ok: &str, danger: bool, f: impl FnOnce() 
     cls(&w, "on", true);
     if let Some(b) = q(if danger { "#cfmNo" } else { "#cfmOk" }) { let _ = he(&b).focus(); }
 }
+/// 물음 안의 고르는 칸 하나 (꺼진 채로 시작). off · on = 끈 때와 켠 때의 설명 (자리가 흔들리지 않게 겹쳐 둠)
+pub struct Pick { pub label: String, pub note: String, pub off: String, pub on: String }
+pub fn confirm_pick(title: &str, p: Pick, ok: &str, f: impl FnOnce(bool) + 'static) {
+    let on = || q("#cfmPick").and_then(|e| e.dyn_into::<HtmlInputElement>().ok()).map(|i| i.checked()).unwrap_or(false);
+    confirm(title, "", ok, false, move || f(on()));
+    let Some(m) = q("#cfm .cfmm") else { return };
+    cls(&m, "two", true);
+    m.set_inner_html(&format!(r#"<div class="cfmv"><p>{}</p><p>{}</p></div><label class="cfmk"><input type="checkbox" id="cfmPick"><span>{}</span></label>{}"#, esc(&p.off), esc(&p.on), esc(&p.label), if p.note.is_empty() { String::new() } else { format!("<small>{}</small>", esc(&p.note)) }));
+    if let Some(i) = q("#cfmPick") { listen::<web_sys::Event>(&i, "change", None, move |_| if let Some(m) = q("#cfm .cfmm") { cls(&m, "yes", on()); }); }
+}
 fn close_cfm(ok: bool) {
     if let Some(w) = q("#cfm") { cls(&w, "on", false); }
     let f = CFM.with(|c| c.borrow_mut().take());

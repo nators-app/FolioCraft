@@ -2,6 +2,10 @@
 //! 파일은 본체가 준 번호로만 가리킴. 사람이 누른 것(is_trusted)에만 움직임
 use super::*;
 
+thread_local! { /// 도형 편집 창 때문에 미룬 문서가 있음
+    static WAIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// 도형 편집 창을 닫았으면 미룬 문서를 다시 살핌
+pub fn again() { if WAIT.with(|w| w.replace(false)) { spawn_local(check()); } }
 thread_local! { static BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 fn why(e: &JsValue) -> String {
     if e.is_instance_of::<js_sys::TypeError>() { return "PAS 본체와 이어지지 않습니다".into(); }
@@ -43,6 +47,7 @@ async fn go(d: Value, save_first: bool) {
     BUSY.with(|b| b.set(false));
 }
 async fn open(d: &Value, save_first: bool) -> Result<(), String> {
+    if ved::unsaved() { WAIT.with(|w| w.set(true)); return Err(words::VED_FIRST.into()); }
     let id = sv(&d["번호"]);
     if save_first {
         Reflect::set(&win(), &"__savedName".into(), &JsValue::NULL).ok();

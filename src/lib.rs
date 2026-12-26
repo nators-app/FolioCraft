@@ -16,6 +16,7 @@ pub mod pdfcheck;
 #[path = "pas_cli/fonts.rs"]
 pub mod fonts; // 이 PC의 글꼴 이름 (명령줄 · AI 도구 · 화면이 같이 씀)
 pub mod firstpage; // 문서가 없는 폴더의 첫 화면
+pub mod autoinfo; // 자동 저장 파일의 이름과 페이지 수
 pub mod recent; // 시작 화면의 최근 문서
 pub mod pdfjob;
 pub mod interop; // v2.6.26 파워포인트 · 인디자인 · 일러스트레이터와 연결

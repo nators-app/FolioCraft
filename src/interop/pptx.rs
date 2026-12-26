@@ -134,10 +134,10 @@ impl Page<'_> {
     fn item(&mut self, o: &Value) { let op = if o["op"].is_number() { f(&o["op"]) } else { 1.0 }; match st(&o["t"]) { "r" => self.rect(o, op), "t" => self.text(o, op), "i" => self.image(o, op), "v" => self.vector(o, op), "tb" => self.table(o, op), _ => {} } }
 }
 
-pub fn write(s: &Scene) -> Result<Vec<u8>, String> {
+pub fn write(s: &Scene, out: &mut dyn std::io::Write) -> Result<(), String> {
     let p0 = s.pages.first().ok_or("내보낼 페이지가 없습니다")?;
     let (w, h) = (e(f(&p0["w"])).clamp(914_400, 51_206_400), e(f(&p0["h"])).clamp(914_400, 51_206_400));
-    let mut z = ZipW::default();
+    let mut z = ZipW::new(out);
     let n = s.pages.len();
     let ov = |p: &str, t: &str| format!(r#"<Override PartName="{}" ContentType="application/vnd.openxmlformats-officedocument.{}+xml"/>"#, p, t);
     let mut ct = format!(r#"{}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>"#, HD);
@@ -186,6 +186,6 @@ pub fn write(s: &Scene) -> Result<Vec<u8>, String> {
         for (no, id) in &p.rel { l.push((id.clone(), "image", format!("../media/image{}.{}", no + 1, s.pics[*no].as_ref().map(|p| p.ext).unwrap_or("png")))); }
         z.add(&format!("ppt/slides/_rels/slide{}.xml.rels", i + 1), rels(&l).as_bytes(), false);
     }
-    for (i, p) in s.pics.iter().enumerate() { if let Some(p) = p { z.add(&format!("ppt/media/image{}.{}", i + 1, p.ext), &p.data, true); } }
-    Ok(z.done())
+    let all = s.pics.len(); for (i, p) in s.pics.iter().enumerate() { z.ok().map_err(super::unwritten)?; crate::cdp::step(&format!("그림 넣는 중 {}/{}", i + 1, all), i + 1, all)?; if let Some(p) = p { z.add(&format!("ppt/media/image{}.{}", i + 1, p.ext), &p.data.get(), true); } }
+    z.done().map_err(super::unwritten)
 }

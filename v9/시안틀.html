@@ -176,6 +176,7 @@ body.m-img #side .sd-blk,body.m-blk #side .sd-img{display:none}
 #side .sd-h{font-size:13px;margin-bottom:6px;color:var(--ink2)}#side .sd-h b{color:var(--ink)}
 #side .sd-k{font-weight:700;margin:12px 0 6px;font-size:12.5px}#side .sd-k small{display:block;font-weight:400;color:var(--ink3);font-size:11px}
 #side .sd-note{color:var(--ink3);font-size:11px;margin:6px 0;line-height:1.45}
+#side .cpi{color:var(--ink3);font-size:11px;margin:8px 0 4px;line-height:1.5} /* v2.6.29 등록한 칸에서 온 칸 */
 .sd-add{display:block;text-align:center;border:1.5px dashed var(--teal);color:var(--teal);border-radius:7px;padding:7px;cursor:pointer;font-weight:700}
 .sd-img.drop{outline:3px solid #C98A12;outline-offset:-3px}
 #tray{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -664,10 +665,11 @@ header.top .basenm b{color:var(--ink2);font-weight:600}
 header.top .docnm{font-size:11.5px;color:var(--teal);max-width:300px;overflow:hidden;text-overflow:ellipsis}
 #bProp .pbdg{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:#C23B33;color:#fff;font-size:10.5px;line-height:16px;text-align:center;margin-left:2px}
 #bProp .pbdg.zero{background:#B6BEC0}
-#cfm{display:none;position:fixed;inset:0;z-index:400;background:rgba(20,28,30,.42);align-items:flex-start;justify-content:center;padding-top:18vh}
+#cfm{display:none;position:fixed;inset:0;z-index:1100;background:rgba(20,28,30,.42);align-items:flex-start;justify-content:center;padding-top:18vh}
 #cfm.on{display:flex}
 #cfm .cfmbox{background:#fff;border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.3);padding:14px 18px 12px;width:min(420px,calc(92vw/var(--uiz,1)));font-size:13px}
 #cfm .cfmh{font-weight:700;font-size:15px;margin-bottom:8px}#cfm .cfmm{color:var(--ink2);line-height:1.6;margin-bottom:12px}
+#cfm .cfmv{display:grid}#cfm .cfmv p{grid-area:1/1;margin:0}#cfm .cfmm:not(.yes) .cfmv p+p,#cfm .cfmm.yes .cfmv p:first-child{visibility:hidden}#cfm .cfmk{display:flex;gap:7px;align-items:flex-start;margin-top:10px;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}#cfm .cfmk input{flex:none;margin:4px 0 0}#cfm .cfmm small{display:block;margin:4px 0 0 20px;font-size:12px}
 #cfm .cfmb{display:flex;gap:8px;justify-content:flex-end}#cfm button{font:inherit;border:1px solid var(--rule);background:#fff;border-radius:6px;padding:5px 14px;cursor:pointer}
 #cfm button.warn{background:#C23B33;border-color:#C23B33;color:#fff}#cfm button.pri{background:var(--teal);border-color:var(--teal);color:#fff}
 .pv{background:rgba(46,110,121,.07);border-radius:.4mm}
@@ -732,6 +734,7 @@ header.top,.intro,#cl>*,#stampBar>*{zoom:var(--uiz,1)}
 @media screen{.intro{max-width:calc(100vw/var(--uiz,1) - 36px)}
 body.m-img:not(.sidehide) .intro,body.m-blk:not(.sidehide) .intro{--inA:calc(100vw/var(--uiz,1) - 272px);--inW:min(max(760px,calc(297mm*var(--z,.75))),calc(var(--inA) - 44px));width:var(--inW);margin-right:calc(272px + (var(--inA) - var(--inW))/2)}}
 nav#tabs{flex-wrap:wrap;overflow:visible}
+.ltb.snug{padding:2px 0!important;gap:0!important}.ltb.snug hr{margin:2px 0}
 .ltb.many{flex-direction:row!important;flex-wrap:wrap;justify-content:flex-start;align-content:flex-start;padding-left:4px!important;column-gap:4px}.ltb.many hr{flex:0 0 100%;width:auto}.ltb.many .ltf{margin-top:0}
 #uiSeg button{min-width:26px;padding:0 4px;align-items:flex-end}#uiSeg .ga{font-weight:700;line-height:20px;display:inline-block;height:20px}#uiSeg .g0{font-size:10px}#uiSeg .g1{font-size:13.5px}#uiSeg .g2{font-size:17px}
 #stampPop{max-height:calc(calc(100vh/var(--uiz,1)) - 16px);overflow:auto}
@@ -914,7 +917,7 @@ body.v2610 .help{display:none!important}
 /* 오른쪽 서랍 */
 body.v2610 #side{border-left:1px solid var(--line);padding:0 12px 30px}
 body.v2610 #side .sd-tabs{margin:0 -12px 10px;padding:0 4px;border-bottom:1px solid var(--line)}
-body.v2610 #side .sd-tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 7px;font-size:11.5px;color:var(--t3);border-bottom:2px solid transparent;font-weight:500}
+body.v2610 #side .sd-tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 7px;font-size:11.5px;color:var(--t2);border-bottom:2px solid transparent;font-weight:500}
 body.v2610 #side .sd-tabs button svg.ic{width:17px;height:17px}
 body.v2610 #side .sd-tabs button:hover{color:var(--t1)}
 body.v2610 #side .sd-tabs button.on{color:var(--t1);font-weight:600;border-bottom-color:var(--acc)}
@@ -1284,6 +1287,7 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
  <div class="row"><span>여백</span><select id="oMargin" aria-label="여백"><option value="0" selected>없음 (화면 그대로)</option><option value="5">5mm</option><option value="10">10mm</option><option value="15">15mm</option><option value="20">20mm</option></select></div>
  <div class="row"><span>재단선</span><select id="oMark" aria-label="재단선"><option value="0" selected>없음</option><option value="1">있음 (모서리 밖에)</option></select></div>
  <div class="row"><span>도련</span><select id="oBleed" aria-label="도련"><option value="0" selected>없음</option><option value="3">3mm</option><option value="5">5mm</option></select></div>
+ <div class="row"><label title="꺼 두면 보이는 만큼만 넣어, 잘라 낸 부분이 남에게 넘어가지 않습니다"><input type="checkbox" id="oOrig"> 자른 그림의 원본도 넣기 (나중에 다시 자를 수 있음)</label></div>
  <div class="row"><label><input type="checkbox" id="oClean" checked> 완성본 (빈칸 상태 · 슬롯 표시 · 원본 이름 숨김)</label></div>
  </details>
  <div id="oSee"></div><div class="mut" id="oChk" role="status"></div>
@@ -1362,19 +1366,24 @@ body.v2610 nav#tabs .tab.on{font-weight:inherit;-webkit-text-stroke:.35px curren
 <div id="board"><main class="pages" id="pages">
 {{쪽들}}
 </main></div>
-<script type="application/json" id="basesig">{{바탕지문}}</script>
+<script type="application/json" id="basesig">{{바탕지문}}</script><script type="application/json" id="editlog">{{고친기록}}</script>
 <script type="application/json" id="planjson">{{배치표}}</script>
 <script type="application/json" id="libjson">{{라이브러리}}</script>
 <script type="application/json" id="presetjson">{{칸프리셋}}</script>
 <script>
 const z=document.getElementById('z'), P=document.getElementById('pages');
 window.addEventListener('load',()=>{const h=document.querySelector('header.top'); if(h&&window.ResizeObserver){new ResizeObserver(hhSet).observe(h);}});
-function fit(){ document.documentElement.style.setProperty('--z',z.value); const zp=document.getElementById('zPct'); if(zp) zp.textContent=Math.round(z.value*100)+'%'; document.querySelectorAll('.sheet').forEach(s=>s.style.setProperty('--z',z.value)); hhSet(); ltSet(); }
+/* 문서 맨 위의 값은 하나만 바꿔도 모든 페이지의 모양을 다시 셈함 → 달라졌을 때만 */
+function setV(e,k,v){v=String(v);if(e.style.getPropertyValue(k)!==v)e.style.setProperty(k,v);}
+function fit(){ setV(document.documentElement,'--z',z.value); const zp=document.getElementById('zPct'); if(zp) zp.textContent=Math.round(z.value*100)+'%'; document.querySelectorAll('.sheet').forEach(s=>setV(s,'--z',z.value)); hhSet(); ltSet(); }
 /* v2.6.19 표시줄 크기: 위 표시줄의 실제 높이, 왼쪽 도구가 한 줄에 다 안 들어가면 두 줄 · 세 줄로 (밀려나는 아이콘 없게) */
-function hhSet(){const h=document.querySelector('header.top'); if(h) for(const k of ['--hh','--hhr'])document.documentElement.style.setProperty(k,Math.round(h.getBoundingClientRect().height)+'px');}
-function ltSet(){const l=document.querySelector('.ltb'); if(!l) return; if(!l._ro&&window.ResizeObserver){l._ro=new ResizeObserver(ltSet);l._ro.observe(l);}
-  if(!l.offsetWidth) return; let n=1; for(;n<=4;n++){l.style.setProperty('--ltn',n);l.classList.toggle('many',n>1);if(l.scrollHeight<=l.clientHeight+1)break;}
-  document.documentElement.style.setProperty('--ltw',Math.round(l.getBoundingClientRect().width)+'px');}
+function hhSet(){const h=document.querySelector('header.top'); if(h){const v=Math.round(h.getBoundingClientRect().height)+'px';for(const k of ['--hh','--hhr'])setV(document.documentElement,k,v);}}
+function ltSet(){const l=document.querySelector('.ltb'); if(!l) return; if(!l._ro&&window.ResizeObserver){l._ro=new ResizeObserver(ltSet);l._ro.observe(l);new MutationObserver(ltSet).observe(l,{childList:true});}
+  if(!l.offsetWidth) return;
+  /* 조금만 넘치면 틈을 줄여 한 줄로 둠. 켤 때와 크기를 바꿀 때의 셈이 같음 */
+  const fits=(n,s)=>{l.style.setProperty('--ltn',n);l.classList.toggle('many',n>1);l.classList.toggle('snug',s);return l.scrollHeight<=l.clientHeight+1;};
+  if(!fits(1,false)&&!fits(1,true))for(let n=2;n<=4&&!fits(n,false);n++);
+  setV(document.documentElement,'--ltw',Math.round(l.getBoundingClientRect().width)+'px');}
 window.addEventListener('resize',fit);
 z.oninput=fit; fit();
 /* Ctrl+P는 어디에 초점이 있든 브라우저 인쇄로 가지 않음 (창을 여는 일은 outwin.rs) */
@@ -1438,37 +1447,67 @@ window.__pasBridge={
   async dirHandle(ask){const dir=await idb('kv','readonly',s=>s.get('dir'));if(!dir)return null;try{let p=await dir.queryPermission({mode:'readwrite'});if(p!=='granted'&&ask)p=await dir.requestPermission({mode:'readwrite'});return p==='granted'?dir:null;}catch(e){return null;}},
   async walkDir(dir,path,create){let d=dir;for(const p of String(path||'').split('/').filter(Boolean))d=await d.getDirectoryHandle(p,{create:!!create});return d;},
   async listFiles(sub,ext,ask){const dir=await this.dirHandle(ask);if(!dir)return null;try{const d=await this.walkDir(dir,sub,false);const out=[];for await(const [n,h] of d.entries()){if(h.kind==='file'&&(!ext||ext.split(',').some(x=>n.toLowerCase().endsWith(x)))){const f=await h.getFile();out.push({name:n,t:f.lastModified,size:f.size});}}return out;}catch(e){return [];}},
+  readDoc(path){return this.readFile(path,true);},
   async readFile(path,asText,ask){const dir=await this.dirHandle(ask);if(!dir)return null;try{const parts=String(path).split('/');const d=await this.walkDir(dir,parts.slice(0,-1).join('/'),false);const f=await (await d.getFileHandle(parts[parts.length-1])).getFile();return asText?await f.text():f;}catch(e){return null;}},
   async moveFile(path,toSub){const dir=await this.dirHandle(true);if(!dir)return false;try{const parts=String(path).split('/');const name=parts.pop();const from=await this.walkDir(dir,parts.join('/'),false);const f=await (await from.getFileHandle(name)).getFile();const to=await this.walkDir(dir,toSub,true);const w=await (await to.getFileHandle(name,{create:true})).createWritable();await w.write(f);await w.close();await from.removeEntry(name);return true;}catch(e){console.warn(e);return false;}},
   async blobDataUrl(id){const r=await idb('add','readonly',s=>s.get(id));if(!r||!r.blob)return '';return new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res('');fr.readAsDataURL(r.blob);});},
   async importImage(id,name,file,url){const b=await (await fetch(url)).blob();await idb('add','readwrite',s=>s.put({name:name,file:file,blob:b},id));return window.__pasBridge.imageInfo(b);},
   /* 자동 저장 10칸: 빈 칸 먼저, 다 차면 가장 오래된 칸에. 차례표(auto:idx)만 읽어 큰 글을 모두 꺼내지 않음. 차례표가 없거나 옛 버전이 그 사이 썼으면 다시 만듦 */
   AUTO_N:10,
-  /* f = 폴더에 있는 자동 저장 파일의 때. 다른 브라우저나 PC가 쓴 것도 있으므로, 칸의 때는 둘 가운데 새것 */
-  autoOld(m,f){f=f||{};const at=i=>Math.max(m[i]?m[i].t:0,f[i]||0);let k=0;for(let i=1;i<=this.AUTO_N;i++){if(!at(i))return i;if(!k||at(i)<at(k))k=i;}return k;},
+  /* f = 폴더에 있는 자동 저장 파일의 때. 다른 브라우저나 PC가 쓴 것도 있으므로 둘 가운데 새것.
+     o = 쓴 차례: 남길 때마다 있는 것보다 큰 수. 시계가 앞서 있던 때의 것이 섞여도 방금 쓴 칸이 가장 오래된 것으로 보이지 않게 (폴더 파일의 때는 본체가 같은 방법으로 맞춤) */
+  autoAt(m,f,i){return Math.max(m[i]?m[i].o||m[i].t:0,f&&f[i]||0);},
+  autoOld(m,f){let k=0;for(let i=1;i<=this.AUTO_N;i++){const a=this.autoAt(m,f,i);if(!a)return i;if(!k||a<this.autoAt(m,f,k))k=i;}return k;},
   /* 창이 둘이어도 자동 저장은 한 번에 하나씩 (같은 칸을 고르지 않게) */
   autoLock(f){return navigator.locks?navigator.locks.request('pas-auto-save',f):f();},
   async autoIdx(){const n=await idb('kv','readonly',s=>s.get('auto:next')),x=await idb('kv','readonly',s=>s.get('auto:idx'));if(x&&x.next===n)return x;
-    const m={};for(let i=1;i<=this.AUTO_N;i++){const r=await idb('kv','readonly',s=>s.get('auto:'+i));if(r)m[i]={t:r.t,meta:r.meta};}return {m:m,next:this.autoOld(m)};},
-  async autoPut(text,meta){return this.autoLock(()=>this.autoKeep(text,meta));},
-  async autoKeep(text,meta,f){
-    const x=await this.autoIdx(),t=Date.now();let next=this.autoOld(x.m,f);
-    /* 가장 새 칸과 내용이 같으면 그 칸의 때만 새로 (문서를 열 때마다 같은 것으로 칸을 채우지 않게) */
-    const bare=s=>s.replace(/"고친때": ?"[^"]*"/,''),last=Object.keys(x.m).sort((a,b)=>x.m[b].t-x.m[a].t)[0];
-    if(last&&(!f||!f[last]||f[last]===x.m[last].f)){const r=await idb('kv','readonly',s=>s.get('auto:'+last));if(r&&r.text.length===text.length&&bare(r.text)===bare(text))next=+last;}
-    await idb('kv','readwrite',s=>s.put({text:text,meta:meta,t:t},'auto:'+next));
-    x.m[next]={t:t,meta:meta};x.next=this.autoOld(x.m,f&&{...f,[next]:t});
+    const m={};for(let i=1;i<=this.AUTO_N;i++){const r=await idb('kv','readonly',s=>s.get('auto:'+i));if(r)m[i]={t:r.t,meta:r.meta,o:r.o};}return {m:m,next:this.autoOld(m)};},
+  /* files = 폴더에 있는 것 (못 읽었으면 null: 무엇이 있는지 모르고 덮지 않게 브라우저에만 남김). write(칸, 앞서 본 때) = 폴더에 쓰고 그 때를 돌려줌 */
+  async autoKeep(text,meta,files,write){
+    const x=await this.autoIdx(),t=Date.now(),bare=s=>s.replace(/"고친때": ?"[^"]*"/,'');let f=files||{},next,ft=0,err=null;
+    for(let n=0;;n++){
+      next=this.autoOld(x.m,f);
+      /* 가장 새 칸과 내용이 같으면 그 칸의 때만 새로 (문서를 열 때마다 같은 것으로 칸을 채우지 않게) */
+      const last=Object.keys(x.m).sort((a,b)=>this.autoAt(x.m,null,b)-this.autoAt(x.m,null,a))[0];
+      if(last&&(!f[last]||f[last]===x.m[last].f)){const r=await idb('kv','readonly',s=>s.get('auto:'+last));if(r&&r.text.length===text.length&&bare(r.text)===bare(text))next=+last;}
+      if(!files||!write)break;
+      try{ft=await write(next,f[next]||0);break;}catch(e){err=e;if(e.status!==412||n>this.AUTO_N)break;}
+      /* 목록을 본 뒤 다른 브라우저가 그 칸에 썼음: 다시 보고 고름 */
+      const g=await this.autoFiles();if(!g)break;f=g;
+    }
+    if(ft)err=null;
+    const o=1+Math.max(t-1,...Array.from({length:this.AUTO_N},(_,i)=>this.autoAt(x.m,f,i+1))),r=x.m[next]={t:t,meta:meta,o:o};if(ft)r.f=ft;
+    x.next=this.autoOld(x.m,ft?{...f,[next]:ft}:f);
+    await idb('kv','readwrite',s=>s.put({text:text,meta:meta,t:t,o:o},'auto:'+next));
     await idb('kv','readwrite',s=>s.put(x.next,'auto:next'));await idb('kv','readwrite',s=>s.put(x,'auto:idx'));
-    let where='idb';
-    try{const dir=await idb('kv','readonly',s=>s.get('dir'));
-      if(dir&&dir.queryPermission&&(await dir.queryPermission({mode:'readwrite'}))==='granted'){
-        const sub=await dir.getDirectoryHandle('자동저장',{create:true});
-        const w=await (await sub.getFileHandle('자동저장_'+next+'.json',{create:true})).createWritable();await w.write(text);await w.close();
-        where=dir.name+'\\자동저장';}}catch(e){console.warn(e);}
-    return {slot:next,where:where};
+    return {slot:next,where:'idb',done:!!ft,err:err};
   },
-  async autoList(){const x=await this.autoIdx();return {items:Object.keys(x.m).map(i=>({slot:+i,t:x.m[i].t,meta:x.m[i].meta})),next:x.next};},
-  async autoGet(slot){const r=await idb('kv','readonly',s=>s.get('auto:'+slot));return r?r.text:null;},
+  async autoPut(text,meta){return this.autoLock(async()=>{const dir=await this.dirHandle(false),r=await this.autoKeep(text,meta,dir?await this.autoFiles():null,async slot=>{
+      const h=await (await dir.getDirectoryHandle('자동저장',{create:true})).getFileHandle('자동저장_'+slot+'.json',{create:true}),w=await h.createWritable();await w.write(text);await w.close();return (await h.getFile()).lastModified;});
+    if(r.done)r.where=dir.name+'\\자동저장';else if(dir)r.why=r.err?String(r.err.message||r.err):'폴더의 자동 저장 목록을 읽지 못했습니다.';return r;});},
+  async autoList(){const x=await this.autoIdx();return {items:Object.keys(x.m).map(i=>({slot:+i,t:x.m[i].t,meta:x.m[i].meta,o:x.m[i].o||x.m[i].t})),next:x.next};},
+  /* t = 목록에서 본 때. 그 사이 다른 창이 그 칸에 새로 남겼으면 빈 글 */
+  async autoGet(slot,t){const r=await idb('kv','readonly',s=>s.get('auto:'+slot));return !r?null:t&&r.t!==t?'':r.text;},
+  /* 폴더의 「자동저장」 파일들: 칸 → 때. 폴더가 아직 없으면 빈 것, 못 읽었으면 null */
+  async autoFiles(){const dir=await this.dirHandle(false);if(!dir)return null;const f={};
+    try{const d=await dir.getDirectoryHandle('자동저장');for await(const [n,h] of d.entries()){const m=n.match(/^자동저장_(\d+)\.json$/);if(m&&+m[1]<=this.AUTO_N)f[m[1]]=(await h.getFile()).lastModified;}}catch(e){return e.name==='NotFoundError'&&!Object.keys(f).length?f:null;}return f;},
+  /* 열기 창의 목록. 한 칸에서 브라우저 것과 폴더 것이 같으면 한 줄(both), 다르면 두 줄: 시계만 보고 어느 쪽을 숨기지 않음. 이름과 페이지 수는 여기서 읽지 않음 (autoInfo) */
+  async autoMix(){const x=await this.autoIdx(),f=await this.autoFiles(),g=f||{},items=[];
+    for(let i=1;i<=this.AUTO_N;i++){const b=x.m[i],t=g[i],same=b&&t&&b.f===t;
+      if(b)items.push({slot:i,t:b.t,meta:b.meta,from:same?'both':'browser',ft:same?t:0});
+      if(t&&!same)items.push({slot:i,t:t,from:'folder',ft:t});}
+    return {items:items,next:this.autoOld(x.m,g),seen:!!f};},
+  /* 폴더에 있는 자동 저장 하나의 이름과 페이지 수. 같은 파일을 두 번 읽지 않음. 읽지 못했으면 null (깨진 것과 다름: 다시 물을 수 있음) */
+  autoInfo(slot,t){const k=slot+':'+t,c=this.infoC=this.infoC||{};return c[k]||(c[k]=this.autoLook(slot).then(r=>{if(!r)delete c[k];return r;},()=>{delete c[k];return null;}));},
+  async autoLook(slot){const s=await this.readFile('자동저장/자동저장_'+slot+'.json',true);if(s==null)return null;
+    try{const v=JSON.parse(s.replace(/^\uFEFF/,'')),p=v['배치표']['쪽'];if(!Array.isArray(p))throw 0;return JSON.stringify({name:(v['바탕']||{})['이름']||'',pages:p.length,made:v['고친때']||''});}catch(e){return '{"bad":true}';}},
+  /* 두 줄로 나뉜 칸의 내용이 사실은 같은가 (폴더째 옮겼거나 옛 버전이 남긴 것). 같으면 차례표에 적어 다음부터 한 줄 */
+  async autoSame(slot,t,ft,made){const at=x=>(x.match(/"고친때": ?"([^"]*)"/)||[])[1],a=await idb('kv','readonly',s=>s.get('auto:'+slot));if(!a||a.t!==t||at(a.text)!==made)return false;
+    const b=await this.readDoc('자동저장/자동저장_'+slot+'.json');try{if(!b||JSON.stringify(JSON.parse(a.text))!==JSON.stringify(JSON.parse(b.replace(/^\uFEFF/,''))))return false;}catch(e){return false;}
+    return this.autoLock(async()=>{const x=await this.autoIdx(),f=await this.autoFiles();if(!f||f[slot]!==ft||!x.m[slot]||x.m[slot].t!==t)return false;x.m[slot].f=ft;await idb('kv','readwrite',s=>s.put(x.next,'auto:next'));await idb('kv','readwrite',s=>s.put(x,'auto:idx'));return true;});},
+  /* 목록에서 본 그 폴더 파일. 그 사이 다른 창이 새로 썼으면 빈 글, 파일이 없어졌으면 0, 폴더를 보지 못했으면 1, 읽지 못했으면 null */
+  async autoGetFile(slot,t){const now=async()=>{const f=await this.autoFiles();return !f?1:!f[slot]?0:f[slot]!==t?'':null;};let n=await now();if(n!==null)return n;
+    const s=await this.readDoc('자동저장/자동저장_'+slot+'.json');n=await now();return n===null||n===1?s:n;},
   async readClip(){
     if(!navigator.clipboard)return null;
     try{if(navigator.clipboard.read){const items=await navigator.clipboard.read();const files=[];let text='';
@@ -1494,7 +1533,7 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
   const renew=async()=>{try{const h=await (await fetch('/',{cache:'no-store'})).text(),t=h.match(/window\.__pasToken=("[^"]*")/),d=h.match(/window\.__pasDir=("[^"]*")/);
     if(!t||!d||JSON.parse(d[1])!==DIR||JSON.parse(t[1])===window.__pasToken)return false;window.__pasToken=JSON.parse(t[1]);return true;}catch(e){return false;}};
   const api=async(p,q,opt)=>{const r=await api0(p,q,opt);return r.status===403&&await renew()?api0(p,q,opt):r;};
-  const put=async(path,body,fresh)=>{const q=fresh?{path:path,new:1}:{path:path};let r=await api('write',q,{method:'POST',body:body});if(r.status===409)r=await api('write',q,{method:'POST',body:await full(body)});if(!r.ok){const m=await r.text();B.why=r.status===500?m:'';throw Object.assign(new Error('쓰기 실패: '+path+' '+m),{status:r.status});}return r.json();};
+  const put=async(path,body,fresh)=>{const q=fresh&&fresh.auto?{path:path,...fresh}:fresh?{path:path,new:1}:{path:path};let r=await api('write',q,{method:'POST',body:body});if(r.status===409)r=await api('write',q,{method:'POST',body:await full(body)});if(!r.ok){const m=await r.text();B.why=r.status===500?m:'';throw Object.assign(new Error('쓰기 실패: '+path+' '+m),{status:r.status});}return r.json();};
   /* 큰 도형은 화면에 이름(@지문)만 있음 → 본체가 쓰면서 알맹이를 넣음. 본체가 꺼졌을 때를 위해 쉬는 틈에 알맹이를 브라우저에도 받아 둠 */
   const REF=/("svg": ?)"(@[0-9a-f]{17,39})"/g,kept={};
   B.blobUrl=h=>kept[h]?URL.createObjectURL(kept[h]):'';
@@ -1554,6 +1593,8 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
   };
   // v2.6.20 인쇄용 PDF를 바로 파일로 (본체 /api/pdf): 하는 동안 1초마다 어디까지 했는지 물음
   B.urlData=async u=>{const b=await (await fetch(u)).blob();return new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=()=>no(new Error('그림을 읽지 못했습니다'));f.readAsDataURL(b);});};
+  // 줄인 그림은 글(data 주소)로 들고 있지 않고 짧은 blob 주소로. 다 만들면 거둠
+  const small=[];B.urlSmall=async u=>{const s=URL.createObjectURL(await (await fetch(u)).blob());small.push(s);return s;};
   /* v2.6.26 열려 있는 화면에서 바로 읽음 (브라우저를 따로 켜지 않음): 숨은 틀에 페이지를 그리고 자리 · 글 · 그림을 모아 [페이지 줄, 그림 줄…]로 */
   let halt=false;
   const readLive=async(parts,lines,prog)=>{const js=JSON.parse(await (await api('link-js')).text()),nonce=(document.querySelector('script[nonce]')||{}).nonce||'';
@@ -1565,14 +1606,17 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
       const w=f.contentWindow,d=w.document;await new Promise(r=>setTimeout(r,200));w.__pasLines=lines;
       const s=d.createElement('script');s.nonce=nonce;s.textContent='window.__pasN='+js;d.head.appendChild(s);
       if(!w.__pasN)throw new Error('내보낼 페이지가 없습니다');
-      const pages=[],out=[];let top=0;
-      for(let i=0;i<w.__pasN;i++){stop();prog('페이지 읽는 중 '+(i+1)+'/'+w.__pasN);await new Promise(r=>setTimeout(r));const t=w.__pasWalk(i);for(const o of JSON.parse(t).items)if(o.t==='i'&&o.n+1>top)top=o.n+1;pages.push(t);}
-      out.push('['+pages.join(',')+']');
-      for(let i=0;i<top;i++){stop();prog('그림 담는 중 '+(i+1)+'/'+top);let g='';try{g=await w.__pasImg(i)||'';}catch(e){}out.push('\n'+g.replace(/\s+/g,''));}
+      const pages=[],out=[];let top=0; // 다 읽은 것은 바로 Blob으로 넘겨 화면 메모리에 쌓지 않음
+      for(let i=0;i<w.__pasN;i++){stop();prog('페이지 읽는 중 '+(i+1)+'/'+w.__pasN);await new Promise(r=>setTimeout(r));const t=w.__pasWalk(i);for(const o of JSON.parse(t).items)if(o.t==='i'&&o.n+1>top)top=o.n+1;pages.push(new Blob([i?',':'[',t]));}
+      out.push(...pages,']');
+      for(let i=0;i<top;i++){stop();prog('그림 담는 중 '+(i+1)+'/'+top);let g='';try{g=await w.__pasImg(i)||'';}catch(e){}out.push(new Blob(['\n',g.replace(/\s+/g,'')]));}
       return out;
     }finally{f.remove();URL.revokeObjectURL(u);}
   };
   /* set = 출력 설정 글(JSON). plain = 문서 크기 그대로. 엔진이 못 하면 plain일 때만 브라우저로 다시 */
+  // 페이지에는 그림 주소만 있음 → 브라우저를 따로 켜서 만들 때만 그림을 글 안에 넣음
+  const embed=async l=>{const o=[];for(const p of l){if(typeof p!=='string'){o.push(p);continue;}let s=[],i=0;for(const m of p.matchAll(/( src=")((?:https?|blob):[^"]+)"/g)){s.push(p.slice(i,m.index),m[1],await B.urlData(m[2].replace(/&amp;/g,'&')),'"');i=m.index+m[0].length;}s.push(p.slice(i));o.push(new Blob(s));}return o;};
+  B.embed=async l=>{try{return await embed(l);}finally{small.splice(0).forEach(u=>URL.revokeObjectURL(u));}};
   B.pdfSave=async(name,parts,w,h,prog0,kind,set,plain)=>{const pdf=!kind||kind==='글자',k=pdf?'pdf':kind;halt=false;
     let why='';
     // 하는 말 뒤에 지난 초를 붙여 멈춘 것처럼 보이지 않게. 본체가 일하는 동안에는 1초마다 어디까지 했는지 묻고, 취소했으면 멈출 때까지 다시 알림
@@ -1581,12 +1625,12 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
     const t=setInterval(async()=>{show();if(!busy||ask)return;ask=true;try{if(halt)await api('pdf-stop',{},{method:'POST'});else{const r=await api('pdf');if(r.ok){const s=await r.json();if(busy&&s['말'])prog(s['말']);}}}catch(e){}ask=false;},1000);
     const send=async(q,x)=>{busy=true;try{return await api(q[0],q[1],{method:'POST',body:x});}finally{busy=false;}};
     try{
-    try{const body=await readLive(parts,k==='svg'?true:pdf?'pdf':false,prog);if(halt)throw new Error('취소했습니다');prog('본체로 보내는 중');const r=await send(['link-out',Object.assign({name:name,kind:k,live:'1'},pdf?{out:set}:{})],new Blob(body));const x=await r.text();if(!r.ok)throw new Error(x);
+    try{const body=await readLive(parts,k==='svg'?true:pdf?'pdf':false,prog);if(halt)throw new Error('취소했습니다');prog('본체로 보내는 중');const r=await send(['link-out',Object.assign({name:name,kind:k,live:'1'},set&&set!=='null'?{out:set}:{})],new Blob(body));const x=await r.text();if(!r.ok)throw new Error(x);
       if(!plain&&!JSON.parse(x)['출력'])throw new Error('이 버전은 고른 용지 · 배치로 만들지 못합니다');return x;}
     catch(e){if(halt||/취소/.test(e.message))throw new Error('취소했습니다');if(e instanceof TypeError&&/fetch/i.test(e.message))throw new Error('PAS 본체와 이어지지 않습니다');why=e.message;if(pdf&&!plain)throw new Error(why==='모르는 형식입니다'?'이 버전은 고른 용지 · 배치로 만들지 못합니다':why);console.warn('화면에서 바로 만들지 못해 브라우저로 다시 함: '+why);}
-    try{const r=await send([pdf?'pdf':'link-out',pdf?{name:name,w:w,h:h}:{name:name,kind:k}],new Blob(parts,{type:'text/html'}));const x=await r.text();if(!r.ok)throw new Error(x);return x;}
+    try{const r=await send([pdf?'pdf':'link-out',pdf?{name:name,w:w,h:h}:Object.assign({name:name,kind:k},set&&set!=='null'?{out:set}:{})],new Blob(await embed(parts),{type:'text/html'}));const x=await r.text();if(!r.ok)throw new Error(x);return x;}
     catch(e){throw new Error(e instanceof TypeError?'PAS 본체와 이어지지 않습니다':e.message+(why&&why!==e.message?' (처음 까닭: '+why+')':''));}
-    }finally{clearInterval(t);}
+    }finally{clearInterval(t);small.splice(0).forEach(u=>URL.revokeObjectURL(u));}
   };
   B.pdfStop=async()=>{halt=true;return (await api('pdf-stop',{},{method:'POST'})).ok;};
   B.pdfOpen=async(path,what)=>(await api('pdf-open',{path:path,what:what},{method:'POST'})).ok;
@@ -1600,12 +1644,14 @@ if(window.__pasToken&&location.protocol==='http:'&&(location.hostname==='127.0.0
   // AI와 대화: 본체(/api/chat/)에 묻고 {됨, 번호, 글}로 돌려줌
   B.chat=async(path,body)=>{const go=()=>fetch('/api/chat/'+path,{cache:'no-store',method:body==null?'GET':'POST',body:body==null?undefined:body,headers:{'X-PAS-Token':window.__pasToken}});let r=await go();if(r.status===403&&await renew())r=await go();return JSON.stringify({됨:r.ok,번호:r.status,글:await r.text()});};
   /* 칸은 폴더에 있는 파일까지 보고 고름: 다른 브라우저 · 다른 PC가 남긴 새 자동 저장을 덮지 않게 */
-  const autoFiles=async()=>{const f={};try{const r=await api('list',{sub:'자동저장',ext:'.json'});if(r.ok)for(const x of await r.json()){const m=x.name.match(/^자동저장_(\d+)\.json$/);if(m)f[m[1]]=x.t;}}catch(e){}return f;};
-  B.autoPut=(text,meta)=>B.autoLock(async()=>{B.why='';const r=await B.autoKeep(text,meta,await autoFiles());
-    try{const w=await put('자동저장/자동저장_'+r.slot+'.json',text);r.where=DIR+'\\자동저장';const x=await B.autoIdx();if(x.m[r.slot]){x.m[r.slot].f=w.t;await idb('kv','readwrite',s=>s.put(x,'auto:idx'));}}catch(e){r.why=B.why||'PAS 본체가 대답하지 않습니다.';}return r;});
+  let noList='';
+  B.autoFiles=async()=>{noList='폴더의 자동 저장 목록을 읽지 못했습니다.';try{const r=await api('list',{sub:'자동저장',ext:'.json'});if(!r.ok)return null;const f={};for(const x of await r.json()){const m=x.name.match(/^자동저장_(\d+)\.json$/);if(m&&+m[1]<=B.AUTO_N)f[m[1]]=x.t;}return f;}catch(e){noList='PAS 본체가 대답하지 않습니다.';return null;}};
+  B.autoLook=async slot=>{const r=await api('auto-info',{k:slot});return r.ok?await r.text():null;};
+  B.autoPut=(text,meta)=>B.autoLock(async()=>{B.why='';const f=await B.autoFiles(),r=await B.autoKeep(text,meta,f,async(slot,was)=>(await put('자동저장/자동저장_'+slot+'.json',text,{auto:1,was:was})).t);
+    if(r.done)r.where=DIR+'\\자동저장';else r.why=!f||!r.err||r.err.status===412?noList:B.why||'PAS 본체가 대답하지 않습니다.';return r;});
   /* 브라우저의 자동 저장에는 도형 이름만 있으므로, 본체가 모르는 이름이면 같은 때에 쓴 자동 저장 파일에서 읽음 */
   const autoGet0=B.autoGet;
-  B.autoGet=async slot=>{const t=await autoGet0.call(B,slot);if(!t)return t;const hs=[...new Set([...t.matchAll(REF)].map(m=>m[2]))].filter(h=>!kept[h]);if(!hs.length)return t;
+  B.autoGet=async(slot,seen)=>{const t=await autoGet0.call(B,slot,seen);if(!t)return t;const hs=[...new Set([...t.matchAll(REF)].map(m=>m[2]))].filter(h=>!kept[h]);if(!hs.length)return t;
     try{const r=await api('blob-miss',{},{method:'POST',body:JSON.stringify(hs)});if(r.ok&&!(await r.json()).length)return t;}catch(e){return null;}
     const f=await B.readDoc('자동저장/자동저장_'+slot+'.json'),w=x=>(x.match(/"고친때": ?"([^"]*)"/)||[])[1];
     return f&&w(f)===w(t)?f:null;};

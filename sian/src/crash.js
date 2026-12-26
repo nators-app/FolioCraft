@@ -11,7 +11,7 @@ for (const t of ['keydown', 'keyup', 'keypress', 'beforeinput', 'pointerdown', '
 const reload = drop => {
   const k = window.__pasKeep;
   if (drop && k) try { const m = JSON.parse(localStorage.getItem(k + ':지문')) || {}; m.d = 1; localStorage.setItem(k + ':지문', JSON.stringify(m)); } catch (e) {}
-  window.__pasLeave = true; location.reload();
+  window.__pasLeave = 2; location.reload();
 };
 window.__pasCrash = why => {
   if (dead) return;

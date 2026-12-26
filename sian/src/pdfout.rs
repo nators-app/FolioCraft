@@ -119,7 +119,7 @@ fn done(v: &Value) {
 async fn make(sheets: Vec<Element>, u: (&str, f64, f64)) -> Result<Value, JsValue> {
     let (w, h) = outwin::doc_mm();
     // 누른 그때의 설정으로 (만드는 동안 창을 바꿔도 그대로)
-    let (set, plain) = if nm() == "PDF" { let mut s = outwin::setting(); s["해상도"] = json!(u.1); let p = pas_core::outlay::plain((w, h), &s); (s, p) } else { (Value::Null, true) };
+    let (set, plain) = if nm() == "PDF" { let mut s = outwin::setting(); s["해상도"] = json!(u.1); let p = pas_core::outlay::plain((w, h), &s); (s, p) } else { (json!({"원본그림": out::checked("#oOrig")}), true) };
     let name = doc_title();
     let parts = Array::new();
     parts.push(&head(&name, w, h).into());
@@ -137,7 +137,7 @@ async fn make(sheets: Vec<Element>, u: (&str, f64, f64)) -> Result<Value, JsValu
     let r = call("pdfSave", &[name.into(), parts.into(), w.into(), h.into(), prog.as_ref().clone(), KINDS.iter().find(|k| k.1 == nm()).map(|k| k.0).unwrap_or("글자").into(), set.to_string().into(), plain.into()]).await?;
     serde_json::from_str(&r.as_string().unwrap_or_default()).map_err(|_| "본체의 답을 읽지 못했습니다".into())
 }
-const TAIL: &str = r#"</main></div><script>(async()=>{try{await document.fonts.ready}catch(e){}await Promise.all([...document.images].map(i=>i.decode().catch(()=>0)));window.__printReady=true;document.body.setAttribute('data-prt-ready','1')})()</script></body></html>"#;
+const TAIL: &str = r#"</main></div><script>(async()=>{try{await document.fonts.ready}catch(e){}await Promise.all([...document.images].map(i=>window.parent===window?i.decode().catch(()=>0):i.complete||new Promise(r=>{i.onload=i.onerror=r})));window.__printReady=true;document.body.setAttribute('data-prt-ready','1')})()</script></body></html>"#;
 
 fn attrs(e: &Element, skip: &[&str]) -> String {
     let l = e.get_attribute_names();
@@ -147,7 +147,7 @@ pub(crate) fn head(name: &str, w: f64, h: f64) -> String {
     let mut s = String::from("<!DOCTYPE html><html");
     if let Some(r) = doc().document_element() { s += &attrs(&r, &["class", "style"]); }
     s += &format!(r#"><head><meta charset="utf-8"><title>{}</title>"#, esc(name));
-    for st in qa("style") { if st.id() != "prtPage" { s += &format!("<style>{}</style>\n", st.text_content().unwrap_or_default().replace("</style", "<\\/style")); } }
+    for st in qa("style") { if st.id() != "prtPage" && !theme::is_css(&st) { s += &format!("<style>{}</style>\n", st.text_content().unwrap_or_default().replace("</style", "<\\/style")); } }
     s += &format!("<style>@page{{size:{w}mm {h}mm;margin:0}}\nbody.prt .sheet{{width:{w}mm!important;height:{h}mm!important}}</style></head>");
     s += &format!(r#"<body class="{}" data-tab="all""#, esc(&out::out_classes("prt")));
     if let Some(b) = doc().body() { s += &attrs(&b, &["class", "data-tab", "data-prt-ready"]); }
@@ -166,7 +166,6 @@ pub(crate) fn bare(clone: &Element) {
 }
 pub(crate) async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), parts: &Array, marks: &pdfx::Marks, tidy: Option<&dyn Fn(&Element, &Element)>) -> Result<(), JsValue> {
     let n = sheets.len();
-    let mut seen: HashMap<String, String> = HashMap::new(); // 같은 그림은 한 번만 읽음
     for (i, sh) in sheets.iter().enumerate() {
         if i % 5 == 0 { bar(&format!("{} 준비 중 — 페이지 {}/{}", nm(), i + 1, n), &[]); }
         lazy::some(std::slice::from_ref(sh));
@@ -184,15 +183,15 @@ pub(crate) async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), par
                 let (mw, mh) = if turn::odd(s) { (mh, mw) } else { (mw, mh) };
                 let o = HtmlImageElement::new()?;
                 o.set_src(&src);
-                if out::wait_img(&o).await.is_err() || o.natural_width() == 0 { data_url(&src, &mut seen).await? }
+                if out::wait_img(&o).await.is_err() || o.natural_width() == 0 { src }
                 else {
                     // 투명한 그림은 PNG 그대로 줄이고, 줄인 것이 더 크면 원본을 씀
-                    let orig = data_url(&src, &mut seen).await?;
+                    let orig = data_url(&src).await?;
                     let png = !orig.starts_with("data:image/jpeg");
                     let small = out::img_data(&o, mw, mh, u.1, png, u.2)?;
-                    if small.len() < orig.len() { small } else { orig }
+                    if small.len() < orig.len() { call("urlSmall", &[small.into()]).await?.as_string().unwrap_or(src) } else { src }
                 }
-            } else { data_url(&src, &mut seen).await? };
+            } else { src }; // 주소만 둠: 읽는 틀이 하나씩 받아 가므로 그림을 다 들고 있지 않아도 됨
             d.set_attribute("src", &url)?;
             d.remove_attribute("data-blob").ok();
             d.remove_attribute("loading").ok();
@@ -205,10 +204,7 @@ pub(crate) async fn pages(sheets: &[Element], wmm: f64, u: (&str, f64, f64), par
     }
     Ok(())
 }
-async fn data_url(src: &str, seen: &mut HashMap<String, String>) -> Result<String, JsValue> {
+async fn data_url(src: &str) -> Result<String, JsValue> {
     if src.starts_with("data:") { return Ok(src.to_string()); }
-    if let Some(u) = seen.get(src) { return Ok(u.clone()); }
-    let u = call("urlData", &[src.into()]).await?.as_string().filter(|u| u.starts_with("data:")).ok_or("그림을 읽지 못했습니다")?;
-    seen.insert(src.to_string(), u.clone());
-    Ok(u)
+    Ok(call("urlData", &[src.into()]).await?.as_string().filter(|u| u.starts_with("data:")).ok_or("그림을 읽지 못했습니다")?)
 }

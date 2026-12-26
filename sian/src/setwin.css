@@ -1,4 +1,5 @@
-#setDlg{z-index:155;--ln:var(--line,rgba(23,29,31,.11));--ln2:var(--line2,rgba(23,29,31,.18));--er:#A8321F}
+/* 화면을 꾸미는 창이라 뒤를 가리지 않음: 고르는 동안 메뉴와 페이지가 제 색 그대로 보이게 */
+#setDlg{background:none!important;z-index:155;--ln:var(--line,rgba(23,29,31,.11));--ln2:var(--line2,rgba(23,29,31,.18));--er:#A8321F}
 body.dark #setDlg{--er:#F0A08F}
 #setDlg .bwin.setw{width:min(760px,calc(95vw/var(--uiz,1)));height:min(560px,calc(92vh/var(--uiz,1)));max-height:none;box-sizing:border-box;padding:0;overflow:hidden;display:flex;flex-direction:column;background:var(--sf,#fff);color:var(--t1,#171D1F);font-size:12.5px;line-height:1.5;word-break:keep-all;container-type:inline-size}
 #setDlg .setw *{box-sizing:border-box}
@@ -20,7 +21,7 @@ body.dark #setDlg{--er:#F0A08F}
 #setDlg .nt,#setDlg .er{font-size:12px;margin-top:4px;color:var(--t2,#4E585C);max-width:60ch}#setDlg .er{color:var(--er)}#setDlg .ok{color:var(--acc-t,#245A63)}
 #setDlg .off{padding:9px 12px;margin:6px 0;border-radius:6px;background:var(--sf2,#F4F5F5);color:var(--t2);max-width:none}
 #setDlg .sm,#setDlg .bclose{flex:none;height:30px;padding:0 11px;border:1px solid var(--ln2);border-radius:6px;background:none;color:var(--t1);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
-#setDlg .sm:hover:not(:disabled),#setDlg .bclose:hover{border-color:var(--acc)}#setDlg .sm.pri{background:#2E6E79;border-color:#2E6E79;color:#fff}
+#setDlg .sm:hover:not(:disabled),#setDlg .bclose:hover{border-color:var(--acc)}#setDlg .sm.pri{background:var(--pri,#2E6E79);border-color:var(--pri,#2E6E79);color:#fff}
 #setDlg :disabled{opacity:.45;cursor:default}
 #setDlg :is(input:not([type=checkbox],[type=radio]),select){height:30px;min-width:0;font:inherit;font-size:12.5px;color:var(--t1);background:var(--sf,#fff);border:1px solid var(--ln2);border-radius:6px;padding:0 10px}
 #setDlg .line>select,#setDlg .line>input[type=password]{flex:1 1 140px}
@@ -29,13 +30,13 @@ body.dark #setDlg{--er:#F0A08F}
 /* 켜기 · 끄기: 체크 상자를 그대로 두고 모양만 */
 #setDlg input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:34px;height:20px;margin:0;border:0;border-radius:10px;background:var(--ln2);position:relative;cursor:pointer}
 #setDlg input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff}
-#setDlg input[type=checkbox]:checked{background:#2E6E79}#setDlg input[type=checkbox]:checked::after{left:16px}
+#setDlg input[type=checkbox]:checked{background:var(--pri,#2E6E79)}#setDlg input[type=checkbox]:checked::after{left:16px}
 body.dark #setDlg input[type=checkbox]:not(:checked){background:hsl(195 6% 38%)}
 #setDlg .tgl{display:flex;align-items:center;gap:8px;cursor:pointer}
 /* 화면 */
 #setDlg .vset{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;margin:0;padding:12px 0;border-bottom:1px solid var(--ln)}#setDlg .vset:nth-last-child(2){border-bottom:0;padding-bottom:0}
-#setDlg .vset>span{font-size:12.5px;font-weight:600;color:var(--t1);line-height:30px}#setDlg .gdsw{height:30px;margin:0;border-color:var(--ln2)}#setDlg .gdsw button{background:none;padding:0 4px}#setDlg .gdsw button.on{background:#2E6E79;color:#fff}
-#setDlg .thset{grid-template-columns:112px minmax(0,1fr) auto}#setDlg .thset .thcs{margin:0}#setDlg .sd-note{margin:4px 0 0 128px;font-size:12px;line-height:1.5;color:var(--t2);max-width:60ch}
+#setDlg .vset>span{font-size:12.5px;font-weight:600;color:var(--t1);line-height:30px}#setDlg .gdsw{height:30px;margin:0;border-color:var(--ln2)}#setDlg .gdsw button{background:none;padding:0 4px}#setDlg .gdsw button.on{background:var(--pri,#2E6E79);color:#fff}
+#setDlg .thall{min-width:0}#setDlg .thall .thcs{margin:4px 0 0}#setDlg .thall .thh4{margin:12px 0 0;font-size:12px}#setDlg .thall .thh4:first-child{margin-top:6px}#setDlg .thall .sm{margin-top:12px}#setDlg .sd-note{margin:4px 0 0 128px;font-size:12px;line-height:1.5;color:var(--t2);max-width:60ch}
 /* 글꼴과 색 */
 #setDlg .fsm{font-size:20px;line-height:1.4;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #setDlg .fl{flex:1;list-style:none;margin:0;padding:0;border:1px solid var(--ln2);border-radius:6px;min-width:0}#setDlg .fl li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:1px 4px 1px 10px;min-height:30px}#setDlg .fl li+li{border-top:1px solid var(--ln)}#setDlg .fl li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -26,6 +26,31 @@ fn kan(c: &Value) -> String {
         format!("이름 없는 {} 칸{}", kn(&kind), if t.trim().is_empty() { String::new() } else { format!(" (「{}」)", t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(16).collect::<String>()) })
     }).unwrap_or_default()
 }
+fn pas_shape(d: &Value) -> bool { v2614::is_shape(d) && d["svg"].is_string() }
+/// 그 칸에 지금 보이는 자료
+fn now<'a>(a: &'a App, c: &Value) -> Option<(String, &'a Value)> {
+    let k = key(a, &sv(&c["칸"]));
+    if !a.s.geo.contains_key(&k) { return None; }
+    let d = a.s.dat.get(&k).filter(|d| d.is_object()).or_else(|| if is_orig(&k) { Some(&a.ob(&k)["자료"]) } else { None })?;
+    Some((k, d)).filter(|x| pas_shape(x.1) && x.1["svg"] != "")
+}
+fn had(c: &Value) -> bool { with(|a| now(a, c).is_some()).unwrap_or(false) }
+/// AI가 통째로 다시 낸 도형이 지금 것과 많이 다르면 그 사실. 막지는 않음 (제안 창이 다시 그려질 때마다 견주지 않게 기억)
+pub fn far(c: &Value) -> Option<String> {
+    thread_local! { static OLD: RefCell<HashMap<String, Option<String>>> = RefCell::new(HashMap::new()); }
+    if sv(&c["명령"]) != "칸.자료" || !pas_shape(&c["자료"]) { return None; }
+    let t = with(|a| {
+        let (k, d) = now(a, c)?;
+        let (x, y) = (pool::svg(d), pool::svg(&c["자료"]));
+        if x.is_empty() { return None; } // 알맹이를 아직 못 받음
+        let id = format!("{}|{}|{}|{}|{}", k, pas_core::find::hash(&x), pas_core::find::hash(&y), d["vb"], c["자료"]["vb"]);
+        if let Some(t) = OLD.with(|o| o.borrow().get(&id).cloned()) { return t; }
+        let t = pas_core::pic::far(d, &x, &c["자료"], &y);
+        OLD.with(|o| { let mut o = o.borrow_mut(); if o.len() > 200 { o.clear(); } o.insert(id, t.clone()); });
+        t
+    }).flatten()?;
+    Some(format!("{}의 새 그림이 원래와 많이 다릅니다: {}", kan(c), t))
+}
 fn onoff(v: &Value) -> &'static str { if v.as_bool() == Some(false) || v.is_null() { "끔" } else { "켬" } }
 fn col(v: &Value) -> String { let s = sv(v); match s.strip_prefix('$') { Some(n) => format!("색 묶음 {}번", n), None => s } }
 /// 꾸밈 값 하나
@@ -39,7 +64,7 @@ fn look_one(k: &str, v: &Value) -> String {
         "ls" => ("자간", format!("{}%", v)), "lh" => ("줄 간격", format!("{}%", v)), "ta" | "al" => ("가로 정렬", sv(v)), "va" => ("세로 자리", sv(v)),
         "pd" => ("안쪽 여백", format!("{}mm", v)), "pdl" => ("안쪽 여백", "바꿈".into()), "ti" => ("들여쓰기", format!("{}mm", v)), "b" => ("굵게", onoff(v).into()),
         "보임" => ("보이기", onoff(v).into()), "이름" => ("이름", if v.is_boolean() { onoff(v).into() } else { sv(v) }),
-        _ => return if k == "sub" { "부제 띠".into() } else if k == "gp" { "그룹".into() } else if k.starts_with('c') { "그림 설명 띠".into() } else if k.starts_with("mk") || k.starts_with("lf") { "제목 꾸밈".into() } else { String::new() },
+        _ => return if k == "sub" { "부제 띠".into() } else if k == "gp" { "그룹".into() } else if k == "cn" { "등록한 칸 이음".into() } else if k.starts_with('c') { "그림 설명 띠".into() } else if k.starts_with("mk") || k.starts_with("lf") { "제목 꾸밈".into() } else { String::new() },
     };
     if v.is_null() { format!("{} 처음대로", name) } else { format!("{} {}", name, short(&val)) }
 }
@@ -80,6 +105,7 @@ pub fn line(c: &Value) -> String {
         },
         "칸.보기" => format!("{} 그림에서 보이는 범위 바꿈", k),
         "칸.자료" if c["자료"].is_null() => format!("{} 표 · 자료 비우기", k),
+        "칸.자료" if pas_shape(&c["자료"]) && had(c) => format!("{} 도형 바꾸기", k),
         "칸.자료" => format!("{} {} 새로 넣기", k, if c["자료"]["표"].is_array() { "표" } else if c["자료"]["svg"].is_string() { "도형" } else { "안 내용" }),
         "칸.나눔" => format!("{} 안 줄 · 열 크기", k),
         "칸.조각" => format!("{} 안 {} — {}", k, match &c["조각"] { Value::Number(x) => format!("{}번째 조각", x.as_u64().unwrap_or(0) + 1), Value::String(s) if s != "모두" => format!("「{}」 조각", s), Value::Array(a) => format!("조각 {}개", a.len()), _ => "조각 모두".into() }, look(val)),

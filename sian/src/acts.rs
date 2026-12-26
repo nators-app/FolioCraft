@@ -20,7 +20,7 @@ fn in_cell() -> Option<(String, usize, usize)> {
 }
 fn click(sel: &str) -> bool { q(sel).map(|b| he(&b).click()).is_some() }
 fn sel() -> Option<String> { with(|a| multi::targets(a).into_iter().next()).flatten() }
-fn later(ms: i32, f: impl FnOnce() + 'static) { let c = Closure::once_into_js(f); let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), ms); }
+pub(crate) fn later(ms: i32, f: impl FnOnce() + 'static) { let c = Closure::once_into_js(f); let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), ms); }
 
 /// AI 메뉴의 줄 → 그 창을 여는 이름
 fn ai_win(x: &str) -> Option<&'static str> { Some(match x { "aiconn" => "__sianAi", "chat" => "__sianChat", "aibar" => "__sianAiBar", "aiext" => "__sianExt", _ => return None }) }
@@ -59,6 +59,7 @@ fn met(n: &str) -> bool {
         "그리기" => shp::on().is_some(),
         "도형속" => shp::picked(),
         "그룹" => any(&|a, k| !grp::members(a, k).is_empty()),
+        "이음" => with(|a| comp::has(a)).unwrap_or(false),
         "조각" => any(&|a, k| a.s.dat.get(k).and_then(|d| d["칸"].as_array()).map(|v| v.len() > 1).unwrap_or(false)),
         "모양" => fitx::has_look(),
         "담음" => with(|a| a.clip.is_some()).unwrap_or(false),
@@ -167,7 +168,7 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
         "cmd" => cline::start(x),
         "act" => { if x == "prop" { open_side(); } edit::act(x) }
         "click" => { if !click(x) { toast("지금은 할 수 없습니다"); } }
-        "look" => theme::open(),
+        "look" => if x == "off" { theme::plain() } else { theme::open() },
         "snap" => snapto::act(x),
         "q" => { click(&format!("#vqSeg button[data-q=\"{}\"]", x)); }
         "set" => { let Some((k, v)) = x.split_once(':') else { return }; if k == "pas-ui" { click(&format!("#uiSeg button[data-vset=\"{}\"]", x)); } else { view::put(k, v); view::apply_theme(); view::draw(); } }
@@ -182,7 +183,7 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
             if let Some(b) = sheet_of(p).and_then(|s| s.closest(".pwrap").ok().flatten()).and_then(|w| w.query_selector(&format!(".pgops [data-pg=\"{}\"]", x)).ok().flatten()) { he(&b).click(); }
         }
         "shp" => if words::SHP_TOOLS.iter().any(|r| r.0 == x) { shp::set_tool(x) } else { shp::cmd(x) },
-        "stamp" => { if q("#stampBar").is_none() { with(|a| stamp::bar(a)); } click(&format!("#stampBar [data-sb=\"{}\"]", x)); if !on_body("stamping") { if let Some(b) = q("#stampBar") { cls(&b, "on", false); } } }
+        "stamp" => { with(|a| stamp::bar(a)); click(&format!("#stampBar [data-sb=\"{}\"]", x)); if !on_body("stamping") { if let Some(b) = q("#stampBar") { cls(&b, "on", false); } } }
         "tbl" => match (x, cell) {
             ("edit" | "raw", _) => if let Some(k) = sel() { tbl::start_edit(&k) },
             ("reread", _) => { click("#side [data-tb=\"reread\"]"); }
@@ -208,6 +209,7 @@ fn exec(a: &Act, cell: Option<(String, usize, usize)>) {
             "paper" => paper::open(),
             "report" => { if let Some(f) = Reflect::get(&win(), &"__pasReport".into()).ok().and_then(|f| f.dyn_into::<Function>().ok()) { let _ = f.call0(&JsValue::NULL); } }
             "aiconn" | "chat" | "aibar" | "aiext" => ai_open(x),
+            "smart" => smart::save_sel(), "ved" => ved::open_sel(),
             "how" => howto::open(), "keys" => howto::keys(), "about" => howto::about(),
             "pack" => packw::open(), "html" => htmlout::open(), "dmap" => dmapw::open(), "mem" => memow::open(),
             _ => {}

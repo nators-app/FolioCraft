@@ -31,13 +31,17 @@ pub mod mend; pub mod docname;
 pub mod outlay;
 pub mod paper; // v2.6.25 편집용지
 pub mod follow; // v2.6.21 칸 크기를 따라가는 표 · 글
-pub mod shapefit;
+pub mod shapefit; pub mod comp; // v2.6.29 등록한 칸과 붙인 칸의 이어짐
 pub mod shapes; // v2.6.27 도형 거르기 · 화살촉 · 해치 · 그라데이션
 pub mod unbake;
 pub mod menutab; // v2.6.21 메뉴표
 pub mod dmap; // v2.6.28 데이터 지도
 pub mod memo; pub mod memops; // v2.6.28 프로젝트 기억
 pub mod toc; // v2.6.27 목차 번호
+pub mod trace;
+pub mod pic; // v2.6.30 도형을 6,000자씩 읽기
+pub mod turns; // v2.6.29 고친 과정 읽기
+pub mod refer; // v2.6.29 도장 메모가 가리키는 곳
 pub mod tfit; // v2.6.27 글자 스타일을 서식 든 글에
 pub mod imgrid; // v2.6.24 레이아웃 그림 → 칸
 pub mod imgfill;

@@ -85,6 +85,7 @@ const SMALL: &str = "당신은 포트폴리오 문서를 고치는 PAS의 도우
 {\"명령\":\"칸.꾸밈\",\"칸\":\"3_2\",\"값\":{\"fs\":10,\"fg\":\"#1B272B\",\"bg\":\"#FFFFFF\"}}
 {\"명령\":\"칸.그림\",\"칸\":\"3_2\",\"그림\":\"그림이 든 다른 칸 이름\"}
 {\"명령\":\"표.셀\",\"칸\":\"3_2\",\"줄\":0,\"열\":0,\"값\":\"글\"}
+{\"명령\":\"칸.자료\",\"칸\":\"3_2\",\"자료\":{\"종류\":\"도형\",\"vb\":읽은 그대로,\"par\":읽은 그대로,\"svg\":\"고친 전체\"}} (도형: get_page에 kan을 주어 svg를 끝 조각까지 읽고, 좌표와 글은 그대로 두고 굵기 · 색만 바꿈)
 도장 부탁을 고쳤으면 같은 목록 끝에 {\"명령\":\"도장.지움\",\"번호\":1}
 
 지킬 것
@@ -94,7 +95,7 @@ const SMALL: &str = "당신은 포트폴리오 문서를 고치는 PAS의 도우
 - 모르는 사실은 지어내지 않습니다.";
 /// 작은 모델에게 보일 도구
 fn small_tools(work: &str) -> Vec<Tool> {
-    let on: &[&str] = match work { "시안" => &["get_page", "propose"], "다듬기" => &["list_stamps", "get_page", "find", "recall", "propose"], _ => &["outline", "list_stamps", "get_page", "find", "recall", "propose"] };
+    let on: &[&str] = match work { "시안" => &["get_page", "propose"], "다듬기" => &["list_stamps", "read_edits", "get_page", "find", "recall", "propose"], _ => &["outline", "list_stamps", "read_edits", "get_page", "find", "recall", "propose"] };
     let mut l = tools(); l.retain(|t| on.contains(&t.name.as_str()));
     for t in l.iter_mut() { if t.name == "propose" { t.desc = "고칠 명령 목록을 제안으로 냅니다. 먼저 get_page로 그 페이지를 읽어야 합니다. 틀리면 까닭이 돌아옵니다.".into(); } }
     l

@@ -125,7 +125,7 @@ mod t {
         let v = in_menu(&t);
         for id in &v { assert!(t.act(id).is_some(), "동작이 없음 {}", id); assert_eq!(v.iter().filter(|x| x == &id).count(), 1, "두 곳에 있음 {}", id); }
         for a in &t.acts { if !a.off { assert!(v.contains(&a.id) || a.id.starts_with("b.") || a.id.starts_with("info.") || a.id == "v.dark", "메뉴에 자리가 없음 {}", a.id); } for n in &a.need { assert!(t.why.contains_key(n), "까닭이 없음 {}", n); } }
-        assert_eq!(["file.new", "file.open", "file.openas", "최근 파일 열기"].map(|r| t.letter(r)), [Some('N'), Some('O'), Some('A'), Some('R')]); // 작가가 정한 글자
+        assert_eq!(["file.new", "file.open", "file.openas", "file.smart", "최근 파일 열기"].map(|r| t.letter(r)), [Some('N'), Some('O'), Some('A'), Some('S'), Some('R')]); // 작가가 정한 글자
         for id in ["file.reset", "info.reset"] { assert!(t.act(id).is_none(), "뺀 동작이 남음 {}", id); }
         for m in &t.menus { let v: Vec<char> = m.items.iter().filter_map(|i| match i { Item::Act(a) => t.letter(a), Item::Sub(n, _) => t.letter(n), _ => None }).collect(); for c in &v { assert_eq!(v.iter().filter(|x| x == &c).count(), 1, "{} 메뉴의 글자가 겹침 {}", m.name, c); } }
         for g in &t.bar { for (_, a) in &g.els { assert!(a.is_empty() || t.act(a).is_some(), "{}", a); } }

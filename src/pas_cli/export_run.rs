@@ -31,7 +31,7 @@ pub fn run(pos: &[String], opt: &HashMap<String, String>, flags: &[String]) -> R
     };
     let wait = opt.get("대기").and_then(|d| d.parse::<f64>().ok()).map(|s| (s * 1000.0) as u64).unwrap_or(20_000);
     let title = input.file_name().map(|n| pas_core::docname::stem(&n.to_string_lossy()).to_string()).unwrap_or_default();
-    let (say, bad) = pas_tools::interop::job::cli(&html, &range, &title, &link, wait); print!("{}", say);
+    let (say, bad) = pas_tools::interop::job::cli(&html, &range, &title, &link, flags.iter().any(|f| f == "원본그림"), wait); print!("{}", say);
     let end = || if bad.is_empty() { Ok(()) } else { Err(format!("만들지 못한 형식이 있습니다. {}", bad.join(" · "))) };
     if pdf.is_none() && png.is_none() { return end(); }
     let pdf = match pdf { Some(p) => Some(crate::fresh_path(p)), None => None };

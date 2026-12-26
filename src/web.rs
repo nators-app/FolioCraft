@@ -78,7 +78,7 @@ fn query(q: &str) -> Vec<(String, String)> {
 fn qget<'a>(q: &'a [(String, String)], k: &str) -> &'a str { q.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str()).unwrap_or("") }
 
 /// 파일을 고친 때 (밀리초)
-fn millis(p: &Path) -> u64 { fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0) }
+pub(crate) fn millis(p: &Path) -> u64 { fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0) }
 /// 10 폴더 안의 상대 길만 받음 (.. · 드라이브 · 절대 길 거부)
 pub fn safe_join(base: &Path, rel: &str) -> Option<PathBuf> {
     let rel = rel.replace('\\', "/");
@@ -123,9 +123,18 @@ fn read_req(s: &mut TcpStream) -> Option<(Req, usize, BufReader<TcpStream>)> {
         if let Some((k, v)) = l.split_once(':') { headers.push((k.trim().to_string(), v.trim().to_string())); }
     }
     let len: usize = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
-    if len > 512 * 1024 * 1024 { return None; }
     let (p, q) = target.split_once('?').unwrap_or((&target, ""));
+    // 내보내기는 오는 대로 쓰므로(메모리에 쌓지 않음) 그림이 많은 문서도 받음
+    if len as u64 > if p == OUT { 8 << 30 } else { 512 << 20 } { return None; }
     Some((Req { method, path: pct_decode(p), q: query(q), headers, body: vec![] }, len, r))
+}
+const OUT: &str = "/api/link-out";
+/// 오는 대로 읽는 몸. 적힌 길이보다 일찍 끊기면 잘못으로 알림
+struct Body<'a> { r: &'a mut BufReader<TcpStream>, left: usize }
+impl Read for Body<'_> { fn read(&mut self, o: &mut [u8]) -> std::io::Result<usize> { let b = self.fill_buf()?; let n = b.len().min(o.len()); o[..n].copy_from_slice(&b[..n]); self.consume(n); Ok(n) } }
+impl BufRead for Body<'_> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> { if self.left == 0 { return Ok(&[]); } let b = self.r.fill_buf()?; if b.is_empty() { return Err(std::io::ErrorKind::UnexpectedEof.into()); } let n = b.len().min(self.left); Ok(&b[..n]) }
+    fn consume(&mut self, n: usize) { self.left -= n; self.r.consume(n); }
 }
 /// 몸: 온 만큼만 늘려 가며 읽음 (적힌 길이를 미리 잡지 않음)
 fn read_body(r: &mut BufReader<TcpStream>, len: usize) -> Option<Vec<u8>> {
@@ -256,8 +265,11 @@ impl Server {
         if !inst::same(r.h("x-pas-token"), &self.token) { return send(&mut s, 403, "text/plain; charset=utf-8", "token".as_bytes()); }
         if r.path == "/api/here" { return self.stay(s); }
         let _busy = Busy::new(&self.here);
-        match read_body(&mut reader, len) { Some(b) => r.body = b, None => return }
-        let res = self.api(&r);
+        let res = if r.method == "POST" && r.path == OUT {
+            let mut b = Body { r: &mut reader, left: len };
+            let x = crate::interop::job::make(&self.exp(), &self.dir_name(), qget(&r.q, "name"), qget(&r.q, "kind"), qget(&r.q, "live") == "1", qget(&r.q, "out"), &mut b).map(Reply::Json);
+            let _ = std::io::copy(&mut b, &mut std::io::sink()); x // 그만두었어도 남은 몸을 받아야 화면이 답을 읽음
+        } else { match read_body(&mut reader, len) { Some(b) => r.body = b, None => return } self.api(&r) };
         if r.path == "/api/write" && res.is_ok() { if let Some(p) = safe_join(&self.exp(), qget(&r.q, "path")) { self.hub.wrote(&p); } }
         match res {
             Ok(Reply::Json(v)) => send_json(&mut s, 200, &v),
@@ -299,7 +311,7 @@ impl Server {
         let (mut plan, mut set, pics, log, ver) = if pas {
             let k = (v["통합정보"].clone(), v["그림"].clone(), v["기록"].clone(), v["판번호"].as_i64().unwrap_or(0));
             let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-            (crate::sian_build::bake_pas(v, &self.dirs.src, &dir)?.0, k.0, k.1, k.2, k.3)
+            (pas_core::bake::bake_open(&crate::sian_build::open_pas(v, &self.dirs.src, &dir)?), k.0, k.1, k.2, k.3)
         } else { (v, Value::Null, json!({}), json!([]), 0) };
         let from = plan.clone();
         let mut msg = pas_core::pages::arrange(&mut plan, list)?;
@@ -322,7 +334,11 @@ impl Server {
             std::thread::sleep(Duration::from_millis(300));
         };
         let now = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-        let doc = json!({"PAS문서": 1, "판번호": ver + 1, "만든때": now, "고친때": now, "배치표": plan, "통합정보": set, "그림": gm, "기록": log});
+        // 그림의 보이는 범위는 배치표가 아니라 편집에 (줄인 그림의 크기가 남게)
+        let views = pas_core::unbake::take_views(&mut plan);
+        let mut ed = pas_core::doc::fresh_edit(&plan);
+        ed["view"] = views.into();
+        let doc = json!({"PAS문서": 1, "판번호": ver + 1, "편집": ed, "만든때": now, "고친때": now, "배치표": plan, "통합정보": set, "그림": gm, "기록": log});
         let tmp = out.with_extension("쓰는중");
         fs::write(&tmp, doc.to_string()).and_then(|_| fs::rename(&tmp, &out)).map_err(|e| e.to_string())?;
         Ok((out, msg))
@@ -382,7 +398,9 @@ impl Server {
                 let d = safe_join(&self.exp(), qget(&r.q, "sub")).ok_or_else(|| bad("길"))?;
                 let ext = qget(&r.q, "ext").to_lowercase();
                 let mut out = vec![];
-                if let Ok(rd) = fs::read_dir(&d) {
+                // 폴더가 아직 없으면 빈 목록. 있는데 못 읽은 것은 비었다고 하지 않음 (자동 저장이 빈 칸인 줄 알고 덮지 않게)
+                let rd = match fs::read_dir(&d) { Ok(rd) => Some(rd), Err(e) if e.kind() == std::io::ErrorKind::NotFound => None, Err(e) => return Err((500, crate::fsname::why(&e, &d))) };
+                if let Some(rd) = rd {
                     for e in rd.flatten() {
                         let Ok(m) = e.metadata() else { continue };
                         if !m.is_file() { continue; }
@@ -392,6 +410,10 @@ impl Server {
                     }
                 }
                 Ok(Reply::Json(Value::Array(out)))
+            }
+            ("GET", "/api/auto-info") => {
+                let k: u32 = qget(&r.q, "k").parse().map_err(|_| bad("칸"))?;
+                crate::autoinfo::of(&self.exp().join("자동저장").join(format!("자동저장_{}.json", k))).map(Reply::Json).ok_or((404, "없음".into()))
             }
             ("GET", "/api/read") => {
                 let p = safe_join(&self.exp(), qget(&r.q, "path")).ok_or_else(|| bad("길"))?;
@@ -411,6 +433,10 @@ impl Server {
                 // new=1: 새 이름으로 저장. 다른 창이 같은 이름으로 먼저 썼으면 덮지 않음 (보고 쓰는 사이에 끼어들지 못하게 하나씩)
                 static NEW: std::sync::Mutex<()> = std::sync::Mutex::new(());
                 let _one = if qget(&r.q, "new") == "1" { let g = NEW.lock().unwrap_or_else(|e| e.into_inner()); if p.exists() { return Err((412, "같은 이름의 문서가 이미 있습니다".into())); } Some(g) } else { None };
+                // auto=1: 자동 저장. 화면이 목록에서 본 때(was, 0 = 빈 칸)와 다르면 덮지 않고, 쓴 뒤에는 그 폴더에서 가장 새것이 되게
+                static AUTO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+                let auto = qget(&r.q, "auto") == "1";
+                let _turn = if auto { let g = AUTO.lock().unwrap_or_else(|e| e.into_inner()); if !crate::autoinfo::still(&p, qget(&r.q, "was").parse().unwrap_or(0)) { return Err((412, "그사이 다른 창이 이 칸에 썼습니다".into())); } Some(g) } else { None };
                 if let Some(d) = p.parent() { fs::create_dir_all(d).map_err(|e| (500u16, crate::fsname::why(&e, d)))?; }
                 if pas_core::docname::is_json(rel) {
                     // 화면이 이름만 보낸 큰 도형의 알맹이를 넣어 씀 (문서 형식은 예전 그대로). 하나라도 모르면 쓰지 않음
@@ -419,6 +445,7 @@ impl Server {
                     if pas_core::docname::is_doc(rel) { self.carry(&o, &p); }
                     inst::write_atomic(&p, &o).map_err(|e| (500u16, crate::fsname::why(&e, &p)))?;
                 } else { inst::write_atomic(&p, &r.body).map_err(|e| (500u16, crate::fsname::why(&e, &p)))?; }
+                if auto { crate::autoinfo::newest(&p); }
                 Ok(Reply::Json(json!({"ok": true, "t": millis(&p)})))
             }
             ("GET", "/api/blob") => crate::lite::svg(qget(&r.q, "h")).map(|s| Reply::Bytes("text/plain; charset=utf-8", s.as_bytes().to_vec())).ok_or((404u16, "없음".to_string())),
@@ -488,7 +515,6 @@ impl Server {
                 crate::pdfjob::make(&self.exp(), &self.dir_name(), qget(&r.q, "name"), (mm("w", 297.0), mm("h", 210.0)), &r.body).map(Reply::Json)
             }
             // v2.6.26 파워포인트 · 인디자인 · SVG (취소 · 어디까지는 PDF와 같은 길)
-            ("POST", "/api/link-out") => crate::interop::job::make(&self.exp(), &self.dir_name(), qget(&r.q, "name"), qget(&r.q, "kind"), qget(&r.q, "live") == "1", qget(&r.q, "out"), &r.body).map(Reply::Json),
             ("GET", "/api/link-js") => Ok(Reply::Json(json!(crate::interop::walk()))),
             ("GET", "/api/pdf") => Ok(Reply::Json(json!({"말": crate::pdfjob::now()}))),
             ("POST", "/api/pdf-stop") => { crate::pdfjob::stop(); Ok(Reply::Json(json!({"ok": true}))) }
@@ -527,6 +553,8 @@ impl Server {
             }
             ("POST", "/api/home/open") => { crate::winsys::open_dir(crate::natdir::place().at.as_deref().unwrap_or(&pas_home())).map_err(|e| (500u16, e.to_string()))?; Ok(Reply::Json(json!({"ok": true}))) }
             ("POST", "/api/ui") => { ui_store(&r.body).map_err(|e| (400u16, e))?; Ok(Reply::Json(json!({"ok": true}))) }
+            ("GET", "/api/skin") => crate::uiset::pic(&skin_home(), qget(&r.q, "id")).map(|(t, b)| Reply::Bytes(t, b)).ok_or((404u16, "없음".to_string())),
+            ("POST", "/api/skin") => { crate::uiset::put_pic(&skin_home(), qget(&r.q, "id"), &r.body).map_err(|e| (if e == crate::uiset::FULL { 413u16 } else { 400 }, e))?; Ok(Reply::Json(json!({"ok": true}))) }
             // 설정 창의 「지금 확인」: 바로 한 번 _Update 를 봄
             ("GET", "/api/update") => {
                 let found = me().and_then(|m| upd::find(&self.root, m));
@@ -587,6 +615,9 @@ pub fn resume_plan(exp: &Path, work: &Path) -> Option<PathBuf> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
     if now.saturating_sub(t) > 600_000 { return None; }
     let v: Value = serde_json::from_str(fs::read_to_string(p).ok()?.trim_start_matches('\u{feff}')).ok()?;
+    // 자동 저장 파일의 때는 폴더에서 가장 새것이 되게 앞당겨 적기도 함(autoinfo::newest) → 「10분 안」은 문서에 적힌 때로 다시 봄
+    let made = v["고친때"].as_str().and_then(|s| chrono::NaiveDateTime::parse_from_str(s, "%Y%m%d-%H%M%S").ok()).and_then(|d| d.and_local_timezone(chrono::Local).latest()).map(|d| d.timestamp_millis());
+    if made.map(|m| (now as i64 - m).abs() > 600_000).unwrap_or(t > now + 600_000) { return None; }
     let name = v["바탕"]["이름"].as_str().filter(|n| !n.is_empty() && !n.contains(['/', '\\']))?;
     [exp, work].iter().map(|d| d.join(name)).find(|p| p.is_file())
 }
@@ -722,6 +753,8 @@ fn mem_file() -> PathBuf { crate::sysdir::of_exe().map(|s| s.join("설정.json")
 fn ui_file() -> PathBuf { mem_file().with_file_name(crate::uiset::FILE) }
 /// v2.6.28 화면 설정은 내 문서\Nators-app\FolioCraft\설정.json 에. 그 자리를 쓸 수 없으면 옛 파일에
 fn ui_store(b: &[u8]) -> Result<(), String> { match crate::natdir::file(crate::natdir::SET) { Some(p) => crate::uiset::store_near(&p, &ui_file(), b), None => crate::uiset::store(&ui_file(), b) } }
+/// 스킨 그림은 화면 설정이 있는 폴더의 「스킨그림」 에 (자리를 옮기면 함께 감)
+fn skin_home() -> PathBuf { crate::natdir::file(crate::natdir::SET).unwrap_or_else(ui_file) }
 pub fn remembered_root() -> Option<PathBuf> {
     let t = fs::read_to_string(mem_file()).or_else(|_| fs::read_to_string(pas_home().join("경로.json"))).ok()?;
     let v: Value = serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()?;

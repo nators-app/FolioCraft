@@ -4,7 +4,7 @@ use resvg::tiny_skia::{Pixmap, Rect, Transform};
 use resvg::usvg::{self, roxmltree, Node, Paint};
 use std::collections::HashSet;
 
-use pas_core::shapes::{attr_ok, TAGS};
+use pas_core::shapes::{attr_keep, bare_url, TAGS};
 /// 짧게 줄일 자리 숫자 (transform · 굵기 · 투명도는 그대로)
 const COORD: [&str; 15] = ["d", "points", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height"];
 const NS: &str = r#"xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink""#;
@@ -39,8 +39,8 @@ pub fn clean(src: &str, dg: Option<usize>, no_text: bool) -> R<Clean> {
     let mut used: HashSet<String> = HashSet::new();
     let ids: HashSet<&str> = doc.descendants().filter_map(|n| n.attribute("id")).collect();
     for n in doc.descendants() { for a in n.attributes() {
-        let v = a.value();
-        for p in v.split("url(#").skip(1) { if let Some(e) = p.find(')') { used.insert(p[..e].trim_matches(['"', '\'']).to_string()); } }
+        let v = &bare_url(a.value());
+        for p in v.split("url(#").skip(1) { if let Some(e) = p.find(')') { used.insert(p[..e].to_string()); } }
         if a.name() == "href" { if let Some(x) = v.strip_prefix('#') { used.insert(x.into()); } }
     } }
     let mut drop: Vec<String> = used.iter().filter(|u| !ids.contains(u.as_str())).map(|u| format!("가리키는 것이 없음: #{}", u)).collect();
@@ -64,7 +64,8 @@ fn walk(n: roxmltree::Node, o: &mut String, used: &HashSet<String>, dg: Option<u
         let l = k.to_lowercase();
         let xml = a.namespace() == Some("http://www.w3.org/XML/1998/namespace");
         if a.namespace().is_some() && !xl && !xml { continue; } // 그림 도구가 붙인 저희만의 표시
-        if !attr_ok(&format!("{}{}", if xl { "xlink:" } else if xml { "xml:" } else { "" }, k), v) { drop.push(if l == "href" { "바깥 주소 그림".into() } else { format!("쓸 수 없는 값: {}", k) }); continue; }
+        let Some(v) = attr_keep(&format!("{}{}", if xl { "xlink:" } else if xml { "xml:" } else { "" }, k), v) else { drop.push(if l == "href" { "바깥 주소 그림".into() } else { format!("쓸 수 없는 값: {}", k) }); continue };
+        let v = v.as_str();
         if l == "id" && !used.contains(v) { continue; }
         let v2 = match dg { Some(d) if COORD.contains(&k) => short(v, d), _ => v.to_string() };
         let pre = if xl { "xlink:" } else if xml { "xml:" } else { "" };

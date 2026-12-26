@@ -47,6 +47,30 @@ pub fn lock_of(s: &St, k: &str, page: usize) -> &'static str {
     let g = |x: Option<&String>| x.map(|s| s.as_str()).unwrap_or("자유").to_string();
     pas_core::doc::lock_join(&g(s.lock.get(k)), &g(s.lock.get(&format!("p{}", page))))
 }
+/// 잠금이 막는 일이면 까닭을 알리고 true — 움직임을 시작하기 전에 봄 (작가 12-26: 「아예 동작권한을 잠궈버리는쪽으로」)
+/// look = 꾸밈으로 치는 일(맞춤 · 조각 설정)이라 「꾸밈만」에서도 됨
+pub fn barred(a: &App, k: &str, look: bool) -> bool {
+    let l = lock_of(&a.s, k, a.page_of(k));
+    if l == "자유" || (look && l == "꾸밈만") { return false; }
+    toast(super::words::lock_move_toast(l)); true
+}
+/// 고른 칸이 모두 막혔으면 알리고 true
+pub fn all_barred(a: &App, look: bool) -> bool {
+    let ks = super::multi::targets(a);
+    let ok = |k: &String| { let l = lock_of(&a.s, k, a.page_of(k)); l == "자유" || (look && l == "꾸밈만") };
+    !ks.is_empty() && !ks.iter().any(ok) && barred(a, &ks[ks.len() - 1], look)
+}
+/// 고른 칸들의 그림 맞춤. 꾸밈만 고칠 수 있는 칸은 보던 자리를 그대로 둠
+pub fn fit_to(a: &mut App, v: Value) {
+    if all_barred(a, true) { return; }
+    kan::prop_change(a, |a, k| {
+        let l = lock_of(&a.s, k, a.page_of(k));
+        if l != "자유" && l != "꾸밈만" { return; }
+        kan::sty_set(a, k, "fit", v.clone());
+        if l == "자유" { let r = a.img_of(k).map(|s| turn::of(a, k, &s)).unwrap_or(0); turn::fresh(a, k, r); }
+    });
+    kan::draw_prop(a);
+}
 pub fn lock_html(s: &St, target: &str, title: &str) -> String {
     let cur = s.lock.get(target).map(|x| x.as_str()).unwrap_or("자유");
     let mut h = format!(r#"<div class="pg2 seg3 lkrow"><span class="sl">{}</span>"#, title);
@@ -205,7 +229,7 @@ fn wire_panel() {
             let v = data(&b, "im");
             let Some((key, val)) = v.split_once('|') else { return };
             let (key, val) = (key.to_string(), val.to_string());
-            with(|a| { kan::prop_change(a, |a, k| { kan::sty_set(a, k, &key, if val.is_empty() { Value::Null } else { json!(val) }); let r = a.img_of(k).map(|s| turn::of(a, k, &s)).unwrap_or(0); turn::fresh(a, k, r); }); kan::draw_prop(a); });
+            if key == "fit" { with(|a| fit_to(a, if val.is_empty() { Value::Null } else { json!(val) })); }
             return;
         }
         if let Some(b) = closest(&t, "[data-tb]") {

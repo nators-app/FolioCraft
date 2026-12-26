@@ -195,7 +195,7 @@ impl Hub {
         let r = if sent { rx.recv_timeout(Duration::from_millis(patience + 30_000)).ok() } else { None };
         lk(&self.wait).remove(&n);
         match r {
-            Some(mut v) => { if let Some(o) = v.as_object_mut() { o.remove("번호"); o.insert("창".into(), json!(id)); } v }
+            Some(mut v) => { if let Some(o) = v.as_object_mut() { o.remove("번호"); o.insert("창".into(), json!(id)); } if name == "문서.꺼내기" { crate::lite::fill(&mut v["값"]["문서"]); } v }
             None => { self.tell(&w, &json!({"꼴": "취소", "번호": n})); no(hands::LOST, "끊김") }
         }
     }

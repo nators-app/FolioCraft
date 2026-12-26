@@ -55,14 +55,16 @@ pub fn get(a: &App, k: &str, id: &str) -> Option<f64> {
         _ => return None,
     })
 }
+/// 잠금이 막는 값인지: 자리 · 크기 · 그림 확대는 「자유」에서만, 나머지는 「꾸밈만」에서도
+pub fn barred(a: &App, k: &str, id: &str) -> bool { match hub::lock_of(&a.s, k, a.page_of(k)) { "자유" => false, "꾸밈만" => matches!(id, "x" | "y" | "w" | "h" | "vz"), _ => true } }
 /// 값 하나 쓰기 (None = 처음 값으로). 되돌리기 · 다시 그리기는 부른 쪽이. 바꿨으면 true
 pub fn set(a: &mut App, k: &str, d: &Fd, v: Option<f64>) -> bool {
     let v = v.map(|v| r2(v.clamp(d.lo, d.hi)));
     let j = v.map(|v| json!(v)).unwrap_or(Value::Null);
+    if barred(a, k, d.id) { return false; }
     match d.id {
         "x" | "y" | "w" | "h" => {
             let (Some(v), Some(i)) = (v, "xywh".find(d.id)) else { return false };
-            if hub::lock_of(&a.s, k, a.page_of(k)) != "자유" { return false; }
             let mut m = v269::seen(a, k); m[i] = v; multi::put_mm(a, k, m);
         }
         "fs" => edfix::set_look(a, k, "fs", j),
@@ -91,7 +93,7 @@ pub fn apply(a: &mut App, d: &Fd, how: How, chain: bool) -> usize {
         let v = match how { How::To(v) => v, How::By(x) => match get(a, k, d.id) { Some(c) => Some(c + x), None => continue } };
         if set(a, k, d, v) { hit.push(k.clone()); }
     }
-    if hit.is_empty() { if !chain { a.undo.pop(); } if matches!(d.id, "x" | "y" | "w" | "h") && !matches!(how, How::To(None)) { toast(w::V_LOCK); } kan::draw_prop(a); return 0; }
+    if hit.is_empty() { if !chain { a.undo.pop(); } if ks.iter().any(|k| barred(a, k, d.id)) { toast(w::V_LOCK); } kan::draw_prop(a); return 0; }
     let n = hit.len();
     inner::all(a, &was);
     show(a, hit); a.save(); kan::draw_prop(a);

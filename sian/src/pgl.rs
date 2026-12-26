@@ -30,9 +30,10 @@ pub fn current() -> Vec<PageRef> { CUR.with(|c| c.borrow().clone()) }
 fn pwrap(sheet: &Element) -> Option<Element> { sheet.closest(".pwrap").ok().flatten() }
 
 /// 켤 때 ①: 처음 배치표를 그대로 보관 (보이는 범위를 떼기 전에)
-pub fn keep_plan(raw: &Value) { PLAN0.with(|p| *p.borrow_mut() = raw.clone()); }
+pub fn keep_plan(raw: &Value) { imgq::near(); PLAN0.with(|p| *p.borrow_mut() = raw.clone()); }
 /// 켤 때 ②: 화면을 처음 그리기 전 — 그림 · 페이지 틀 보관
 pub fn init(a: &App) {
+    imgq::first();
     BASE0.with(|b| *b.borrow_mut() = a.base.clone());
     IMGS0.with(|m| *m.borrow_mut() = a.imgs.iter().filter(|(_, i)| !i.added).map(|(k, v)| (k.clone(), v.clone())).collect());
     let mut tpl = vec![];
